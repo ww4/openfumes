@@ -1,0 +1,142 @@
+import { get, set, update } from 'idb-keyval';
+import { decode, nsecEncode } from 'nostr-tools/nip19';
+import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type EventTemplate } from 'nostr-tools/pure';
+
+export interface Identity {
+  pubkey: string;
+  source: 'local' | 'nip07';
+  /** Made by this app, so nobody else has a profile for it. False for an extension's key or a restored one. */
+  fresh: boolean;
+  sign(template: EventTemplate): Promise<Event>;
+}
+
+const KEY = 'secret-key';
+const IMPORTED = 'secret-key-imported';
+/** Keys this browser used before, newest first. Never deleted, since each may hold someone's points. */
+const EARLIER = 'secret-key-earlier';
+
+/** Which key this browser uses. Kept, so that every tab is the same person whatever the extension does at that moment. */
+type Choice = { source: 'local' } | { source: 'nip07'; pubkey: string };
+const CHOICE = 'identity-choice';
+/** The public half of every key this browser has used */
+const USED = 'keys-used';
+const EXTENSION_MS = 3000;
+
+/**
+ * The person using this browser. The first time, that is the key in a NIP-07 extension if there is one that shares it,
+ * else a key made here. From then on it stays the same until the person changes it.
+ */
+export async function loadIdentity(): Promise<Identity> {
+  const choice = (await get<Choice>(CHOICE)) ?? (await choose(await firstChoice()));
+  const identity = choice.source === 'nip07' ? extensionIdentity(choice.pubkey) : await browserIdentity();
+  await update<string[]>(USED, (used = []) => (used.includes(identity.pubkey) ? used : [...used, identity.pubkey]));
+  return identity;
+}
+
+async function firstChoice(): Promise<Choice> {
+  if (!window.nostr) return { source: 'local' };
+  try {
+    return { source: 'nip07', pubkey: await window.nostr.getPublicKey() };
+  } catch (error) {
+    console.warn('The Nostr extension did not share a key, using one of this browser:', error);
+    return { source: 'local' };
+  }
+}
+
+/** Keep a first choice, unless another tab made one meanwhile. */
+async function choose(choice: Choice): Promise<Choice> {
+  await update<Choice>(CHOICE, (existing) => existing ?? choice);
+  return (await get<Choice>(CHOICE))!;
+}
+
+async function browserIdentity(): Promise<Identity> {
+  // One transaction, so two tabs opening at once agree on the key.
+  await update<Uint8Array>(KEY, (existing) => existing ?? generateSecretKey());
+  return localIdentity((await get<Uint8Array>(KEY))!, (await get(IMPORTED)) !== true);
+}
+
+/** Signs with the extension, and only as the account that was chosen. */
+function extensionIdentity(pubkey: string): Identity {
+  return {
+    pubkey,
+    source: 'nip07',
+    fresh: false,
+    async sign(template) {
+      const event = await (await extension()).signEvent(template);
+      if (event.pubkey !== pubkey) throw new Error('The Nostr extension is on another account');
+      return event;
+    },
+  };
+}
+
+/** The extension, which can appear a moment after the page does. */
+async function extension(): Promise<NonNullable<typeof window.nostr>> {
+  for (const end = Date.now() + EXTENSION_MS; !window.nostr && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
+  if (!window.nostr) throw new Error('The Nostr extension is not there');
+  return window.nostr;
+}
+
+/** Use the account the extension is on now. Throws, changing nothing, when it does not share it. */
+export async function switchToExtension(): Promise<Identity> {
+  const pubkey = await (await extension()).getPublicKey();
+  return change({ source: 'nip07', pubkey });
+}
+
+/** Use the key kept in this browser instead of the extension's. */
+export function switchToBrowserKey(): Promise<Identity> {
+  return change({ source: 'local' });
+}
+
+async function change(choice: Choice): Promise<Identity> {
+  await set(CHOICE, choice);
+  const identity = await loadIdentity();
+  channel?.postMessage('changed');
+  return identity;
+}
+
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('openfumes-identity');
+
+/** Hear when another tab changes who this browser is. */
+export function onIdentityChange(listener: () => void): () => void {
+  channel?.addEventListener('message', listener);
+  return () => channel?.removeEventListener('message', listener);
+}
+
+/** Every public key this browser has used, so that nobody is asked to agree with themselves. */
+export async function ownKeys(): Promise<Set<string>> {
+  const secret = [await get<Uint8Array>(KEY), ...((await get<Uint8Array[]>(EARLIER)) ?? [])];
+  return new Set([...((await get<string[]>(USED)) ?? []), ...secret.flatMap((key) => (key ? [getPublicKey(key)] : []))]);
+}
+
+/** The local key for backup, or null when an extension holds the key. */
+export async function exportNsec(): Promise<string | null> {
+  if ((await loadIdentity()).source === 'nip07') return null;
+  return nsecEncode((await get<Uint8Array>(KEY))!);
+}
+
+/** Replace the local key with a backup, keeping the old one aside. Throws, changing nothing, if the backup is not valid. */
+export async function importNsec(nsec: string): Promise<Identity> {
+  const decoded = decode(nsec.trim());
+  if (decoded.type !== 'nsec') throw new Error('Not a secret key');
+  const before = await get<Uint8Array>(KEY);
+  if (before && getPublicKey(before) !== getPublicKey(decoded.data)) {
+    await update<Uint8Array[]>(EARLIER, (keys = []) => [before, ...keys]);
+  }
+  await set(IMPORTED, true);
+  await set(KEY, decoded.data);
+  return switchToBrowserKey();
+}
+
+/** Other keys this browser has signed with, for moving what they earned to the current one. */
+export async function earlierIdentities(current: Identity): Promise<Identity[]> {
+  const keys = (await get<Uint8Array[]>(EARLIER)) ?? [];
+  // With an extension in charge, the key made before it was installed counts too.
+  const local = await get<Uint8Array>(KEY);
+  const found = new Map([...(local ? [local] : []), ...keys].map((key) => [getPublicKey(key), localIdentity(key, true)]));
+  found.delete(current.pubkey);
+  return [...found.values()];
+}
+
+function localIdentity(secretKey: Uint8Array, fresh: boolean): Identity {
+  return { pubkey: getPublicKey(secretKey), source: 'local', fresh, sign: async (template) => finalizeEvent(template, secretKey) };
+}

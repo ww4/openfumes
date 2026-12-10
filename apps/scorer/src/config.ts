@@ -1,0 +1,53 @@
+import { dirname, join } from 'node:path';
+
+export interface Config {
+  scorerSecretKeyHex: string;
+  relayUrls: string[];
+  /** Where people's profiles are looked up, to find their Lightning address */
+  profileRelayUrls: string[];
+  /** Where routes come from: an OSRM-compatible server, or openrouteservice with a key */
+  router: { osrmUrl: string } | { orsUrl: string; orsKey: string };
+  eiaApiKey: string | null;
+  eiaUrl: string;
+  dbPath: string;
+  stationsPath: string;
+  /** May be missing, which leaves electric chargers out */
+  chargersPath: string;
+  host: string;
+  port: number;
+}
+
+/** Read the environment. Throws, naming the variable, when a value is missing or malformed. */
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  const required = (name: string): string => env[name] || fail(name, 'is not set');
+
+  const scorerSecretKeyHex = required('SCORER_SECRET_KEY');
+  if (!/^[0-9a-f]{64}$/.test(scorerSecretKeyHex)) fail('SCORER_SECRET_KEY', 'is not 64 hex digits');
+  const port = Number(env.PORT || 4180);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) fail('PORT', 'is not a port number');
+
+  const stationsPath = env.STATIONS_PATH || '../../data/stations.ndjson';
+  return {
+    scorerSecretKeyHex,
+    relayUrls: list(required('RELAY_URLS')),
+    profileRelayUrls: list(env.PROFILE_RELAY_URLS || 'wss://purplepag.es,wss://relay.damus.io,wss://nos.lol'),
+    router: env.ORS_API_KEY
+      ? { orsUrl: (env.ORS_URL || 'https://api.heigit.org/openrouteservice').replace(/\/+$/, ''), orsKey: env.ORS_API_KEY }
+      : { osrmUrl: (env.ROUTER_URL || fail('ROUTER_URL', 'is not set, and neither is ORS_API_KEY')).replace(/\/+$/, '') },
+    eiaApiKey: env.EIA_API_KEY || null,
+    eiaUrl: (env.EIA_URL || 'https://api.eia.gov/v2').replace(/\/+$/, ''),
+    dbPath: env.DB_PATH || '../../data/scorer.sqlite',
+    stationsPath,
+    chargersPath: env.CHARGERS_PATH || join(dirname(stationsPath), 'chargers.ndjson'),
+    host: env.HOST || '127.0.0.1',
+    port,
+  };
+}
+
+function list(text: string): string[] {
+  return text.split(',').map((item) => item.trim()).filter(Boolean);
+}
+
+function fail(name: string, problem: string): never {
+  throw new Error(`${name} ${problem}`);
+}

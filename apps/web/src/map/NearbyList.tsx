@@ -1,0 +1,88 @@
+import type { Fuel } from '@openfumes/protocol';
+import type { LonLat, StationView } from '@openfumes/scorer/views';
+import { useEffect, useState } from 'react';
+import { nearestStations, type NearbyStation } from '../api/nearest.js';
+import { formatAge, FUEL_NAMES, formatMiles, unixNow } from '../format.js';
+import { direction } from '../position.js';
+import { bestPrice } from '../prices.js';
+import { loadSetting, saveSetting } from '../settings.js';
+import { StationRow } from '../ui/StationRow.js';
+
+const MAX_ROWS = 50;
+type Sort = 'distance' | 'price';
+
+interface Props {
+  /** The point to measure from */
+  here: LonLat;
+  /** Whether that is the device's position, rather than the middle of the map */
+  isDevice: boolean;
+  fuel: Fuel;
+  /** Changes when prices may have */
+  version: number;
+  onSelect: (station: StationView) => void;
+  onReport: (station: StationView) => void;
+}
+
+/** Stations around a point, nearest or cheapest first. */
+export function NearbyList({ here, isDevice, fuel, version, onSelect, onReport }: Props) {
+  const [found, setFound] = useState<Awaited<ReturnType<typeof nearestStations>> | 'failed' | null>(null);
+  const [sort, setSort] = useState<Sort>(() => (loadSetting('sort') === 'price' ? 'price' : 'distance'));
+  const [lon, lat] = here;
+
+  useEffect(() => {
+    let current = true;
+    nearestStations([lon, lat]).then(
+      (result) => { if (current) setFound(result); },
+      () => { if (current) setFound('failed'); },
+    );
+    return () => { current = false; };
+  }, [lon, lat, version]);
+
+  if (found === null) return <p role="status">Finding stations…</p>;
+  if (found === 'failed') return <p>The server did not answer, and no stations here are saved on this device.</p>;
+  const rows = sortStations(found.stations, sort, fuel).slice(0, MAX_ROWS);
+  return (
+    <section className="stack" aria-label="Nearby stations">
+      <header className="sheet-header">
+        <h2>{FUEL_NAMES[fuel]} {isDevice ? 'near you' : 'in this area'}</h2>
+        <label className="sort">
+          <span className="visually-hidden">Sort by</span>
+          <select
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value as Sort);
+              saveSetting('sort', e.target.value);
+            }}
+          >
+            <option value="distance">Nearest first</option>
+            <option value="price">Cheapest first</option>
+          </select>
+        </label>
+      </header>
+      {found.fromCache && <p className="notice">Showing saved prices from {formatAge(found.fetchedAt, unixNow())}.</p>}
+      {rows.length === 0 && <p>No stations within about 25 miles.</p>}
+      <ol className="rows">
+        {rows.map(({ station, awayM }) => (
+          <StationRow
+            key={station.id}
+            station={station}
+            fuel={fuel}
+            place={`${formatMiles(awayM)} ${direction(here, [station.lon, station.lat])}`}
+            onSelect={onSelect}
+            onReport={onReport}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** By distance as given. By price, stations without one go last, still by distance. */
+function sortStations(stations: NearbyStation[], sort: Sort, fuel: Fuel): NearbyStation[] {
+  if (sort === 'distance') return stations;
+  const mills = ({ station }: NearbyStation) => bestPrice(station, fuel)?.mills ?? Infinity;
+  return [...stations].sort((a, b) => {
+    const [x, y] = [mills(a), mills(b)];
+    return x === y ? a.awayM - b.awayM : x - y;
+  });
+}

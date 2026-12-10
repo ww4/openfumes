@@ -1,0 +1,22 @@
+{
+  "name": "@openfumes/import-stations",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "chargers": "tsx src/chargersMain.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@openfumes/protocol": "workspace:*",
+    "@openfumes/scoring": "workspace:*",
+    "@turf/boolean-point-in-polygon": "^7.5.1"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "tsx": "4.23.15"
+  }
+}

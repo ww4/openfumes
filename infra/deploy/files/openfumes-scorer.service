@@ -1,0 +1,26 @@
+[Unit]
+Description=OpenFumes scorer and API
+After=network-online.target openfumes-relay.service
+Wants=network-online.target
+
+[Service]
+User=openfumes-scorer
+WorkingDirectory=/opt/openfumes/current/apps/scorer
+ExecStart=/opt/openfumes/bin/node --import tsx src/main.ts
+Environment=NODE_ENV=production
+EnvironmentFile=-/etc/openfumes/no-router.env
+EnvironmentFile=/etc/openfumes/scorer.env
+Restart=on-failure
+RestartSec=10
+StateDirectory=openfumes-scorer
+StateDirectoryMode=0750
+MemoryMax=768M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

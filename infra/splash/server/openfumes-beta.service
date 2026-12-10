@@ -1,0 +1,23 @@
+[Unit]
+Description=OpenFumes requests for beta access
+After=network.target
+
+[Service]
+DynamicUser=true
+StateDirectory=openfumes-beta
+StateDirectoryMode=0700
+UMask=0077
+Environment=NODE_ENV=production REQUESTS_FILE=/var/lib/openfumes-beta/requests.jsonl PORT=4190
+ExecStart=/opt/openfumes/bin/node --max-old-space-size=48 /opt/openfumes-splash/requests.mjs
+Restart=on-failure
+RestartSec=5
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

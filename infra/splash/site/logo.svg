@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 12 862 1484">
+  <title>OpenFumes</title>
+  <g id="pump" stroke="#04140d" stroke-width="44" stroke-linejoin="round" paint-order="stroke">
+    <path id="hose" d="M955 1070C978 1190 972 1325 880 1323C840 1321 818 1290 806 1245" fill="none" stroke-width="40"/>
+    <path d="M805 788C834 794 853 812 868 840" fill="none" stroke-width="76"/>
+    <path d="M805 788C834 794 853 812 868 840" fill="none" stroke="#bdbcc0" stroke-width="33"/>
+    <path d="M922 1046L960 1037L964 1053L926 1062Z" fill="#bdbcc0"/>
+    <path id="nozzle" fill="#f81111" fill-rule="evenodd" stroke-width="38" d="M862 860L888 847Q899 843 904 853L914 873C941 881 953 900 952 924C951 940 942 944 944 957L955 1020L918 1030L914 1020L865 1033C847 1036 838 1024 838 1008V916C840 896 866 890 867 876ZM851 938Q851 925 866 925C888 925 896 940 900 958L911 1000Q911 1006 905 1008L866 1018Q851 1018 851 1006Z"/>
+    <path d="M166 1469V1462Q166 1446 182 1446H834Q850 1446 850 1462V1469Z" fill="#4b4b49"/>
+    <path d="M187 1428V1417Q187 1395 209 1395H804Q826 1395 826 1417V1428Z" fill="#a3a2a5"/>
+    <path fill="#f81111" d="M224 1375V778A116 116 0 0 1 340 662H672A116 116 0 0 1 788 778V1375Z"/>
+    <path d="M253 1332V778C253 733 279 702 317 692" fill="none" stroke="#fdf9e7" stroke-width="20" stroke-linecap="round"/>
+    <rect x="308" y="749" width="407" height="219" rx="40" fill="#fdf9e7"/>
+    <ellipse cx="511" cy="317" rx="284" ry="274" fill="#fdf9e7" stroke-width="56"/>
+    <path d="M370 641V634Q370 610 394 610H625Q649 610 649 634V641Z" fill="#bdbcc0"/>
+  </g>
+  <!-- A plain fuel drop in place of the emblem, until permission for that one is settled. -->
+  <g id="emblem" stroke="#04140d" stroke-width="40" stroke-linejoin="round" paint-order="stroke"><path fill="#0a4a94" d="M511 118C561 205 640 284 640 372A129 129 0 0 1 382 372C382 284 461 205 511 118Z"/><path d="M438 378A74 74 0 0 0 492 448" fill="none" stroke="#fdf9e7" stroke-width="24" stroke-linecap="round"/></g>
+</svg>

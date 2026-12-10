@@ -1,0 +1,407 @@
+# OpenFumes v1 specification
+
+The design decisions, event format, scoring rules and pledge rules for version one, copied from the project plan. The event spec is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## Design decisions for version one
+
+Version one is a web app, a scorer service and a relay, covering every US gas station in OpenStreetMap, with pledges so users can put sats on stations they want priced. The decisions below are the ones that are hard to change later, so they are fixed now.
+
+| Decision | Choice | Why it cannot wait |
+| --- | --- | --- |
+| Data format | Every report is a signed Nostr event | Unsigned early history cannot be signed afterwards |
+| Identity | A Nostr keypair, created in the browser on first use, no account | Points, reputation and later payouts all attach to the key |
+| Source of truth | The events. The scorer database and HTTP API are a rebuildable cache | Keeps the project forkable |
+| Scoring | Pure, deterministic code. Replaying the same events gives the same prices and points | A successor must be able to reproduce every result |
+| Points | A ledger of signed award events, each naming the report that earned it | The ledger later gates bounties and stakes |
+| Stations | OpenStreetMap `amenity=fuel`, identified as `osm:<type>/<id>` | Station identity is in every event |
+| Licences | Code AGPL-3.0-or-later, price data ODbL 1.0, event spec CC0 | Relicensing after outside contributions is close to impossible |
+| Platform | Installable web app (PWA) | Avoids app store approval and works on iOS |
+
+### How the parts fit
+
+1. The web app signs a report with the user's key and publishes it to the project relay.
+2. The scorer subscribes to the relay, validates each report against the rules, and updates its SQLite cache.
+3. For each change the scorer publishes two kinds of event with its own key: the station's current price, and any points awarded.
+4. The web app reads prices, route results and the leaderboard from the scorer's HTTP API. Other clients can read the same facts straight from the relay.
+
+### Left out of version one on purpose
+
+Each of these is designed for and has a place reserved in the event format, but no code: station owners posting their own prices, challenge windows, staking and slashing, a project-funded bounty pool, the AI operator, native apps, any legal entity, and countries other than the United States. The Later phases section says what triggers each.
+
+## Event spec
+
+Reporting and scoring use three Nostr event kinds; the Pledges section adds two more. The numbers are provisional: none of them appears in the NIPs repository's kinds table as of 2026-12-08, but that table is not exhaustive, so check the wider kind registry before the first public event.
+
+| Kind | Name | Type | Signed by |
+| --- | --- | --- | --- |
+| 1573 | Fuel price report | Regular, every event kept | The reporter |
+| 1574 | Points award | Regular, every event kept | The scorer |
+| 31573 | Station price | Addressable, newest replaces older, `d` = station id | The scorer |
+
+### Kind 1573: fuel price report
+
+One event per station visit, with one `price` tag per fuel grade the reporter saw. `content` is empty.
+
+```json
+{
+  "kind": 1573,
+  "content": "",
+  "tags": [
+    ["station", "osm:node/123456789"],
+    ["g", "dngy5k"],
+    ["observed_at", "1796850000"],
+    ["price", "regular", "2.899"],
+    ["price", "diesel", "3.459", "cash"],
+    ["currency", "USD"],
+    ["unit", "gal"],
+    ["evidence", "none"],
+    ["client", "openfumes"]
+  ]
+}
+```
+
+- `station`: required. `osm:node/<id>`, `osm:way/<id>` or `osm:relation/<id>`.
+- `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area.
+- `observed_at`: required. Unix seconds when the reporter saw the price. This can be earlier than `created_at` when a report was queued offline.
+- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
+- `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.
+- `alt`: optional. What the report says in words, for Nostr apps that do not know this kind. Not read by the scorer. Pledges may carry one too.
+- `evidence`: required. `["evidence", "none"]` when the reporter typed every price. Otherwise one tag for each kind of evidence with the fuels it is for, such as `["evidence", "receipt", "regular"]` and `["evidence", "photo", "midgrade", "premium"]`. `receipt` is a receipt, `photo` a photo of the pump and `sign` a photo of the station's price sign. A fuel has at most one kind, and fuels without any were typed. See [Receipts and photos](#receipts-and-photos). `station` is reserved for later.
+- `pump`: optional, only for a fuel with a receipt. What the pump showed for that fuel, such as `["pump", "regular", "3.899"]`, whether or not it is the same.
+
+### Kind 31573: station price
+
+The scorer publishes one per station, replacing the previous one whenever the station's state changes.
+
+```json
+{
+  "kind": 31573,
+  "content": "",
+  "tags": [
+    ["d", "osm:node/123456789"],
+    ["g", "dngy5k"],
+    ["price", "regular", "2.899", "credit", "confirmed", "1796850000", "<report event id>"],
+    ["price", "diesel", "3.459", "cash", "reported", "1796850000", "<report event id>"],
+    ["rules", "v1"]
+  ]
+}
+```
+
+Each `price` tag is: fuel, amount, `credit` or `cash`, status (`reported` or `confirmed`), observed-at time, and the id of the report it came from. A price read from a receipt or a photo ends with `receipt`, `photo` or `sign`.
+
+A `["pump", "regular", "3.899", "credit", "3.099", "1796850000", "1"]` tag warns of a pump that showed the first amount and charged the second. It ends with when that was last seen and how many people have reported it. Ignore it once it is 7 days old.
+
+### Kind 1574: points award
+
+```json
+{
+  "kind": 1574,
+  "content": "",
+  "tags": [
+    ["p", "<reporter pubkey>"],
+    ["e", "<report event id>"],
+    ["station", "osm:node/123456789"],
+    ["fuel", "regular"],
+    ["points", "20"],
+    ["reason", "price_change"],
+    ["rules", "v1"]
+  ]
+}
+```
+
+`reason` is `price_change`, `confirmation` or `confirmed_bonus`. An award for a cash price also carries `["payment", "cash"]`; without it the award is for the credit price. `created_at` is that of the report that triggered the award, so publishing an award again produces the same event id and never counts twice. A reporter's point total is the sum of awards from the scorer key under a given `rules` version.
+
+## Scoring rules v1
+
+Scoring is a pure function of three inputs: the reports in order, the station list, and a dated table of reference prices. The scorer processes reports in order of `created_at`, then event id. "Now" for any rule is the `created_at` of the report being processed, so a replay gives identical results.
+
+The numbers below are starting values. They live in one constants file and changing any of them means a new `rules` version.
+
+### Ingest guard
+
+This runs in the scorer service before scoring and is the only rule that uses the server clock. A live event is dropped if its `created_at` differs from server time by more than 600 seconds. The web app signs a queued report at the moment it publishes, so honest offline reports pass.
+
+### Accepting a report
+
+Each `price` line is judged separately. A line is rejected with the first reason that applies.
+
+| Reason | Rule |
+| --- | --- |
+| `unknown_station` | The station id is not in the station list |
+| `future` | `observed_at` is more than 600 seconds after `created_at` |
+| `too_old` | `observed_at` is more than 24 hours before `created_at` |
+| `out_of_band` | Amount is outside 0.5 to 1.6 times the reference price for that fuel and region; with no reference, outside $1.00 to $9.99 |
+| `throttled` | The same key had a line accepted for the same station, fuel and payment type less than 30 minutes earlier. People photograph the sign, then the pump, and then get the receipt, so a line with a receipt only counts earlier ones with a receipt, and a line with a pump photo does not count earlier ones from a sign |
+
+The reference price is the EIA weekly regional average in effect at `created_at`. EIA does not publish one for `e85` or `unl88`, so those use the fixed limits. Kentucky is in EIA's Midwest region (PADD 2).
+
+### Current price
+
+A cash price and a credit price for the same fuel are tracked separately. For each station, fuel and payment type, the current price is the accepted line with the latest `observed_at`; ties go to the later `created_at`, then the higher event id.
+
+Two amounts match when they differ by no more than $0.011. That treats 2.89 and 2.899 as the same price.
+
+A current price is `confirmed` when a different key has an accepted line that matches it, observed within 24 hours of it. Otherwise it is `reported`.
+
+### Freshness
+
+The scorer does not store freshness; the API computes it from age at read time.
+
+| Age of the current price | Label | Shown as |
+| --- | --- | --- |
+| Under 24 hours | `fresh` | Price |
+| 24 to 72 hours | `aging` | Price with its age |
+| 72 hours to 14 days | `stale` | Price greyed, with its age |
+| Over 14 days, or never reported | `expired` | Dashes. The API also gives the regional average |
+
+### Points
+
+Points are awarded per accepted line. Reports signed by the scorer key earn nothing.
+
+| Reason | When | Points |
+| --- | --- | --- |
+| `price_change` | The line does not match the current price, or there is none under 14 days old | 10 times the staleness multiplier |
+| `confirmation` | The line matches the current price and comes from a different key than the one that reported it. Once per key, station, fuel and payment type per 12 hours | 3 |
+| `confirmed_bonus` | Paid to the original reporter the first time their price becomes `confirmed` | 5 |
+
+The staleness multiplier is the demand signal that later becomes bounties: 1 when the previous price was under 24 hours old, 2 for 24 to 72 hours, 3 for over 72 hours or no previous price. A line from the same key that matches that key's own current price earns nothing.
+
+### Edge cases
+
+- **Late arrivals.** An accepted line observed earlier than the current price never becomes current. It earns `confirmation` if it matches the current price and nothing otherwise.
+- **One bonus per price run.** A price run is a stretch of current prices that each match the one before. `confirmed_bonus` is paid once per run, to the key whose line started it.
+- **Restart.** Scoring state lives in memory and is rebuilt at startup by replaying every stored report in order.
+
+**Order of live reports.** The scorer scores live reports in the order it receives them and stores that sequence number with each one. Its own replay and the public export use the stored sequence. Someone replaying from relays alone orders by `created_at`, then event id; their result can differ only for reports made within 600 seconds of each other at the same station.
+
+## Receipts and photos
+
+The app reads prices from a photo of the pump, the price sign or a receipt. It does this on the person's own device, and the person checks the result before sending it. The photo is not stored or sent. A report says only where a price came from, so evidence is the reporter's word, signed with their key. Nobody else can check it, and it earns no extra points and does not make a price `confirmed`.
+
+From a receipt, the app takes the fuel, the price per gallon, the time to the minute, and the station's name and street. The street is only compared with the station's address on the device. Card digits, payment codes, gallons and totals are never kept.
+
+A receipt says what was paid, so it counts for more than the pump's display:
+
+- When a receipt and a photo of the pump were observed within an hour of each other and do not match, the receipt's price is the current one, whichever came last.
+- When the same person gives both, in one report or within an hour, and they do not match, the station gets a warning for that pump. Two people's reports never start one, because the price may have changed between them. The app first asks whether something such as a discount explains the difference.
+- While there is a warning, a photo with the same wrong amount does not become the current price and does not confirm one.
+- The warning ends after 7 days, when a photo shows another price, when a receipt and the pump agree, or when the current price becomes what the pump shows.
+
+A sign counts for less than both, because it is read from further away, often from a moving car, and may show only one fuel or a cash price. When a sign and a pump photo or receipt were observed within an hour of each other and do not match, the sign's price is not the current one. A sign neither starts nor ends a warning about a pump.
+
+A photo of a sign also finds its station. The app uses the place in the photo, or where the phone was when its camera took it, and the names on the sign. When more than one station fits, it asks. The place is used on the device, to ask the server for the stations in the area around it, and is then dropped. It is not in the report.
+
+The app does not offer the camera while the phone moves faster than about 9 miles an hour, unless someone says they are a passenger.
+
+Receipt clocks are often an hour off because they miss the change of daylight saving time. The app sets a receipt that is up to about an hour ahead of the photo back by an hour. It does not use receipts and photos that are more than a day old.
+
+## Pledges
+
+A pledge is a signed promise to pay sats to whoever first reports a price at a station. The project never holds the money or a wallet connection: the pledger's own browser pays the reporter from the pledger's wallet.
+
+### How a pledge is paid
+
+1. A user picks a station, an amount and an expiry, and publishes a pledge. Open pledges on one station add up to its pot, which the map shows.
+2. The scorer watches accepted reports. A pledge is won by the first accepted price line at that station, observed after the pledge was created and before it expires, from a key other than the pledger's. If the pledge names a fuel, the line must be for that fuel. The scorer publishes a claim.
+3. The next time the pledger's app is open, it sees the claim. It pays through the pledger's connected wallet (Nostr Wallet Connect, NIP-47) without asking when the auto-pay rule is met; otherwise it asks the pledger to approve.
+4. The payment is a standard zap (NIP-57) to the reporter's Lightning address, tagged with the claim. The zap receipt marks the claim paid.
+
+### Rules
+
+| Rule | Value |
+| --- | --- |
+| Pledge amount | 21 to 50,000 sats |
+| Pledge lifetime | Up to 30 days; the form defaults to 7 |
+| Cancelling | A deletion event (kind 5) from the pledger, honoured only before a claim exists |
+| Auto-pay rule (default, the pledger can change it) | The reported price is `confirmed`, or the reporter has 100 or more points |
+| Time to pay | 14 days from the claim; after that the claim counts as unpaid |
+| Pledger record | Counts of paid and unpaid claims, shown beside every pledge |
+| Verified pledger | Has paid claims of at least 3 different reporters, and at least 90% of the claims that were paid or went 14 days without payment. Shown with a badge beside their name, never beside an amount |
+| On the map | Sats from verified pledgers stand out. Where a station has only unverified pledges, they are shown smaller and give way to other labels |
+
+### What this design accepts
+
+- **A pledge is a promise, not escrow.** A pledger can fail to pay. The app says `pledged`, never `guaranteed`, and shows each pledger's record.
+- **Payment waits for the pledger.** Nothing pays while the pledger's app is closed. Automatic payment by the server would mean the server holding wallet connections for many users, which is the custody role this project avoids.
+- **The fraud check sits with the person whose money it is.** An unconfirmed report from a new key is not paid without the pledger's approval.
+- **A reporter needs a Lightning address** in their profile to be paid. Without one the claim still shows, marked as waiting on the reporter.
+
+### Kind 1575: pledge
+
+Signed by the pledger. `content` may hold a short note.
+
+```json
+{
+  "kind": 1575,
+  "content": "",
+  "tags": [
+    ["station", "osm:node/123456789"],
+    ["g", "dngy5k"],
+    ["fuel", "diesel"],
+    ["amount", "500"],
+    ["expires_at", "1797454800"]
+  ]
+}
+```
+
+`fuel` is optional; without it any fuel wins. `amount` is whole sats.
+
+### Kind 1576: claim
+
+Signed by the scorer, one per pledge won.
+
+```json
+{
+  "kind": 1576,
+  "content": "",
+  "tags": [
+    ["e", "<pledge event id>", "", "pledge"],
+    ["e", "<report event id>", "", "report"],
+    ["p", "<pledger pubkey>", "", "pledger"],
+    ["p", "<reporter pubkey>", "", "reporter"],
+    ["station", "osm:node/123456789"],
+    ["amount", "500"],
+    ["rules", "v1"]
+  ]
+}
+```
+
+`created_at` is that of the winning report, so publishing a claim again produces the same event id. Reports signed by the scorer key win nothing.
+
+The zap request for a claim carries `["e", "<claim event id>"]` and `["p", "<reporter pubkey>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
+
+
+## Moving to another key
+
+Nostr has no accepted way to move from one key to another (checked 2026-12-09; several proposals are open). OpenFumes has its own, for someone who holds both keys. It covers OpenFumes only: it does not say that the old key's Nostr account has ended.
+
+A move is two events of kind 1578, one signed by each key. Nothing moves until the scorer has both.
+
+```json
+{ "kind": 1578, "pubkey": "<old key>", "tags": [["p", "<new key>", "", "to"]] }
+{ "kind": 1578, "pubkey": "<new key>", "tags": [["p", "<old key>", "", "from"]] }
+```
+
+- Points, unpaid claims, open pledges and the pledger's record go to the new key. Later awards for the old key's reports do too.
+- From then on both keys are one person. Neither can confirm the other's price or win the other's pledge, and they share the reporting limits.
+- A key moves once. It cannot be moved to after it has itself moved. One person can have at most 16 keys.
+- A claim between the two keys is dropped.
+- A zap receipt for either key counts, so a payment made just before the move is not lost.
+- Points award events already published keep the old key. To add up a person's points from the relay, follow the moves.
+
+## Naming stations
+
+A station with no name or brand in OpenStreetMap shows as "Gas station". Drivers can say what it is called, in an event of kind 1577.
+
+These names are a layer of our own on top of OpenStreetMap. The app uses a name whether or not OpenStreetMap ever takes it, and a name that is turned down there stays in use here. A name that OpenStreetMap has comes first. The layer is published under the ODbL like the rest of the data.
+
+```json
+{
+  "kind": 1577,
+  "content": "",
+  "tags": [
+    ["station", "osm:node/123456789"],
+    ["g", "dngy5k"],
+    ["name", "Corner Fuel"],
+    ["evidence", "link", "https://example.com/corner-fuel"],
+    ["client", "openfumes"],
+    ["alt", "The gas station here is called Corner Fuel"]
+  ]
+}
+```
+
+- `name`: required, up to 60 characters, in Unicode form NFKC without control characters, symbols or pictures, and not a web address. "Gas station" alone is not a name.
+- `evidence`: required. `sign` when the reporter saw the name at the station, `receipt` when it is printed on their receipt, or `link` and the `https` address of a page that shows it, such as the station's own website or a map listing. The app shows these links so that others can check a name without going there. Anyone can give any link, so it shows which site each one goes to. The scorer never opens them.
+- `station` and `g` are as in a price report. The date must be within 10 minutes of when the event arrives. The scorer ignores names for stations that have one in OpenStreetMap.
+
+**When a name shows, and when it counts.** A name shows in the app as soon as one driver gives it, marked as not confirmed, like a price does. While drivers disagree, the newest name shows. Each person has one vote per station, and a later one replaces it. A name counts as confirmed once two people give the same one. Two spellings are the same name when they match after ignoring capitals, accents, spaces, punctuation and a closing "gas station". The spelling most people used is shown. A different name takes over only when more people give it.
+
+**Points.** When a station first gets a name, the first person who gave it earns 15 points (`station_name`) and the second earns 3 (`name_confirmation`). Each station pays once. Nothing is earned before the second person agrees, so inventing names for empty stations earns nothing alone. These awards are kind 1574 events without a `fuel` tag.
+
+**Replaying.** Names and prices do not affect each other. `GET /v1/export/names.ndjson` gives each name report with the number of account moves before it. A name that has since reached OpenStreetMap still counts for points.
+
+## Charging prices
+
+What charging costs at a public charger is reported in an event of kind 1579, one for each price the reporter saw.
+
+```json
+{
+  "kind": 1579,
+  "content": "",
+  "tags": [
+    ["charger", "afdc:123456"],
+    ["g", "dngy5k"],
+    ["observed_at", "1796850000"],
+    ["speed", "fast"],
+    ["cost", "kwh", "0.480"],
+    ["cost", "session", "1.000"],
+    ["currency", "USD"],
+    ["client", "openfumes"],
+    ["alt", "Fast charging at City Garage: $0.48 per kWh plus $1.00 to start"]
+  ]
+}
+```
+
+- `charger`: required. `afdc:<id>` from the US Department of Energy's list.
+- `speed`: required, `fast` or `slow`. A site can price its fast and its slow chargers differently, so each has its own price. The charger must have that speed.
+- `cost`: one of `["cost", "free"]`, or `kwh`, `minute` or `hour` with an amount in dollars. A fee for each charge is added as a second tag, `["cost", "session", "<amount>"]`.
+- The price is what a driver without a membership pays.
+- `g`, `observed_at` and `currency` are as in a fuel price report, and the same clock rules apply.
+
+**Scoring.** The rules are those for gas prices: the newest price counts, a second person confirms it, and points are the same. These things differ:
+
+- A price is `fresh` for 7 days, `aging` until 30, `stale` until 90, and then `expired`, because charging prices change far less often.
+- Two prices are the same when they are per the same thing and both the price and the fee are within half a cent.
+- Accepted amounts are $0.05 to $2 per kWh, $0.01 to $3 per minute, $0.10 to $60 per hour, and a fee of up to $20.
+
+Awards are kind 1574 events with `charger` and `speed` in place of `station` and `fuel`. `GET /v1/export/charging.ndjson` gives every accepted report with the number of account moves before it.
+
+A driver's price is shown before the one in the federal list, until it expires. Pledges cannot be put on chargers yet.
+
+## Later phases
+
+Each later phase gets its own plan, written when its trigger is met. None changes the event format of Phase 1; each adds event kinds or rules on top.
+
+| Phase | Adds | Build it when |
+| --- | --- | --- |
+| 2. Evidence and station posts | Higher points for evidence that others can check, duplicate-photo detection, signed-capture checks, and free self-posting for verified station owners | Wrong or junk reports start showing up, or station owners ask |
+| 3. Challenges and stakes | A challenge window before a claim is issued, staked reporters, slashing for disproved reports, a points threshold to win pledges | Pots are large enough that someone tries to cheat them |
+| 4. Funding and entity | An LLC, a paid bulk API with uptime terms, a project-funded bounty pool held in multisig | An organisation asks to pay for data, or pooled funds are needed |
+| 5. AI operator | An agent handling disputes, support and fraud review, with prompts, policies and replay tests in the repository, and spending limits enforced in code | The workload is more than a few hours a week |
+| Other countries | Litres, other currencies, and official price feeds where governments publish them | Someone outside the US wants to run it there |
+| Station names | Reports of a station's name, sent back to OpenStreetMap. Reporting them is built; sending them is not. See below | Enough names are confirmed to make a batch worth reviewing |
+| EV charging | Charging stations and price reports from drivers are built. Pledges on chargers and prices by the time of day are not. See below | Started at the owner's request |
+| Any time | A draft NIP for the event kinds | A second client reads or writes the events |
+
+Rules that carry forward from the design work:
+
+- Payout and scoring decisions stay in deterministic code. An AI never decides who gets paid.
+- The project never holds other people's money on their behalf. Pooled custody is the design that would make it a money transmitter.
+- Points are recognition. Do not promise that they convert to sats.
+- Never seed the database from GasBuddy, OPIS or any scraper of them.
+
+### Station names
+
+Of the 110,942 US stations imported on 2026-12-09, 20,863 have no name or brand in OpenStreetMap and show as "Gas station". This phase pays reporters to fill those in and gives the names back to OpenStreetMap.
+
+Reporting, confirming and showing names works as described in [Naming stations](#naming-stations), and does not depend on this. Offering them to OpenStreetMap is a courtesy for later, and is not built. `GET /v1/station-names` lists the names that drivers agree on. `seen` counts the people who saw the sign. Only names with `seen` above zero may be sent, and a name that rests on links alone may not: OpenStreetMap does not accept names taken from other maps, and links are only for checking. Once one is there, the next station import picks it up.
+
+Pledges cannot be won by a name report yet.
+
+OpenStreetMap's rules shape how the names are sent:
+
+- The [Organised Editing Guidelines](https://osmfoundation.org/wiki/Organised_Editing_Guidelines) apply. They ask for a wiki page describing the activity, a post to the affected communities at least two weeks before it starts, and a hashtag in every changeset comment. The wiki page must also describe any measure of participants' performance, so it should explain the rewards.
+- Every edit is made under the [Contributor Terms](https://osmfoundation.org/wiki/Licence/Contributor_Terms) by the account that submits it. Either reporters edit with their own OpenStreetMap accounts, or a project account submits batches that a person has reviewed. A project account needs reporters to agree that their names may be contributed.
+- Edits made without reviewing each one fall under the [Automated Edits code of conduct](https://wiki.openstreetmap.org/wiki/Automated_Edits_code_of_conduct).
+- Names must come from the sign at the station, not from another map or directory. That is why each report says which it was.
+
+### EV charging
+
+Public chargers are on the map, in the list and along a route, and drivers can report [what charging costs](#charging-prices).
+
+- **Station data.** The US Department of Energy's [Alternative Fuels Data Center](https://afdc.energy.gov/stations) lists 84,842 public charging sites in the US (2026-12-09). Its [terms](https://developer.nlr.gov/terms) allow any use, but not naming the department as endorsing the app. `pnpm --filter @openfumes/import-stations chargers` builds `data/chargers.ndjson` from it. Ids are `afdc:<id>`.
+- **What is kept.** Sites that are open to the public and working, with a CCS, NACS, J1772 or CHAdeMO plug. Household sockets and plugs for heavy trucks are left out.
+- **Prices.** The list has a price for 12,382 of them, as free text, and 8,500 of those say only "Free". The app reads an amount from the plain forms, such as "$0.40 per kWh" or "$2 per hour". Anything else, such as a price that changes at 4 pm, is shown in the operator's words, because half understanding it would show the wrong price. The list does not say how old a price is.
+- **Comparing.** The map and lists show the price per kilowatt-hour, or per hour. Chargers are not ranked by price, since the two cannot be compared without knowing the car.
+
+Still open: prices that differ for members of a network or by the time of day, and pledges on chargers. Chargers built with certain federal funds must also share their real-time price through a free API, under [23 CFR 680.116(c)](https://www.law.cornell.edu/cfr/text/23/680.116). How many networks do so in practice has not been checked.

@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+// Decides which events the relay stores. strfry runs this as a plugin: one JSON request per line in, one decision out.
+// https://github.com/hoytech/strfry/blob/master/docs/plugins.md
+import { realpathSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+/** Reports, pledges, station names, charging prices and account moves, which anyone may send if the date is right */
+const DATED_KINDS = new Set([1573, 1575, 1577, 1578, 1579]);
+/** Profiles, deletions and zap receipts, which anyone may send */
+const OPEN_KINDS = new Set([0, 5, 9735]);
+/** Points, claims and station prices */
+const SCORER_KINDS = new Set([1574, 1576, 31573]);
+/** How far a report's date may be from when it arrives. The scorer trusts the relay to have checked this. */
+const MAX_CLOCK_DIFFERENCE_S = 600;
+/** Events arriving over the network. The others, such as Import, are started by whoever runs the relay. */
+const LIVE_SOURCES = new Set(['IP4', 'IP6']);
+
+export function decide({ event, receivedAt, sourceType }, scorerPubkey) {
+  const reject = (msg) => ({ id: event.id, action: 'reject', msg });
+  if (DATED_KINDS.has(event.kind)) {
+    const difference = Math.abs(event.created_at - receivedAt);
+    if (LIVE_SOURCES.has(sourceType) && difference > MAX_CLOCK_DIFFERENCE_S) {
+      return reject('invalid: the date is more than 10 minutes off. Check your clock');
+    }
+  } else if (!OPEN_KINDS.has(event.kind) && !SCORER_KINDS.has(event.kind)) {
+    return reject('blocked: this relay only takes fuel price events');
+  } else if (SCORER_KINDS.has(event.kind) && event.pubkey !== scorerPubkey) {
+    return reject('blocked: only the scorer publishes this kind');
+  }
+  return { id: event.id, action: 'accept' };
+}
+
+/**
+ * How many events one address may send, and over what time. Phones on one mobile network can share an address, so this
+ * is more than one person needs. The scorer's own events are not counted.
+ */
+const MAX_EVENTS = 300;
+const PER_S = 600;
+
+/** Counts what each address sends. Returns whether it may send another. */
+export function limiter(maxEvents = MAX_EVENTS, perS = PER_S) {
+  let started = 0;
+  let counts = new Map();
+  return ({ event, receivedAt, sourceType, sourceInfo }) => {
+    if (!LIVE_SOURCES.has(sourceType) || SCORER_KINDS.has(event.kind)) return true;
+    if (receivedAt - started >= perS) {
+      started = receivedAt;
+      counts = new Map();
+    }
+    // Someone with IPv6 has at least a /64 to themselves.
+    const who = sourceType === 'IP6' ? sourceInfo.split(':').slice(0, 4).join(':') : sourceInfo;
+    const count = (counts.get(who) ?? 0) + 1;
+    counts.set(who, count);
+    return count <= maxEvents;
+  };
+}
+
+// Compared as real paths, because a deployment runs this through a link to the current release.
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+  const scorerPubkey = process.env.SCORER_PUBKEY ?? '';
+  if (!/^[0-9a-f]{64}$/.test(scorerPubkey)) {
+    console.error('SCORER_PUBKEY must be 64 hex digits');
+    process.exit(1);
+  }
+  const isAllowed = limiter();
+  for await (const line of createInterface({ input: process.stdin })) {
+    const request = JSON.parse(line);
+    const decision = decide(request, scorerPubkey);
+    if (decision.action === 'accept' && !isAllowed(request)) {
+      console.log(JSON.stringify({ id: request.event.id, action: 'reject', msg: 'rate-limited: too many events. Try again in 10 minutes' }));
+    } else {
+      console.log(JSON.stringify(decision));
+    }
+  }
+}

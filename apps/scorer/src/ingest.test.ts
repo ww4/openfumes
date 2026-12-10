@@ -1,0 +1,133 @@
+import { KIND_POINTS, KIND_STATION_PRICE } from '@openfumes/protocol';
+import { finalizeEvent, getPublicKey, type EventTemplate } from 'nostr-tools/pure';
+import { openDb, type Db } from './db.js';
+import { Scorer } from './ingest.js';
+import { context, keys, NOW, recorder, reportEvent, station } from './testing.js';
+
+function setup(db: Db = openDb(':memory:')) {
+  const out = recorder();
+  let time = NOW;
+  const scorer = new Scorer({
+    db, ctx: context([station('osm:node/1'), station('osm:node/2')]), publish: out.publish, now: () => time,
+  });
+  return { db, scorer, ...out, setTime: (t: number) => { time = t; } };
+}
+const count = (db: Db, table: string) => db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();
+const kinds = (templates: EventTemplate[]) => templates.map((t) => t.kind).sort();
+
+test('a valid report is stored and published', async () => {
+  const { db, scorer, published } = setup();
+  expect(await scorer.handleEvent(reportEvent(keys.a))).toBe('processed');
+  expect(count(db, 'reports')).toBe(1);
+  expect(count(db, 'awards')).toBe(1);
+  expect(db.prepare('SELECT fuel, payment, accepted, reason FROM line_results').all()).toEqual([
+    { fuel: 'regular', payment: 'credit', accepted: 1, reason: null },
+  ]);
+  expect(kinds(published)).toEqual([KIND_POINTS, KIND_STATION_PRICE]);
+  for (const t of published) expect(t.tags).toContainEqual(['rules', 'v1']);
+});
+
+test('the same event again is a duplicate', async () => {
+  const { db, scorer, published } = setup();
+  const event = reportEvent(keys.a);
+  await scorer.handleEvent(event);
+  const before = published.length;
+  expect(await scorer.handleEvent(event)).toBe('duplicate');
+  expect(published).toHaveLength(before);
+  expect(count(db, 'reports')).toBe(1);
+});
+
+test('events that are not valid reports are not stored', async () => {
+  const { db, scorer, published } = setup();
+  const note = finalizeEvent({ kind: 1, created_at: NOW, tags: [], content: 'hi' }, keys.a);
+  const forged = { ...reportEvent(keys.a), pubkey: getPublicKey(keys.b) };
+  expect(await scorer.handleEvent(note)).toBe('invalid');
+  expect(await scorer.handleEvent(forged)).toBe('invalid');
+  expect(count(db, 'reports')).toBe(0);
+  expect(published).toEqual([]);
+});
+
+test.each([
+  [-601, 'dropped_clock'],
+  [-600, 'processed'],
+  [600, 'processed'],
+  [601, 'dropped_clock'],
+])('a live event created %i seconds from now is %s', async (offset, outcome) => {
+  const { db, scorer } = setup();
+  expect(await scorer.handleEvent(reportEvent(keys.a, { at: NOW + offset }))).toBe(outcome);
+  expect(count(db, 'reports')).toBe(outcome === 'processed' ? 1 : 0);
+});
+
+test('a report with every line rejected is stored but publishes nothing', async () => {
+  const { db, scorer, published } = setup();
+  expect(await scorer.handleEvent(reportEvent(keys.a, { mills: 28990 }))).toBe('processed');
+  expect(db.prepare('SELECT accepted, reason FROM line_results').all()).toEqual([{ accepted: 0, reason: 'out_of_band' }]);
+  expect(published).toEqual([]);
+});
+
+test('replay rebuilds the same state and publishes nothing', async () => {
+  const first = setup();
+  // Created out of order: scoring follows the order of arrival, and replay must too.
+  await first.scorer.handleEvent(reportEvent(keys.a, { at: NOW }));
+  await first.scorer.handleEvent(reportEvent(keys.b, { at: NOW - 300, mills: 2890 }));
+  await first.scorer.handleEvent(reportEvent(keys.c, { at: NOW - 100, mills: 3099, stationId: 'osm:node/2' }));
+  const second = setup(first.db);
+  second.scorer.replay();
+  expect(second.scorer.station('osm:node/1')).toEqual(first.scorer.station('osm:node/1'));
+  expect(second.scorer.station('osm:node/1')?.prices[0]?.status).toBe('confirmed');
+  expect(second.scorer.totals()).toEqual(first.scorer.totals());
+  expect(second.published).toEqual([]);
+});
+
+test('a failed publish does not undo the stored result', async () => {
+  const { db, published } = setup();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const scorer = new Scorer({
+    db, ctx: context([station('osm:node/1')]), now: () => NOW,
+    publish: async (t) => {
+      if (t.kind === KIND_POINTS) throw new Error('relay is down');
+      published.push(t);
+    },
+  });
+  expect(await scorer.handleEvent(reportEvent(keys.a))).toBe('processed');
+  expect(count(db, 'awards')).toBe(1);
+  expect(published.map((t) => t.kind)).toEqual([KIND_STATION_PRICE]);
+  expect(log).toHaveBeenCalledOnce();
+  log.mockRestore();
+});
+
+test('awards carry the time of the report, so publishing one again gives the same event', async () => {
+  const { scorer, published } = setup();
+  await scorer.handleEvent(reportEvent(keys.a, { at: NOW - 500 }));
+  expect(published.find((t) => t.kind === KIND_POINTS)?.created_at).toBe(NOW - 500);
+});
+
+test('two changes at one station in the same second get increasing times, so relays keep the newer one', async () => {
+  const { scorer, published } = setup();
+  await scorer.handleEvent(reportEvent(keys.a));
+  await scorer.handleEvent(reportEvent(keys.b));
+  const times = published.filter((t) => t.kind === KIND_STATION_PRICE).map((t) => t.created_at);
+  expect(times).toEqual([NOW, NOW + 1]);
+});
+
+describe('backlog', () => {
+  test('reports made while the scorer was down are scored, oldest first, with one price event per station', async () => {
+    const { db, scorer, published } = setup();
+    await scorer.handleBacklog([
+      reportEvent(keys.b, { at: NOW - 5000 }),
+      reportEvent(keys.a, { at: NOW - 9000 }),
+      reportEvent(keys.c, { at: NOW - 7000, mills: 3099, stationId: 'osm:node/2' }),
+    ]);
+    expect(db.prepare('SELECT created_at FROM reports ORDER BY seq').pluck().all()).toEqual([
+      NOW - 9000, NOW - 7000, NOW - 5000,
+    ]);
+    expect(published.filter((t) => t.kind === KIND_STATION_PRICE)).toHaveLength(2);
+    expect(scorer.totals().get(getPublicKey(keys.a))?.points).toBe(35);
+  });
+
+  test('a report from the future is still dropped', async () => {
+    const { db, scorer } = setup();
+    await scorer.handleBacklog([reportEvent(keys.a, { at: NOW + 601 })]);
+    expect(count(db, 'reports')).toBe(0);
+  });
+});

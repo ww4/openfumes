@@ -1,0 +1,212 @@
+import { buildClaimTemplate, parseDeletion, parsePledge, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
+import { CLAIM_PAY_WINDOW_S, judgePledge, matchPledges, RULES_VERSION, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
+import { getEventHash, type Event } from 'nostr-tools/pure';
+import type { Db } from './db.js';
+import type { ClaimView, PledgerRecord } from './views.js';
+
+interface PledgeRow {
+  id: string;
+  pubkey: string;
+  station_id: string;
+  fuel: Fuel | null;
+  sats: number;
+  created_at: number;
+  expires_at: number;
+  json: string;
+}
+
+interface ClaimRow {
+  id: string;
+  pledge_id: string;
+  report_id: string;
+  pledger: string;
+  reporter: string;
+  station_id: string;
+  sats: number;
+  created_at: number;
+  fuel: Fuel;
+  payment: Payment;
+  mills: number;
+  confirmed: number;
+  paid_at: number | null;
+}
+
+/**
+ * Pledges and the claims on them. Kept in the database rather than in memory, because whether a claim was paid comes
+ * from outside and cannot be worked out again by replaying reports.
+ */
+export class PledgeBook {
+  readonly #db: Db;
+  readonly #ctx: ScoringContext;
+
+  constructor(db: Db, ctx: ScoringContext) {
+    this.#db = db;
+    this.#ctx = ctx;
+  }
+
+  has(id: string): boolean {
+    return this.#db.prepare('SELECT 1 FROM pledges WHERE id = ?').get(id) !== undefined;
+  }
+
+  /** Store a pledge for the key its author uses now. False if it is malformed or outside the limits. */
+  add(event: Event, pubkey = event.pubkey): boolean {
+    const parsed = parsePledge(event);
+    if (!parsed.ok || judgePledge(parsed.value, this.#ctx)) return false;
+    const p = parsed.value;
+    this.#db
+      .prepare('INSERT INTO pledges (id, pubkey, station_id, fuel, sats, created_at, expires_at, status, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(p.id, pubkey, p.stationId, p.fuel, p.sats, p.createdAt, p.expiresAt, 'open', JSON.stringify(event));
+    return true;
+  }
+
+  /** Cancel the pledges a deletion names, if they are the author's own and nobody has won them. */
+  cancel(event: Event, currentKey = (key: string) => key): boolean {
+    const parsed = parseDeletion(event);
+    if (!parsed.ok) return false;
+    const cancel = this.#db.prepare("UPDATE pledges SET status = 'cancelled' WHERE id = ? AND pubkey = ? AND status = 'open'");
+    return parsed.value.ids.map((id) => cancel.run(id, currentKey(parsed.value.pubkey)).changes).some((changes) => changes > 0);
+  }
+
+  /** Record the claims a report wins. Call it in the transaction that stores the report, with the station's new state. */
+  claim(report: Report, accepted: PriceLine[], station: StationState | null): PublishedClaim[] {
+    if (accepted.length === 0 || report.pubkey === this.#ctx.scorerPubkey) return [];
+    const open = this.#db.prepare("SELECT * FROM pledges WHERE station_id = ? AND status = 'open' ORDER BY seq").all(report.stationId) as PledgeRow[];
+    const insert = this.#db.prepare(
+      'INSERT INTO claims (id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, fuel, payment, mills, confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    const fuelOf = new Map(open.map((p) => [p.id, p.fuel]));
+    const close = this.#db.prepare("UPDATE pledges SET status = 'claimed' WHERE id = ?");
+    return matchPledges(open.map(toPledge), report, accepted).map((claim) => {
+      // The event is signed later, but its id does not depend on the signature.
+      const createdAt = report.createdAt;
+      const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, RULES_VERSION), pubkey: this.#ctx.scorerPubkey });
+      const wanted = fuelOf.get(claim.pledgeId) ?? null;
+      const line = accepted.find((l) => wanted === null || l.fuel === wanted)!; // matchPledges found one
+      const confirmed = station?.prices.some(
+        (p) => p.reportId === report.id && p.fuel === line.fuel && p.payment === line.payment && p.status === 'confirmed',
+      );
+      insert.run(
+        id, claim.pledgeId, claim.reportId, claim.pledger, claim.reporter, claim.stationId, claim.sats, createdAt,
+        line.fuel, line.payment, line.mills, confirmed ? 1 : 0,
+      );
+      close.run(claim.pledgeId);
+      return { ...claim, id, createdAt };
+    });
+  }
+
+  findClaim(id: string): (PublishedClaim & { paidAt: number | null }) | null {
+    const row = this.#db.prepare('SELECT * FROM claims WHERE id = ?').get(id) as ClaimRow | undefined;
+    return row ? { ...toClaim(row), paidAt: row.paid_at } : null;
+  }
+
+  /** Keep a receipt until the key it must be signed with is known. */
+  saveReceipt(event: Event, claimId: string): void {
+    this.#db.prepare('INSERT OR IGNORE INTO receipts (id, claim_id, json) VALUES (?, ?, ?)').run(event.id, claimId, JSON.stringify(event));
+  }
+
+  /** Receipts waiting to be checked, for claims that are still unpaid. */
+  waitingReceipts(): { event: Event; claimId: string }[] {
+    const rows = this.#db
+      .prepare('SELECT r.json, r.claim_id FROM receipts r JOIN claims c ON c.id = r.claim_id WHERE r.checked = 0 AND c.paid_at IS NULL')
+      .all() as { json: string; claim_id: string }[];
+    return rows.map((r) => ({ event: JSON.parse(r.json) as Event, claimId: r.claim_id }));
+  }
+
+  settleReceipt(receipt: Event, claimId: string, valid: boolean): void {
+    this.#db.transaction(() => {
+      this.#db.prepare('UPDATE receipts SET checked = 1 WHERE id = ?').run(receipt.id);
+      if (!valid) return;
+      this.#db.prepare('UPDATE claims SET paid_at = ?, receipt_id = ? WHERE id = ? AND paid_at IS NULL').run(receipt.created_at, receipt.id, claimId);
+    })();
+  }
+
+  /** Everyone who has shown that they keep their pledges. */
+  verified(now: number): Set<string> {
+    // Counting people rather than payments makes it harder to earn by paying yourself.
+    const rows = this.#db
+      .prepare(`
+        SELECT pledger FROM claims WHERE reporter <> pledger GROUP BY pledger
+        HAVING count(DISTINCT CASE WHEN paid_at IS NOT NULL THEN reporter END) >= ?
+          AND count(paid_at) >= ? * sum(paid_at IS NOT NULL OR created_at < ?)`)
+      .pluck()
+      .all(VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, now - CLAIM_PAY_WINDOW_S) as string[];
+    return new Set(rows);
+  }
+
+  /** Open pledges by station. */
+  pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number }> {
+    const verified = this.verified(now);
+    const rows = this.#db
+      .prepare("SELECT station_id, pubkey, sats FROM pledges WHERE status = 'open' AND expires_at > ?")
+      .all(now) as { station_id: string; pubkey: string; sats: number }[];
+    const pots = new Map<StationId, { sats: number; verifiedSats: number; count: number }>();
+    for (const { station_id, pubkey, sats } of rows) {
+      const pot = pots.get(station_id) ?? { sats: 0, verifiedSats: 0, count: 0 };
+      pot.sats += sats;
+      pot.count++;
+      if (verified.has(pubkey)) pot.verifiedSats += sats;
+      pots.set(station_id, pot);
+    }
+    return pots;
+  }
+
+  /** One person's open pledges, newest first. */
+  openBy(pubkey: string, now: number): Pledge[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM pledges WHERE pubkey = ? AND status = 'open' AND expires_at > ? ORDER BY seq DESC LIMIT 200")
+      .all(pubkey, now) as PledgeRow[];
+    return rows.map(toPledge);
+  }
+
+  openAt(stationId: StationId, now: number): Pledge[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND expires_at > ? ORDER BY sats DESC, seq")
+      .all(stationId, now) as PledgeRow[];
+    return rows.map(toPledge);
+  }
+
+  record(pubkey: string, now: number): PledgerRecord {
+    const open = this.#db.prepare("SELECT count(*) FROM pledges WHERE pubkey = ? AND status = 'open' AND expires_at > ?").pluck().get(pubkey, now);
+    const claims = this.#db
+      .prepare('SELECT count(paid_at) AS paid, coalesce(sum(paid_at IS NULL AND created_at < ?), 0) AS lapsed FROM claims WHERE pledger = ? AND reporter <> pledger')
+      .get(now - CLAIM_PAY_WINDOW_S, pubkey) as { paid: number; lapsed: number };
+    return { open: open as number, ...claims, verified: this.verified(now).has(pubkey) };
+  }
+
+  /** Newest first, without those a person ended up owing themselves by moving keys. `points` gives a reporter's total and `nameOf` a station's name. */
+  claims(side: 'pledger' | 'reporter', pubkey: string, now: number, points: (pubkey: string) => number, nameOf: (station: StationId) => string): ClaimView[] {
+    // A reporter is paid the bonus when a second person later confirms the price they reported first.
+    const rows = this.#db
+      .prepare(`
+        SELECT c.*, c.confirmed OR EXISTS (
+          SELECT 1 FROM awards a
+          WHERE a.report_id = c.report_id AND a.reason = 'confirmed_bonus' AND a.fuel = c.fuel AND a.payment = c.payment
+        ) AS confirmed
+        FROM claims c WHERE c.${side} = ? AND c.reporter <> c.pledger ORDER BY c.seq DESC LIMIT 200`)
+      .all(pubkey) as ClaimRow[];
+    return rows.map((row) => ({
+      ...toClaim(row),
+      stationName: nameOf(row.station_id),
+      price: { fuel: row.fuel, payment: row.payment, mills: row.mills },
+      confirmed: row.confirmed === 1,
+      reporterPoints: points(row.reporter),
+      paidAt: row.paid_at,
+      status: row.paid_at !== null ? 'paid' : now - row.created_at > CLAIM_PAY_WINDOW_S ? 'lapsed' : 'unpaid',
+    }));
+  }
+}
+
+function toPledge(row: PledgeRow): Pledge {
+  const event = JSON.parse(row.json) as Event;
+  return {
+    id: row.id, pubkey: row.pubkey, createdAt: row.created_at, stationId: row.station_id, fuel: row.fuel, sats: row.sats,
+    expiresAt: row.expires_at, geohash: event.tags.find((t) => t[0] === 'g')?.[1] ?? '', note: event.content,
+  };
+}
+
+function toClaim(row: ClaimRow): PublishedClaim {
+  return {
+    id: row.id, createdAt: row.created_at, pledgeId: row.pledge_id, reportId: row.report_id, pledger: row.pledger,
+    reporter: row.reporter, stationId: row.station_id, sats: row.sats,
+  };
+}

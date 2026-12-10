@@ -1,0 +1,298 @@
+import { FUELS, formatMills, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
+import type { StationView } from '@openfumes/scorer/views';
+import { sameMills } from '@openfumes/scoring';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { findAddress } from '../api/geocode.js';
+import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES } from '../format.js';
+import type { ReportDraft } from '../outbox/outbox.js';
+import { currentPosition, distanceM } from '../position.js';
+import { sameStreet } from '../scan/receipt.js';
+import type { Scanned } from '../scan/understand.js';
+import { whenSeen } from '../scan/when.js';
+import { loadSetting, saveSetting } from '../settings.js';
+import { Price } from '../ui/Price.js';
+import { ScanPhoto } from './ScanPhoto.js';
+import { useTrail } from './useTrail.js';
+import { formatPriceInput, validatePriceInput } from './validate.js';
+
+/** Further than this from the pump, someone may have picked the wrong station */
+const FAR_M = 800;
+/** A price on a photo that is further than this from the usual one is marked for checking */
+const UNUSUAL = 0.25;
+
+interface Props {
+  station: StationView;
+  /** The fuel chosen in the app */
+  selectedFuel: Fuel;
+  /** Whether the person has a Nostr account to post to */
+  canShare: boolean;
+  /** Queue the report and try to send it. `shared` says whether it was posted, when that was asked for. */
+  onSubmit: (draft: ReportDraft) => Promise<{ sent: number; left: number; shared?: boolean | null }>;
+  onClose: () => void;
+  now: () => number;
+  /** Shown once the report is sent, with the station's name if it was on a receipt */
+  after?: (receiptName: string | null) => ReactNode;
+  scan?: (photo: Blob) => Promise<Scanned>;
+  /** A photo that was read before the station was known */
+  scanned?: Scanned | null;
+  /** Whether the app chose the station, from where that photo was taken */
+  found?: boolean;
+}
+
+interface Field {
+  text: string;
+  cash: boolean;
+  /** The photo the price came from. Gone once someone changes the price. */
+  from?: { evidence: PriceEvidence; seenAt: number; sure: boolean } | undefined;
+}
+
+/** A price on a photo, in mills, and when it was seen */
+interface Seen {
+  mills: number;
+  seenAt: number;
+}
+
+interface Paid extends Seen {
+  fuel: Fuel;
+  /** Whether something such as a discount explains a difference from the pump. Null until answered. */
+  explained: boolean | null;
+}
+
+export function ReportForm({ station, selectedFuel, canShare, onSubmit, onClose, now, after, scan, scanned: early = null, found = false }: Props) {
+  const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
+  const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
+  // Shown from the start when the station is known to sell them.
+  const [extras, setExtras] = useState<readonly Fuel[]>(() =>
+    EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel)),
+  );
+  const [share, setShare] = useState(() => loadSetting('share') === 'yes');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [awayM, setAwayM] = useState(0);
+  const [shown, setShown] = useState<Partial<Record<Fuel, Seen>>>({});
+  const [paid, setPaid] = useState<Paid | null>(null);
+  const [receiptName, setReceiptName] = useState<string | null>(null);
+  const [otherStreet, setOtherStreet] = useState<string | null>(null);
+  const { driving } = useTrail();
+  const [first, setFirst] = useState<string | null>(null);
+  const id = useId();
+  useEffect(() => { if (early) setFirst(takeIn(early)); }, []);
+  const pumpSaid = paid ? shown[paid.fuel] : undefined;
+  const differs = paid !== null && pumpSaid !== undefined && !sameMills(paid.mills, pumpSaid.mills);
+
+  useEffect(() => {
+    let current = true;
+    currentPosition().then(
+      (here) => { if (current) setAwayM(distanceM(here, [station.lon, station.lat])); },
+      () => {}, // without a position there is nothing to compare
+    );
+    return () => { current = false; };
+  }, [station.lon, station.lat]);
+
+  const change = (fuel: Fuel, part: Partial<Field>) => {
+    setFields((f) => ({ ...f, [fuel]: { text: '', cash: false, ...f[fuel], ...part, ...('text' in part && { from: part.from }) } }));
+    setErrors((e) => ({ ...e, [fuel]: undefined, form: undefined }));
+  };
+
+  const fill = (fuel: Fuel, mills: number, from: NonNullable<Field['from']>, cash = false) => {
+    if (EXTRA_FUELS.includes(fuel)) setExtras((e) => (e.includes(fuel) ? e : [...e, fuel]));
+    change(fuel, { text: formatPriceInput(formatMills(mills)), from, cash });
+  };
+
+  /** Whether a price is near what this fuel costs here. A digit that was misread usually makes it far off. */
+  const isUsual = (fuel: Fuel, mills: number) => {
+    const known = station.estimate[fuel] ?? station.prices.find((p) => p.fuel === fuel && p.freshness !== 'expired')?.mills;
+    return known === undefined || Math.abs(mills - known) <= UNUSUAL * known;
+  };
+
+  function takeIn(scanned: Scanned): string {
+    if (scanned.kind === 'nothing') return 'No prices found in this photo. Try again closer up, or type them.';
+    const name = scanned.kind === 'receipt' ? scanned.receipt.name : null;
+    if (name) setReceiptName(name);
+    const when = whenSeen(scanned, now());
+    if ('problem' in when) return when.problem;
+    const seenAt = when.at;
+    const age = now() - seenAt >= 1800 ? ` They are from ${formatAge(seenAt, now())}.` : '';
+
+    if (scanned.kind === 'sign') {
+      const read = scanned.prices.filter((p) => p.payment === 'credit' || !scanned.prices.some((q) => q.fuel === p.fuel && q.payment === 'credit'));
+      for (const { fuel, mills, sure, payment } of read) {
+        // A sign is read from further away, so it does not replace what a pump or a receipt says.
+        const has = fields[fuel]?.from?.evidence;
+        if (has !== 'receipt' && has !== 'photo') fill(fuel, mills, { evidence: 'sign', seenAt, sure: sure && isUsual(fuel, mills) }, payment === 'cash');
+      }
+      return `Read ${read.length} ${read.length === 1 ? 'price' : 'prices'} from the sign. Check ${read.length === 1 ? 'it' : 'them'} before you send.${age}`;
+    }
+    if (scanned.kind === 'pump') {
+      setShown((s) => ({ ...s, ...Object.fromEntries(scanned.prices.map((p) => [p.fuel, { mills: p.mills, seenAt }])) }));
+      for (const { fuel, mills, sure } of scanned.prices) {
+        // What was paid counts for more than what the pump showed.
+        if (paid?.fuel !== fuel || paid.explained) fill(fuel, mills, { evidence: 'photo', seenAt, sure: sure && isUsual(fuel, mills) });
+      }
+      const count = scanned.prices.length;
+      return `Read ${count} ${count === 1 ? 'price' : 'prices'} from the pump. Check ${count === 1 ? 'it' : 'them'} before you send.${age}`;
+    }
+
+    const { fuel, mills, adds, payment, discount, street } = scanned.receipt;
+    if (street) {
+      findAddress(station).then(
+        (address) => setOtherStreet(address && sameStreet(street, address) === false ? street : null),
+        () => {}, // nothing to compare with
+      );
+    }
+    if (fuel === null || mills === null) return 'This receipt does not say which fuel it was for. Type the price instead.';
+    if (discount) return `This receipt has a discount on it. Enter the price that the pump showed for ${FUEL_NAMES[fuel]}.`;
+    setPaid({ fuel, mills, seenAt, explained: null });
+    fill(fuel, mills, { evidence: 'receipt', seenAt, sure: adds }, payment === 'cash');
+    return `Read the price of ${FUEL_NAMES[fuel]} from your receipt. Check it before you send.${age.replace('They are', 'It is')}`;
+  }
+
+  /** Whether something explains why the price paid is not the one on the pump. If so, the pump is right. */
+  function explain(explained: boolean) {
+    if (!paid || !pumpSaid) return;
+    setPaid({ ...paid, explained });
+    const price = explained ? pumpSaid : paid;
+    fill(paid.fuel, price.mills, { evidence: explained ? 'photo' : 'receipt', seenAt: price.seenAt, sure: true }, fields[paid.fuel]?.cash);
+    setErrors((e) => ({ ...e, form: undefined }));
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const prices: PriceLine[] = [];
+    const found: typeof errors = {};
+    let observedAt = now();
+    for (const fuel of FUELS) {
+      const field = fields[fuel];
+      if (!field?.text.trim()) continue;
+      const check = validatePriceInput(field.text, station.estimate[fuel] ?? null);
+      if (!check.ok) {
+        found[fuel] = check.message;
+        continue;
+      }
+      const onPump = field.from?.evidence === 'receipt' ? shown[fuel] : undefined;
+      prices.push({
+        fuel, mills: check.mills, payment: field.cash ? 'cash' : 'credit',
+        ...(field.from && { evidence: field.from.evidence }),
+        ...(onPump && { pumpMills: onPump.mills }),
+      });
+      // One report has one time. The oldest never makes a price look newer than it is.
+      observedAt = Math.min(observedAt, field.from?.seenAt ?? observedAt);
+    }
+    if (differs && paid.explained === null && fields[paid.fuel]?.from?.evidence === 'receipt') found.form = 'Answer the question about your receipt first.';
+    if (prices.length === 0 && Object.keys(found).length === 0) found.form = 'Enter at least one price.';
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    setBusy(true);
+    try {
+      if (canShare) saveSetting('share', share ? 'yes' : 'no');
+      const { left, shared } = await onSubmit({
+        localId: crypto.randomUUID(), stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon,
+        observedAt, prices, share: canShare && share,
+      });
+      if (left === 0 && shared) setResult('Sent, and posted to your Nostr feed. Thanks for reporting.');
+      else if (left === 0 && shared === false) setResult('Sent. Thanks for reporting. It could not be posted to your Nostr feed.');
+      else if (left === 0) setResult('Sent. Thanks for reporting.');
+      else if (!navigator.onLine) setResult('Saved. It will send when you are back online.');
+      else setResult('Saved. It will send when the server answers.');
+    } catch {
+      setErrors({ form: 'This browser could not save the report. Check that site storage is allowed.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (result) {
+    return (
+      <div className="stack">
+        <p role="status" className="result">{result}</p>
+        {after?.(receiptName)}
+        <button type="button" className="button" onClick={onClose}>Done</button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      {found && <p className="notice">The app chose this station from where the photo was taken. If it is another one, cancel and choose it.</p>}
+      {awayM > FAR_M && !early && <p className="warning" role="status">Is this the right station? You are {formatMiles(awayM)} away.</p>}
+      {otherStreet && <p className="warning" role="status">Is this the right station? Your receipt says {otherStreet}.</p>}
+      <ScanPhoto key={first} hint="Of the pump, your receipt, or one after the other. Photos are read on this device and never sent." driving={driving} first={first} onScanned={takeIn} scan={scan} />
+      {differs && (
+        <section className="claim" aria-label="Receipt and pump differ">
+          <p>The pump showed <Price mills={pumpSaid.mills} /> for {FUEL_NAMES[paid.fuel]}, but your receipt says <Price mills={paid.mills} />. Is there a reason, such as a discount, rewards or a cash price?</p>
+          <div className="actions">
+            <button type="button" className="button secondary" aria-pressed={paid.explained === true} onClick={() => explain(true)}>Yes</button>
+            <button type="button" className="button secondary" aria-pressed={paid.explained === false} onClick={() => explain(false)}>No</button>
+          </div>
+          {paid.explained !== null && <p role="status">{paid.explained ? 'The price on the pump will be sent.' : 'The price you paid will be sent, and others will be warned about this pump.'}</p>}
+        </section>
+      )}
+      <p className="muted">Fill in the prices you can see. Leave the rest empty.</p>
+      {FUELS.filter((fuel) => !EXTRA_FUELS.includes(fuel) || extras.includes(fuel)).map((fuel) => {
+        const field = fields[fuel] ?? { text: '', cash: false };
+        const error = errors[fuel];
+        const current = station.prices.find((p) => p.fuel === fuel && p.payment === (field.cash ? 'cash' : 'credit'));
+        const typed = /^\d\.\d\d$/.test(field.text) ? Number(field.text.replace('.', '')) * 10 + 9 : null;
+        const wrongPump = station.pumps.find((p) => p.fuel === fuel && typed !== null && field.from?.evidence !== 'receipt' && sameMills(typed, p.pumpMills));
+        return (
+          <div className="price-field" key={fuel}>
+            <label htmlFor={`${id}-${fuel}`}>{FUEL_NAMES[fuel]}</label>
+            <div className="pump-price">
+              <span aria-hidden="true">$</span>
+              <input
+                id={`${id}-${fuel}`}
+                value={field.text}
+                onChange={(e) => change(fuel, { text: formatPriceInput(e.target.value) })}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="-.--"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${id}-${fuel}-error` : undefined}
+              />
+              <sup aria-hidden="true">9</sup>
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={field.cash}
+                onChange={(e) => change(fuel, { cash: e.target.checked })}
+                aria-label={`${FUEL_NAMES[fuel]} is a cash price`}
+              />
+              Cash
+            </label>
+            {current && current.freshness !== 'expired' && !field.text && (
+              <button type="button" className="link hint" onClick={() => change(fuel, { text: formatPriceInput(formatMills(current.mills)) })}>
+                Still <Price mills={current.mills} /> (seen {formatAge(current.observedAt, now())})
+              </button>
+            )}
+            {field.from && !field.from.sure && <p className="hint">This was hard to read. Check it.</p>}
+            {wrongPump && <p className="hint">A pump here showed this but charged <Price mills={wrongPump.paidMills} />. Check the sign.</p>}
+            {error && <p className="error hint" id={`${id}-${fuel}-error`}>{error}</p>}
+          </div>
+        );
+      })}
+      {extras.length < EXTRA_FUELS.length && (
+        <div className="add-fuel">
+          <span>Add fuel type</span>
+          {EXTRA_FUELS.filter((fuel) => !extras.includes(fuel)).map((fuel) => (
+            <button type="button" className="chip" key={fuel} aria-label={`Add ${FUEL_NAMES[fuel]}`} onClick={() => setExtras((e) => [...e, fuel])}>
+              {FUEL_NAMES[fuel]}
+            </button>
+          ))}
+        </div>
+      )}
+      {canShare && (
+        <div>
+          <label className="check">
+            <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+            Also post this to my Nostr feed
+          </label>
+          <p className="muted">Everyone can see which station it was, and when.</p>
+        </div>
+      )}
+      {errors.form && <p className="error" role="alert">{errors.form}</p>}
+      <button type="submit" className="button" disabled={busy}>Report prices</button>
+    </form>
+  );
+}

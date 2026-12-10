@@ -1,0 +1,11 @@
+{
+  "version": 0.6,
+  "elements": [
+    { "type": "way", "id": 200, "center": { "lat": 38.2, "lon": -84.2 }, "tags": { "amenity": "fuel", "name": "Corner Fuel", "brand": "Marathon" } },
+    { "type": "node", "id": 100, "lat": 38.1, "lon": -84.1, "tags": { "amenity": "fuel", "name": "Petro Truck Stop" } },
+    { "type": "node", "id": 101, "lat": 38.11, "lon": -84.11, "tags": { "amenity": "fuel", "brand": "Shell" } },
+    { "type": "relation", "id": 300, "center": { "lat": 38.3, "lon": -84.3 }, "tags": { "amenity": "fuel" } },
+    { "type": "way", "id": 201, "tags": { "amenity": "fuel", "name": "No coordinates" } },
+    { "type": "node", "id": 102, "lat": 38.12, "lon": -84.12, "tags": { "entrance": "yes" } }
+  ]
+}

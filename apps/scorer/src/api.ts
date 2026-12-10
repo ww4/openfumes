@@ -1,0 +1,330 @@
+import { Readable } from 'node:stream';
+import cors from '@fastify/cors';
+import { FUELS, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Fuel, type StationId } from '@openfumes/protocol';
+import { chargeFreshness, freshness, isWarned, type ReferenceLookup, type Station } from '@openfumes/scoring';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import type { Db } from './db.js';
+import type { Scorer } from './ingest.js';
+import type { NameLookup } from './people.js';
+import { corridorBox, stationsAlongRoute } from './route.js';
+import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
+import { StationIndex, type Bbox } from './stationIndex.js';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, StationView } from './views.js';
+
+const MAX_BBOX_DEGREES = 3;
+const MAX_STATIONS = 500;
+const MIN_DISK_FREE = 0.15;
+const CORRIDOR_M = 2000;
+const EXPORT_PAGE = 1000;
+const PUBKEY = '^[0-9a-f]{64}$';
+
+export interface ApiDeps {
+  scorer: Scorer;
+  db: Db;
+  stations: ReadonlyMap<StationId, Station>;
+  chargers?: ReadonlyMap<ChargerId, Charger>;
+  reference: ReferenceLookup;
+  router: Router;
+  /** The share of the disk that is free, from 0 to 1 */
+  diskFree?: () => number;
+  /** Unix seconds */
+  now: () => number;
+  /** Finds the name a person uses on Nostr */
+  nameOf?: NameLookup;
+}
+
+const lonLat = {
+  type: 'array',
+  items: [{ type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -90, maximum: 90 }],
+  minItems: 2,
+  maxItems: 2,
+};
+
+/** The read-only HTTP API. */
+export function buildApi(deps: ApiDeps): FastifyInstance {
+  const { scorer, db, reference, now } = deps;
+  const index = new StationIndex(deps.stations.values());
+  const chargers = new StationIndex(deps.chargers?.values() ?? []);
+  const api = Fastify({ ajv: { customOptions: { coerceTypes: false } } });
+  void api.register(cors, { origin: '*' });
+
+  const pubkeyParam = { schema: { params: { type: 'object', properties: { pubkey: { type: 'string', pattern: PUBKEY } } } } };
+
+  /** The driving route, or null once `reply` has been sent saying why there is none. */
+  async function findRoute(from: LonLat, to: LonLat, reply: FastifyReply): Promise<Route | null> {
+    try {
+      return await deps.router.find(from, to);
+    } catch (error) {
+      if (error instanceof RouteNotFound) {
+        void reply.code(404).send({ message: 'No route between those places' });
+        return null;
+      }
+      if (error instanceof RouterBusy) {
+        console.warn('The route planner is at its limit:', error.message);
+        void reply.code(503).send({ message: 'Too many people are planning routes right now. Try again later.' });
+        return null;
+      }
+      console.error('Router:', error);
+      void reply.code(502).send({ message: 'The routing service is not answering' });
+      return null;
+    }
+  }
+
+  type Pots = ReturnType<typeof scorer.pledges.pots>;
+  function view(station: Station, pots: Pots): StationView {
+    const { id, brand, lat, lon, region } = station;
+    const { name, source, suggestions, links } = scorer.naming(id);
+    const time = now();
+    const state = scorer.station(id);
+    const prices = (state?.prices ?? []).map(({ fuel, payment, mills, observedAt, status, evidence }) => ({
+      fuel, payment, mills, observedAt, status, freshness: freshness(observedAt, time), evidence: evidence ?? null,
+    }));
+    const pumps = (state?.pumps ?? []).filter((p) => isWarned(p, time));
+    const priced = new Set(prices.filter((p) => p.freshness !== 'expired').map((p) => p.fuel));
+    const estimate: StationView['estimate'] = {};
+    for (const fuel of FUELS) {
+      const mills = priced.has(fuel) ? null : reference(region, fuel, time);
+      if (mills !== null) estimate[fuel] = mills;
+    }
+    const pot = pots.get(id);
+    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0 };
+  }
+
+  const counts = db.prepare('SELECT count(*) AS reports, max(created_at) AS lastReportAt FROM reports');
+  // Says no before the disk is full, while there is still time to look. Anything that watches the site can watch this.
+  api.get('/v1/health', (_req, reply) => {
+    const ok = (deps.diskFree?.() ?? 1) >= MIN_DISK_FREE;
+    return reply.code(ok ? 200 : 503).send({ ok, ...(!ok && { problem: 'The disk is nearly full' }), ...(counts.get() as object) });
+  });
+
+  api.get<{ Querystring: { bbox?: string } }>('/v1/stations', (req, reply) => {
+    const box = parseBbox(req.query.bbox);
+    if (typeof box === 'string') return reply.code(400).send({ message: box });
+    const found = index.within(box);
+    if (found.length > MAX_STATIONS) {
+      // Keep the ones with reports, then the ones nearest the middle.
+      const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      const rank = new Map(found.map((s) => [s, scorer.station(s.id) ? -1 : Math.hypot(s.lon - x, s.lat - y)]));
+      found.sort((a, b) => rank.get(a)! - rank.get(b)!);
+    }
+    const pots = scorer.pledges.pots(now());
+    return reply.send(found.slice(0, MAX_STATIONS).map((s) => view(s, pots)));
+  });
+
+  api.post<{ Body: { from: LonLat; to: LonLat; fuel: Fuel } }>(
+    '/v1/route',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['from', 'to', 'fuel'],
+          properties: { from: lonLat, to: lonLat, fuel: { enum: FUELS } },
+        },
+      },
+    },
+    async (req, reply): Promise<RouteView | FastifyReply> => {
+      const { from, to, fuel } = req.body;
+      const route = await findRoute(from, to, reply);
+      if (!route) return reply;
+      const nearby = index.within(corridorBox(route.line, CORRIDOR_M));
+      const pots = scorer.pledges.pots(now());
+      const stations: RouteStation[] = stationsAlongRoute(route.line, nearby, CORRIDOR_M).map(
+        ({ station, alongM, offsetM }) => ({ ...view(station, pots), alongM, offsetM, cheapest: false }),
+      );
+      const cheapest = findCheapest(stations, fuel);
+      if (cheapest) cheapest.cheapest = true;
+      return { ...route, credit: deps.router.credit, stations };
+    },
+  );
+
+  function chargerView(charger: Charger): ChargerView {
+    const time = now();
+    const reported = scorer.costs(charger.id).map(({ speed, cost, observedAt, status }) => ({ speed, cost, observedAt, status, freshness: chargeFreshness(observedAt, time) }));
+    return { ...charger, reported };
+  }
+
+  api.get<{ Querystring: { bbox?: string; plug?: string; fast?: string } }>('/v1/chargers', (req, reply) => {
+    const box = parseBbox(req.query.bbox);
+    if (typeof box === 'string') return reply.code(400).send({ message: box });
+    const { plug, fast } = req.query;
+    if (plug !== undefined && !isPlug(plug)) return reply.code(400).send({ message: `plug must be one of ${PLUGS.join(', ')}` });
+    const found = chargers.within(box).filter((c) => hasPort(c, plug, fast === '1'));
+    const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    return reply.send(fastestFirst(found, (c) => Math.hypot(c.lon - x, c.lat - y)).slice(0, MAX_STATIONS).map(chargerView));
+  });
+
+  api.post<{ Body: { from: LonLat; to: LonLat; plug?: Plug; fast?: boolean } }>(
+    '/v1/route/chargers',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['from', 'to'],
+          properties: { from: lonLat, to: lonLat, plug: { enum: PLUGS }, fast: { type: 'boolean' } },
+        },
+      },
+    },
+    async (req, reply): Promise<ChargerRouteView | FastifyReply> => {
+      const { from, to, plug, fast } = req.body;
+      const route = await findRoute(from, to, reply);
+      if (!route) return reply;
+      const nearby = chargers.within(corridorBox(route.line, CORRIDOR_M)).filter((c) => hasPort(c, plug, fast === true));
+      const found = stationsAlongRoute(route.line, nearby, CORRIDOR_M).map(({ station, alongM, offsetM }) => ({ ...station, alongM, offsetM }));
+      const kept = fastestFirst(found, (c) => c.offsetM).slice(0, MAX_STATIONS);
+      return { ...route, credit: deps.router.credit, chargers: kept.sort((a, b) => a.alongM - b.alongM).map((c) => ({ ...c, ...chargerView(c) })), cut: found.length > kept.length };
+    },
+  );
+
+  const awards = db.prepare(`
+    SELECT report_id AS reportId, station_id AS stationId, fuel, payment, points, reason
+    FROM awards WHERE pubkey = ? ORDER BY seq DESC LIMIT 50`);
+  const nameAwards = db.prepare(`
+    SELECT name_id AS reportId, station_id AS stationId, points, reason
+    FROM name_awards WHERE pubkey = ? ORDER BY seq DESC LIMIT 50`);
+  const chargeAwards = db.prepare(`
+    SELECT report_id AS reportId, charger_id AS chargerId, speed, points, reason
+    FROM charge_awards WHERE pubkey = ? ORDER BY seq DESC LIMIT 50`);
+  api.get<{ Params: { pubkey: string } }>(
+    '/v1/reporters/:pubkey',
+    pubkeyParam,
+    (req): ReporterView => {
+      const { pubkey } = req.params;
+      const now = scorer.currentKey(pubkey);
+      return {
+        movedTo: now === pubkey ? null : now,
+        ...(scorer.totals().get(pubkey) ?? { points: 0, accepted: 0 }),
+        awards: awards.all(pubkey) as ReporterView['awards'],
+        nameAwards: nameAwards.all(pubkey) as ReporterView['nameAwards'],
+        chargeAwards: chargeAwards.all(pubkey) as ReporterView['chargeAwards'],
+      };
+    },
+  );
+
+  api.get<{ Querystring: { station?: string; pledger?: string } }>('/v1/pledges', (req, reply): PledgeView[] | object => {
+    const { station, pledger } = req.query;
+    const time = now();
+    let found;
+    if (station && !pledger && isStationId(station)) found = scorer.pledges.openAt(station, time);
+    else if (pledger && !station && new RegExp(PUBKEY).test(pledger)) found = scorer.pledges.openBy(pledger, time);
+    else return reply.code(400).send({ statusCode: 400, message: 'Give a station id or a pledger key' });
+    return found
+      .map((p) => ({ ...p, record: scorer.pledges.record(p.pubkey, time) }))
+      .sort((a, b) => Number(b.record.verified) - Number(a.record.verified)); // otherwise in the order found
+  });
+
+  api.get<{ Querystring: { pledger?: string; reporter?: string } }>(
+    '/v1/claims',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { pledger: { type: 'string', pattern: PUBKEY }, reporter: { type: 'string', pattern: PUBKEY } },
+          oneOf: [{ required: ['pledger'] }, { required: ['reporter'] }],
+        },
+      },
+    },
+    (req): ClaimView[] => {
+      const { pledger, reporter } = req.query;
+      const totals = scorer.totals();
+      const points = (pubkey: string) => totals.get(pubkey)?.points ?? 0;
+      const nameOf = (id: StationId) => scorer.naming(id).name ?? UNNAMED;
+      return pledger
+        ? scorer.pledges.claims('pledger', pledger, now(), points, nameOf)
+        : scorer.pledges.claims('reporter', reporter!, now(), points, nameOf);
+    },
+  );
+
+  api.get<{ Params: { pubkey: string } }>('/v1/pledgers/:pubkey', pubkeyParam, (req): PledgerRecord =>
+    scorer.pledges.record(req.params.pubkey, now()),
+  );
+
+  // Only for people who have reported or pledged here, so this cannot be used to look up anyone on Nostr.
+  const isKnown = db.prepare('SELECT EXISTS (SELECT 1 FROM reports WHERE pubkey = ?) OR EXISTS (SELECT 1 FROM pledges WHERE pubkey = ?) OR EXISTS (SELECT 1 FROM names WHERE pubkey = ?) OR EXISTS (SELECT 1 FROM charge_reports WHERE pubkey = ?)').pluck();
+  api.get<{ Params: { pubkey: string } }>('/v1/people/:pubkey', pubkeyParam, async (req): Promise<PersonView> => {
+    const { pubkey } = req.params;
+    return { name: deps.nameOf && isKnown.get(pubkey, pubkey, pubkey, pubkey) === 1 ? await deps.nameOf(pubkey) : null };
+  });
+
+  api.get('/v1/leaderboard', (): LeaderView[] =>
+    [...scorer.totals()]
+      .map(([pubkey, total]) => ({ pubkey, ...total }))
+      .sort((a, b) => b.points - a.points || (a.pubkey < b.pubkey ? -1 : 1))
+      .slice(0, 50),
+  );
+
+  api.get('/v1/station-names', () => scorer.confirmedNames());
+
+  // Together these are everything needed to replay the scoring, besides the station list.
+  const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? ORDER BY seq LIMIT ?');
+  function* reports() {
+    // In pages, because an open query would block the scorer from storing reports while a slow client downloads.
+    for (let after = 0; ; ) {
+      const rows = reportPage.all(after, EXPORT_PAGE) as { seq: number; json: string }[];
+      if (rows.length === 0) return;
+      yield rows.map(({ seq, json }) => `{"seq":${seq},"event":${json}}\n`).join('');
+      after = rows.at(-1)!.seq;
+    }
+  }
+  api.get('/v1/export/reports.ndjson', (_req, reply) =>
+    reply.type('application/x-ndjson').send(Readable.from(reports())),
+  );
+
+  const halves = db.prepare(`
+    SELECT m.after_report AS afterReport, h.json FROM moves m JOIN move_halves h ON h.from_key = m.from_key AND h.to_key = m.to_key
+    ORDER BY m.seq, h.signed_by`);
+  api.get('/v1/export/moves.ndjson', (_req, reply) =>
+    reply.type('application/x-ndjson').send(
+      (halves.all() as { afterReport: number; json: string }[]).map((h) => `{"afterReport":${h.afterReport},"event":${h.json}}\n`).join(''),
+    ),
+  );
+
+  api.get('/v1/export/names.ndjson', (_req, reply) =>
+    reply.type('application/x-ndjson').send(scorer.names.all().map((n) => JSON.stringify(n) + '\n').join('')),
+  );
+
+  api.get('/v1/export/charging.ndjson', (_req, reply) =>
+    reply.type('application/x-ndjson').send(scorer.charges.all().map((c) => JSON.stringify(c) + '\n').join('')),
+  );
+
+  const references = db.prepare(
+    'SELECT region, fuel, valid_from AS validFrom, mills FROM reference ORDER BY valid_from, region, fuel',
+  );
+  api.get('/v1/export/references.ndjson', (_req, reply) =>
+    reply.type('application/x-ndjson').send(references.all().map((r) => JSON.stringify(r) + '\n').join('')),
+  );
+
+  return api;
+}
+
+/** Whether a charger has one port that fits both wishes. */
+function hasPort(charger: Charger, plug: Plug | undefined, fast: boolean): boolean {
+  return charger.ports.some((p) => (plug === undefined || p.plug === plug) && (!fast || p.fast));
+}
+
+/** For when there are too many to send: fast chargers matter most to someone on the road, then the closest. */
+function fastestFirst<T extends Charger>(chargers: T[], away: (charger: T) => number): T[] {
+  return [...chargers].sort((a, b) => Number(hasPort(b, undefined, true)) - Number(hasPort(a, undefined, true)) || away(a) - away(b));
+}
+
+/** The box, or what is wrong with it. */
+function parseBbox(text: string | undefined): Bbox | string {
+  const parts = (text ?? '').split(',');
+  const numbers = parts.map((p) => (p.trim() === '' ? NaN : Number(p)));
+  const wrong = 'bbox must be west,south,east,north in degrees';
+  if (numbers.length !== 4 || !numbers.every(Number.isFinite)) return wrong;
+  const [west, south, east, north] = numbers as Bbox;
+  if (west >= east || south >= north) return wrong;
+  return east - west > MAX_BBOX_DEGREES || north - south > MAX_BBOX_DEGREES ? 'Zoom in' : [west, south, east, north];
+}
+
+function findCheapest(stations: RouteStation[], fuel: Fuel): RouteStation | undefined {
+  let best: { station: RouteStation; mills: number } | undefined;
+  for (const station of stations) {
+    for (const p of station.prices) {
+      const recent = p.freshness === 'fresh' || p.freshness === 'aging';
+      if (p.fuel !== fuel || p.payment !== 'credit' || !recent) continue;
+      if (!best || p.mills < best.mills) best = { station, mills: p.mills };
+    }
+  }
+  return best?.station;
+}

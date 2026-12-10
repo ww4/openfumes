@@ -1,0 +1,219 @@
+import type { Fuel, Payment } from '@openfumes/protocol';
+import { ABS_MAX_MILLS, ABS_MIN_MILLS } from '@openfumes/scoring';
+import { fuelIn, OTHER } from './fuels.js';
+import { readBox, readText, whole, type Box, type Pixels, type Reader, type Reading, type TextPiece } from './ocr.js';
+
+export interface SignPrice {
+  fuel: Fuel;
+  mills: number;
+  payment: Payment;
+  /** False when the readings did not all agree, or the sign does not name the fuel */
+  sure: boolean;
+}
+
+/** One price on a sign, before it is known what it is for */
+interface Amount {
+  box: Box;
+  mills: number;
+  sure: boolean;
+}
+
+/** The ways each price is read: how much is cut off or added around it, and how much it is blurred. */
+const LOOKS: [grow: number, softness: number][] = [[1, 1], [1.12, 1], [0.92, 1], [1, 3], [1.12, 3], [1, 5], [1.06, 6]];
+/** Share of the readings that must agree to show a price, and to call it sure */
+const ENOUGH = 0.5;
+const SURE = 0.8;
+const MIN_READINGS = 3;
+const SMALL = 480;
+
+/**
+ * Prices on a sign, with where they are in the text. The raised 9 after a price comes out as almost anything, so
+ * whatever single character follows the cents is dropped. Several prices side by side can be read as one text.
+ */
+export function pricesIn(text: string): { mills: number; from: number; to: number }[] {
+  const found: { mills: number; from: number; to: number }[] = [];
+  const add = (digits: string, from: number, to: number) => {
+    const mills = Number(digits) * 10 + 9;
+    if (mills >= ABS_MIN_MILLS && mills <= ABS_MAX_MILLS) found.push({ mills, from, to });
+  };
+  for (const m of text.matchAll(/(\d) ?[.,·] ?(\d\d)(?:\d(?![.,·]))?/g)) add(m[1]! + m[2]!, m.index, m.index + m[0].length);
+  // Many signs have no point. Then the price must be all there is, or any house number would do.
+  const alone = /^\D?(\d{3})(?:[.,]?\d|[^\d.,·]{1,2})?$/u.exec(text.trim());
+  if (found.length === 0 && alone) add(alone[1]!, 0, text.length);
+  return found;
+}
+
+/** Read the prices on a photo of a station's sign. */
+export async function readSign(photo: Pixels, first: readonly TextPiece[], reader: Reader): Promise<{ prices: SignPrice[]; pieces: readonly TextPiece[] }> {
+  const part = around(photo, first);
+  const looks: (() => Promise<readonly TextPiece[]>)[] = [
+    ...(part ? [() => readText(photo, reader, part)] : []),
+    async () => first,
+    // From close by, the dots of an LED display are not seen as text until the photo is smaller.
+    ...(part || first.some((p) => fuelIn(p.text)) ? [() => readText(photo, reader, part ?? whole(photo), SMALL)] : []),
+  ];
+  let names: readonly TextPiece[] = first;
+  for (const look of looks) {
+    const pieces = await look();
+    if (pieces.some((p) => fuelIn(p.text))) names = pieces;
+    const amounts = await amountsOn(photo, pieces, reader);
+    const prices = understandSign(pieces.some((p) => fuelIn(p.text)) ? pieces : names, amounts);
+    if (prices.length > 0) return { prices, pieces };
+  }
+  return { prices: [], pieces: first };
+}
+
+/** The part of the photo with the sign in it: around the names of fuels, and anything like a price. */
+function around(photo: Pixels, pieces: readonly TextPiece[]): Box | null {
+  const named = pieces.filter((p) => fuelIn(p.text) !== null || /\bCASH\b|\bCREDIT\b/i.test(p.text));
+  const priced = pieces.filter((p) => pricesIn(p.text).length > 0);
+  const marks = named.length > 0 ? named : priced;
+  if (marks.length === 0) return null;
+  // Prices are next to the names or under them, and larger.
+  const reach = (p: TextPiece) => (named.length > 0 ? Math.max(p.width * 1.6, p.height * 5) : p.width * 1.5);
+  const left = Math.max(0, Math.min(...marks.map((p) => p.x - reach(p))));
+  const right = Math.min(photo.width, Math.max(...marks.map((p) => p.x + reach(p))));
+  const top = Math.max(0, Math.min(...marks.map((p) => p.y - p.height * 4)));
+  const bottom = Math.min(photo.height, Math.max(...marks.map((p) => p.y + p.height * 6)));
+  const part = { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top, angle: 0 };
+  const all = whole(photo);
+  return part.width > 0.8 * all.width && part.height > 0.8 * all.height ? null : part;
+}
+
+/** Read everything that may be a price several ways, and keep what the readings agree on. */
+async function amountsOn(photo: Pixels, pieces: readonly TextPiece[], reader: Reader): Promise<Amount[]> {
+  const amounts: Amount[] = [];
+  for (const piece of pieces) {
+    if ((piece.text.match(/\d/g) ?? []).length < 2 && piece.score > 0.6) continue;
+    const readings: Reading[] = [];
+    for (const [grow, softness] of LOOKS) {
+      const extra = piece.height * (grow - 1);
+      readings.push(await readBox(photo, { ...piece, width: piece.width + extra, height: piece.height + extra }, reader, softness));
+    }
+    amounts.push(...agree(piece, readings));
+  }
+  const tallest = Math.max(0, ...amounts.map((a) => a.box.height));
+  // Prices are the largest numbers on a sign. Smaller ones are phone numbers and the prices of other things.
+  return amounts.filter((a) => a.box.height >= 0.35 * tallest);
+}
+
+/** The prices that most readings of one box have in the same place. */
+export function agree(box: Box, readings: readonly Reading[]): Amount[] {
+  const votes = readings.flatMap(({ text, along }) => {
+    const prices = pricesIn(text);
+    return prices.length > 0 ? [prices.map((p) => ({ mills: p.mills, at: middle(along, p.from, p.to), size: (along[p.to - 1]! - along[p.from]!) || 1 }))] : [];
+  });
+  if (votes.length < MIN_READINGS) return [];
+  // Most readings find the same number of prices; the others missed one or split one.
+  const counts = votes.map((v) => v.length);
+  const usual = counts.sort((a, b) => counts.filter((c) => c === b).length - counts.filter((c) => c === a).length)[0]!;
+  const same = votes.filter((v) => v.length === usual);
+  return Array.from({ length: usual }, (_, i) => i).flatMap((i) => {
+    const tally = new Map<number, number>();
+    for (const vote of same) tally.set(vote[i]!.mills, (tally.get(vote[i]!.mills) ?? 0) + 1);
+    const [mills, count] = [...tally].sort((a, b) => b[1] - a[1])[0]!;
+    const share = count / votes.length;
+    if (share < ENOUGH || count < MIN_READINGS) return [];
+    const winner = same.find((v) => v[i]!.mills === mills)![i]!;
+    const shift = (winner.at - 0.5) * box.width;
+    const own = usual === 1 ? box : { ...box, x: box.x + shift * Math.cos(box.angle), y: box.y + shift * Math.sin(box.angle), width: Math.min(box.width, winner.size * box.width * 1.3) };
+    return [{ box: own, mills, sure: share >= SURE && count >= 5 }];
+  });
+}
+
+function middle(along: readonly number[], from: number, to: number): number {
+  return (along[from]! + along[Math.min(to, along.length) - 1]!) / 2;
+}
+
+interface Named<T> {
+  piece: Box;
+  value: T;
+}
+
+/** Give each price the fuel it is for, and tell cash from credit. */
+export function understandSign(pieces: readonly TextPiece[], amounts: readonly Amount[]): SignPrice[] {
+  const fuels = pieces.flatMap((piece): (Named<Fuel | typeof OTHER> & { vague: boolean })[] => {
+    const value = fuelIn(piece.text);
+    // "Unleaded" above "plus" is one name on two lines.
+    return value ? [{ piece, value, vague: value === 'regular' && !/REG/i.test(piece.text) }] : [];
+  });
+  const payments = pieces.flatMap((piece): Named<Payment>[] => {
+    const [cash, credit] = [/\bCASH\b/i.test(piece.text), /\bCREDI/i.test(piece.text)];
+    if (cash === credit) return [];
+    // "Self Serve Credit" can be one piece that spans the column of the cash prices as well.
+    const word = /\bCASH|\bCREDI\w*/i.exec(piece.text)!;
+    const [from, to] = [piece.along[word.index] ?? 0, piece.along[word.index + word[0].length - 1] ?? 1];
+    const shift = ((from + to) / 2 - 0.5) * piece.width;
+    const box = { ...piece, x: piece.x + shift * Math.cos(piece.angle), y: piece.y + shift * Math.sin(piece.angle), width: (to - from) * piece.width };
+    return [{ piece: box, value: cash ? 'cash' : 'credit' }];
+  });
+
+  // A sign has its names beside the prices or above them. The right way round names more of the prices.
+  const beside = amounts.map((a) => nameBeside(a.box, fuels));
+  const above = amounts.map((a) => nameAbove(a.box, fuels, 2.5));
+  const count = (found: (Named<unknown> | null)[]) => found.filter((f) => f !== null).length;
+  const apart = (found: (Named<unknown> | null)[]) =>
+    found.reduce((sum, name, i) => sum + (name ? Math.hypot(...offset(amounts[i]!.box, name.piece)) / amounts[i]!.box.width : 0), 0);
+  const ways = [oneRow(beside, amounts), oneRow(above, amounts)].sort((a, b) => count(b) - count(a) || apart(a) - apart(b));
+  const names = ways[0]!;
+
+  const found = amounts.flatMap((amount, i): SignPrice[] => {
+    const name = names[i];
+    // A sign with one price and no fuel on it means regular.
+    const fuel = name?.value ?? (amounts.length === 1 && fuels.length === 0 ? 'regular' : null);
+    if (!fuel || fuel === OTHER) return [];
+    const payment = nameBeside(amount.box, payments) ?? nameAbove(amount.box, payments, Infinity);
+    return [{ fuel, mills: amount.mills, payment: payment?.value ?? 'credit', sure: amount.sure && !!name }];
+  });
+  const single = found.filter((price, i) => {
+    const same = found.filter((f) => f.fuel === price.fuel && f.payment === price.payment);
+    return same.every((f) => f.mills === price.mills) && found.indexOf(same[0]!) === i;
+  });
+  return single.map((price) => ({ ...price, sure: price.sure && inOrder(single.filter((p) => p.payment === price.payment)) }));
+}
+
+const GRADES: readonly Fuel[] = ['regular', 'midgrade', 'premium'];
+
+/** Better gasoline never costs less. When it seems to, a digit was misread. */
+function inOrder(prices: readonly SignPrice[]): boolean {
+  const mills = GRADES.flatMap((fuel) => prices.find((p) => p.fuel === fuel)?.mills ?? []);
+  return mills.every((m, i) => i === 0 || m >= mills[i - 1]!);
+}
+
+/** How far the middle of a name is from the middle of a price, along the text and across it. */
+function offset(price: Box, name: Box): [along: number, across: number] {
+  const [dx, dy] = [name.x - price.x, name.y - price.y];
+  return [dx * Math.cos(price.angle) + dy * Math.sin(price.angle), dy * Math.cos(price.angle) - dx * Math.sin(price.angle)];
+}
+
+function best<T extends Named<unknown>>(options: { name: T; far: number }[]): T | null {
+  return options.sort((a, b) => a.far - b.far)[0]?.name ?? null;
+}
+
+function nameBeside<T extends Named<unknown> & { vague?: boolean }>(price: Box, names: readonly T[]): T | null {
+  const inRow = names.flatMap((name) => {
+    const [along, across] = offset(price, name.piece);
+    const gap = Math.abs(along) - (price.width + name.piece.width) / 2;
+    return Math.abs(across) < 0.6 * price.height && gap > -0.25 * name.piece.width && gap < 2 * price.width ? [{ name, far: Math.abs(across) + gap / 4 }] : [];
+  });
+  return best(inRow.filter(({ name }) => !name.vague)) ?? best(inRow);
+}
+
+function nameAbove<T extends Named<unknown> & { vague?: boolean }>(price: Box, names: readonly T[], reach: number): T | null {
+  const inColumn = names.flatMap((name) => {
+    const [along, across] = offset(price, name.piece);
+    const gap = -across - (price.height + name.piece.height) / 2;
+    return across < 0 && gap > -0.3 * price.height && gap < reach * price.height && Math.abs(along) < (price.width + name.piece.width) / 2 ? [{ name, far: gap + Math.abs(along) / 2 }] : [];
+  });
+  return best(inColumn);
+}
+
+/** One name is for one row of prices: the nearest. Below it may be a price whose own name could not be read. */
+function oneRow<T extends Named<unknown>>(names: readonly (T | null)[], amounts: readonly Amount[]): (T | null)[] {
+  const level = (i: number) => Math.abs(offset(amounts[i]!.box, names[i]!.piece)[1]);
+  return names.map((name, i) => {
+    if (!name) return null;
+    const nearest = Math.min(...names.flatMap((other, j) => (other === name ? [level(j)] : [])));
+    return level(i) - nearest < 0.5 * amounts[i]!.box.height ? name : null;
+  });
+}

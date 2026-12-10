@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - apps/*
+  - tools/*
+
+# esbuild's install script only checks a binary that pnpm has already installed.
+allowBuilds:
+  better-sqlite3: true
+  esbuild: false
+  # Comes with onnxruntime-web, and its script only prints a notice.
+  protobufjs: false

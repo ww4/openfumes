@@ -1,0 +1,83 @@
+# Running OpenFumes
+
+[deploy-proxmox.md](deploy-proxmox.md) is the short way: one package that sets up everything on a fresh Ubuntu container. This page explains the parts.
+
+One server runs three parts behind one web server name: a [strfry](https://github.com/hoytech/strfry) relay at `/relay`, the scorer at `/v1/`, and the files in `apps/web/dist` at `/`. HTTPS is required, because browsers only give a page the location and offline storage over HTTPS.
+
+## First deploy
+
+1. Build the station list: `pnpm --filter @openfumes/import-stations start`. It needs about 25 GB of free disk while it runs.
+2. Make the scorer's key: `pnpm --filter @openfumes/scorer exec tsx src/keygen.ts`. Keep the secret half outside the repository. Back it up somewhere the server cannot reach.
+3. Set the scorer's environment. [`apps/scorer/.env.example`](../apps/scorer/.env.example) lists every variable.
+4. Run `infra/release.sh`. It builds a commit into `/var/lib/openfumes`; its header says what goes where.
+5. Start strfry with `infra/write-policy.mjs` as `relay.writePolicy.plugin` and the scorer's public key in `SCORER_PUBKEY`. strfry starts the policy with `sh`, so `sh` must be on its `PATH`. Without it, every event is refused.
+6. Start the scorer from `current/apps/scorer` with `node --import tsx src/main.ts`.
+7. Point the web server at all three. `/relay` needs WebSocket upgrades. Send `Cache-Control: no-cache` for everything outside `/assets/`, or phones keep an old version of the app.
+
+Check it with `/v1/health`, then open the app on a phone. Do not send made-up prices to a server people use: reports are signed events that anyone may already have copied. To test, use `pnpm e2e`, which starts its own relay and scorer.
+
+## Before opening it to the public
+
+- **Routing.** `ROUTER_URL` must not stay on OSRM's public demo server, which is for testing. Set `ORS_API_KEY` to use [openrouteservice](https://openrouteservice.org), which is free for a limited number of routes a day. Its [account page](https://account.heigit.org) shows the limit. The scorer remembers routes for a day to stay under it. A server of our own for the whole United States would need far more memory than the rest: OSRM's [figures from 2021](https://github.com/Project-OSRM/osrm-backend/wiki/Disk-and-Memory-Requirements) come to roughly 75 GB to prepare the data for a country this size.
+- **Map and place search.** The app uses OpenFreeMap for the map and Photon for place search. Read their current terms first. `VITE_MAP_STYLE_URL`, `VITE_MAP_STYLE_DARK_URL` and `VITE_GEOCODER_URL` change them at build time.
+- **Links.** Set `VITE_PUBLIC_URL`, so posts to Nostr link to the app, and `VITE_SOURCE_URL`, because the AGPL entitles users to the source.
+- **Limits.** The relay policy lets one address send 300 events in 10 minutes, if strfry is told the visitor's address in `relay.realIpHeader`. The scorer has no limits, so set them in the web server. `infra/deploy/files/nginx.conf` has an example.
+- **Seeding.** Before announcing it, report the stations on the routes you drive, and keep them under 72 hours old.
+
+## A new version
+
+Run `infra/release.sh` after merging, then restart strfry and the scorer. To go back, run it with the earlier commit. The last three releases are kept.
+
+Before merging a change to the relay policy, the scorer or the event format, run `pnpm e2e`. It checks a report, a pledge, a confirmation, a move to another key and a restart against a real relay.
+
+## Backups
+
+Two things cannot be recreated: the relay's events and the scorer's key. The scorer's database can be rebuilt from the relay, but not exactly, so back it up too.
+
+```sh
+strfry --config=strfry.conf export > events.jsonl
+sqlite3 scorer.sqlite ".backup scorer-copy.sqlite"
+```
+
+Both are safe while the servers run. Do not copy the database files themselves.
+
+**Restoring.** With both servers stopped and an empty relay database:
+
+```sh
+strfry --config=strfry.conf import < events.jsonl
+```
+
+Then put the copy at `DB_PATH` and start both servers. The scorer picks up anything the relay has that its copy does not.
+
+**Without a copy of the scorer's database**, start it with none. It reads every event from the relay and scores them in order of their dates. Reports made within ten minutes of each other at one station can then score differently than they did live. `/v1/export/reports.ndjson` has the original order, so a saved copy of it is better than the relay alone.
+
+## Changing the scorer's key
+
+Do this only if the secret key has leaked or is lost. Points, claims and station prices are signed with it. Other apps that trust the old key have to be told about the new one. Keep the scorer's database: one rebuilt under a new key gives every claim a new id, and payments already made no longer match.
+
+1. Stop the scorer and make a new key with `keygen.ts`.
+2. Set `SCORER_SECRET_KEY` for the scorer and `SCORER_PUBKEY` for the relay policy. They must change together, or the relay refuses the scorer's events.
+3. Restart both. Station prices are published under the new key as they change.
+
+If the key leaked, publish a note from the project's own account saying from which date the old key is not to be trusted.
+
+## Refreshing the station list
+
+Run the import again and then `infra/release.sh`, which copies the new list. Station ids come from OpenStreetMap. A station that was deleted and drawn again there gets a new id, and starts without its old prices.
+
+Chargers come from another list: `pnpm --filter @openfumes/import-stations chargers`, then `infra/release.sh`. It is updated daily at the source, so refresh it more often than the stations.
+
+## Pledges
+
+- **What the server stores:** pledges, which report won each one, and whether a valid zap receipt has arrived. All of it is public.
+- **What it never has:** sats, wallet connections or secret keys. The pledger's own browser pays the reporter directly.
+
+**"Why have I not been paid?"** Look the claim up at `/v1/claims?reporter=<public key>`.
+
+| Status | Meaning |
+| --- | --- |
+| `unpaid` | The pledger's app has not paid yet. It pays when they next open it, and asks them first unless the price is confirmed or the reporter has 100 points. The reporter also needs a Lightning address in their Nostr profile |
+| `paid` | A receipt signed by the reporter's Lightning provider arrived. If the sats did not, that provider has to answer |
+| `lapsed` | 14 days went by. It counts against the pledger's record, and the server cannot make them pay |
+
+A payment can arrive without the claim turning `paid`, when the provider's receipt never reached the relay. The scorer also checks waiting receipts again every ten minutes.

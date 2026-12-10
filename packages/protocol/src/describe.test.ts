@@ -1,0 +1,10 @@
+import { describePrice, pumpPrice } from './index.js';
+
+test.each([[3219, '$3.21⁹'], [3210, '$3.21⁹'], [3009, '$3.00⁹'], [2999, '$2.99⁹'], [9989, '$9.98⁹']])('%i mills is %s', (mills, text) => {
+  expect(pumpPrice(mills)).toBe(text);
+});
+
+test('names the fuel, and says when a price is for cash', () => {
+  expect(describePrice({ fuel: 'regular', mills: 3219, payment: 'credit' })).toBe('Regular $3.21⁹');
+  expect(describePrice({ fuel: 'diesel', mills: 5099, payment: 'cash' })).toBe('Diesel $5.09⁹ cash');
+});

@@ -1,0 +1,243 @@
+import type { LonLat } from '@openfumes/scorer/views';
+import type { FeatureCollection } from 'geojson';
+import { GeolocateControl, Map as MapLibre, NavigationControl, type ExpressionSpecification, type GeoJSONSource, type SymbolLayerSpecification } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { useEffect, useRef } from 'react';
+import { config } from '../config.js';
+import type { Mark } from './marks.js';
+import { COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS, type CoinLook } from '../ui/coin.js';
+
+export type Bbox = [west: number, south: number, east: number, north: number];
+
+interface Props {
+  marks: Mark[];
+  line: LonLat[] | null;
+  selectedId: string | null;
+  /** Where to look first, or null for the whole country */
+  start: LonLat | null;
+  onSelect: (id: string) => void;
+  onMove: (bbox: Bbox) => void;
+}
+
+/** The layers that can be tapped to choose a station */
+const LAYERS = ['stations', 'blanks', 'names', 'prices'];
+const COUNTRY: Bbox = [-125, 24, -66, 50];
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+/** Price tags are small highway signs. Their colour says how old the price is, and yellow is the cheapest on a route. */
+const TAGS = {
+  cheapest: { fill: '#ffd21f', edge: '#17212b' },
+  fresh: { fill: '#0a4a94', edge: '#ffffff' },
+  aging: { fill: '#8f4700', edge: '#ffffff' },
+  stale: { fill: '#55606c', edge: '#ffffff' },
+  none: { fill: '#ffffff', edge: '#8b949e' },
+};
+const LIGHT = { quiet: '#55606c', pot: '#8f4700', name: '#17212b', halo: '#ffffff', route: '#0a4a94' };
+const DARK = { quiet: '#a3adb8', pot: '#ffb454', name: '#eef2f6', halo: '#10151b', route: '#5aa5ff' };
+
+/** A rounded tag with a pointer under its middle, which MapLibre stretches to fit the price. */
+function drawTag({ fill, edge }: { fill: string; edge: string }) {
+  const [width, height, pointer, ratio] = [44, 26, 6, 2];
+  const canvas = document.createElement('canvas');
+  canvas.width = width * ratio;
+  canvas.height = (height + pointer) * ratio;
+  const c = canvas.getContext('2d')!;
+  c.scale(ratio, ratio);
+  const middle = width / 2;
+  c.beginPath();
+  c.roundRect(1, 1, width - 2, height - 2, 5);
+  c.moveTo(middle - pointer, height - 1.5);
+  c.lineTo(middle, height + pointer - 1);
+  c.lineTo(middle + pointer, height - 1.5);
+  c.lineWidth = 2;
+  c.strokeStyle = edge;
+  c.stroke();
+  c.fillStyle = fill;
+  c.fill();
+  return {
+    image: c.getImageData(0, 0, canvas.width, canvas.height),
+    options: {
+      pixelRatio: ratio,
+      // Both sides of the pointer stretch equally, which keeps it in the middle.
+      stretchX: [[8 * ratio, 14 * ratio], [(width - 14) * ratio, (width - 8) * ratio]] as [number, number][],
+      stretchY: [[8 * ratio, 18 * ratio]] as [number, number][],
+      content: [6 * ratio, 4 * ratio, (width - 6) * ratio, (height - 4) * ratio] as [number, number, number, number],
+    },
+  };
+}
+
+const COIN_RATIO = 3;
+
+/** The reward coin as a picture, `size` pixels wide. */
+function drawCoin(name: CoinLook, size: number): ImageData {
+  const look = COIN_LOOKS[name];
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size * COIN_RATIO;
+  const c = canvas.getContext('2d')!;
+  c.scale(canvas.width / COIN_BOX, canvas.width / COIN_BOX);
+  for (const { r, part } of COIN_RINGS) {
+    c.beginPath();
+    c.arc(COIN_BOX / 2, COIN_BOX / 2, r, 0, 2 * Math.PI);
+    c.fillStyle = look[part];
+    c.fill();
+  }
+  c.beginPath();
+  COIN_BOLT.forEach(([x, y]) => c.lineTo(x, y));
+  c.closePath();
+  c.fillStyle = look.bolt;
+  c.fill();
+  return c.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove }: Props) {
+  const container = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibre>(null);
+  const ready = useRef(false);
+  // What the map shows and calls, readable from event handlers set up once.
+  const latest = useRef({ marks, line, selectedId, onSelect, onMove });
+  latest.current = { marks, line, selectedId, onSelect, onMove };
+
+  function draw() {
+    const m = map.current;
+    if (!m || !ready.current) return;
+    const { marks, line, selectedId } = latest.current;
+    (m.getSource('stations') as GeoJSONSource).setData(toFeatures(marks, selectedId));
+    (m.getSource('route') as GeoJSONSource).setData(
+      line ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } } : EMPTY,
+    );
+  }
+
+  useEffect(() => {
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const m = new MapLibre({
+      container: container.current!,
+      style: dark ? config.mapStyleDarkUrl : config.mapStyleUrl,
+      bounds: COUNTRY,
+      attributionControl: { compact: true },
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+    map.current = m;
+    m.touchZoomRotate.disableRotation();
+    m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    m.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 13 } }), 'top-right');
+
+    m.on('load', () => {
+      const colors = dark ? DARK : LIGHT;
+      for (const [state, look] of Object.entries(TAGS)) {
+        const { image, options } = drawTag(look);
+        m.addImage(`tag-${state}`, image, options);
+      }
+      m.addImage('coin-gold', drawCoin('gold', 20), { pixelRatio: COIN_RATIO });
+      m.addImage('coin-grey', drawCoin('grey', 14), { pixelRatio: COIN_RATIO });
+      m.addImage('no-coin', new ImageData(1, 1));
+      m.addSource('route', { type: 'geojson', data: EMPTY });
+      m.addSource('stations', { type: 'geojson', data: EMPTY });
+      m.addLayer({
+        id: 'route', type: 'line', source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': colors.route, 'line-width': 5, 'line-opacity': 0.55 },
+      });
+      const dot = ['match', ['get', 'state'], ...Object.entries(TAGS).flatMap(([k, t]) => [k, k === 'none' ? t.edge : t.fill]), TAGS.none.edge] as unknown as string;
+      m.addLayer({
+        id: 'stations', type: 'circle', source: 'stations',
+        layout: { 'circle-sort-key': ['-', 0, ['get', 'order']] }, // reported prices on top
+        paint: {
+          'circle-color': dot,
+          'circle-radius': ['case', ['get', 'selected'], 9, 5],
+          'circle-stroke-color': colors.halo,
+          'circle-stroke-width': 2,
+        },
+      });
+      // Where labels collide, the layer added last wins: prices, then names, then the tags with only dashes.
+      const tag = (id: string, textSize: number, textColor: string | ExpressionSpecification, offset: number, hasPrice: boolean): SymbolLayerSpecification => ({
+        id, type: 'symbol', source: 'stations',
+        filter: [hasPrice ? '!=' : '==', ['get', 'state'], 'none'],
+        layout: {
+          'icon-image': ['concat', 'tag-', ['get', 'state']],
+          'icon-text-fit': 'both',
+          'text-field': ['format', ['get', 'price'], {}, ['get', 'tenths'], { 'font-scale': 0.6, 'vertical-align': 'top' }],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': textSize,
+          'text-anchor': 'bottom',
+          'text-offset': [0, offset],
+          'symbol-sort-key': ['get', 'order'],
+        },
+        paint: { 'text-color': textColor },
+      });
+      m.addLayer(tag('blanks', 12, '#17212b', -1.3, false));
+      m.addLayer({
+        id: 'names', type: 'symbol', source: 'stations',
+        layout: {
+          'text-field': ['format', ['get', 'name'], {}, ['get', 'break'], {}, ['image', ['get', 'coin']], { 'vertical-align': 'center' }, ['get', 'pot'], { 'text-color': colors.pot, 'text-font': ['literal', ['Noto Sans Bold']], 'font-scale': 1.2 }, ['get', 'quietPot'], { 'text-color': colors.quiet, 'font-scale': 0.9 }],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 13,
+          'text-max-width': 9,
+          'text-anchor': 'top',
+          'text-offset': [0, 0.7],
+          'symbol-sort-key': ['get', 'order'],
+        },
+        paint: { 'text-color': colors.name, 'text-halo-color': colors.halo, 'text-halo-width': 1.5 },
+      });
+      m.addLayer(tag('prices', 16, ['match', ['get', 'state'], 'cheapest', '#17212b', '#ffffff'], -1, true));
+      ready.current = true;
+      draw();
+      report();
+    });
+
+    const report = () => {
+      const b = m.getBounds();
+      latest.current.onMove([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+    };
+    m.on('moveend', report);
+    m.on('click', (e) => {
+      // A finger is wider than a marker, so take the closest one nearby.
+      const r = 14;
+      const hits = m.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], {
+        layers: LAYERS,
+      });
+      const away = (f: (typeof hits)[number]) => {
+        const p = m.project((f.geometry as GeoJSON.Point).coordinates as LonLat);
+        return Math.hypot(p.x - e.point.x, p.y - e.point.y);
+      };
+      const id = hits.sort((a, b) => away(a) - away(b))[0]?.properties.id as string | undefined;
+      if (id !== undefined) latest.current.onSelect(id);
+    });
+    for (const layer of LAYERS) {
+      m.on('mouseenter', layer, () => { m.getCanvas().style.cursor = 'pointer'; });
+      m.on('mouseleave', layer, () => { m.getCanvas().style.cursor = ''; });
+    }
+    return () => {
+      ready.current = false;
+      m.remove();
+    };
+  }, []);
+
+  useEffect(draw, [marks, line, selectedId]);
+
+  useEffect(() => {
+    if (start) map.current?.jumpTo({ center: start, zoom: 12 });
+  }, [start]);
+
+  useEffect(() => {
+    if (!line || line.length === 0) return;
+    const lons = line.map((p) => p[0]);
+    const lats = line.map((p) => p[1]);
+    const min = (n: number[]) => n.reduce((a, b) => Math.min(a, b));
+    const max = (n: number[]) => n.reduce((a, b) => Math.max(a, b));
+    map.current?.fitBounds([min(lons), min(lats), max(lons), max(lats)], { padding: 48, animate: false });
+  }, [line]);
+
+  return <div ref={container} className="map" role="region" aria-label="Map of stations" />;
+}
+
+function toFeatures(marks: Mark[], selectedId: string | null): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: marks.map(({ lon, lat, ...properties }) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [lon, lat] },
+      properties: { ...properties, selected: properties.id === selectedId },
+    })),
+  };
+}

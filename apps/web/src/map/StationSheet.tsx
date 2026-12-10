@@ -1,0 +1,75 @@
+import { FUELS } from '@openfumes/protocol';
+import type { StationView } from '@openfumes/scorer/views';
+import type { ReactNode } from 'react';
+import { EXTRA_FUELS, formatAge, FUEL_NAMES } from '../format.js';
+import { PotDetails } from '../pledge/PotDetails.js';
+import { directionsUrl } from '../position.js';
+import { Address } from '../ui/Address.js';
+import { NoPrice, Price } from '../ui/Price.js';
+
+interface Props {
+  station: StationView;
+  onReport: () => void;
+  onPledge: () => void;
+  /** Asks for the station's name, when there is something to ask */
+  children?: ReactNode;
+  onClose: () => void;
+  now: () => number;
+}
+
+export function StationSheet({ station, onReport, onPledge, onClose, now, children }: Props) {
+  const prices = station.prices.filter((p) => p.freshness !== 'expired');
+  return (
+    <section className="stack" aria-label={station.name}>
+      <header className="sheet-header">
+        <div>
+          <h2>{station.name}</h2>
+          {station.nameSource === 'driver' && <p className="muted">Name not confirmed yet</p>}
+          {station.brand && station.brand !== station.name && <p className="muted">{station.brand}</p>}
+          <Address station={station} />
+        </div>
+        <button type="button" className="link" onClick={onClose}>Close</button>
+      </header>
+
+      {station.pumps.map((p) => (
+        <p key={`${p.fuel} ${p.payment}`} className="warning">
+          Check the pump. It showed <Price mills={p.pumpMills} /> for {FUEL_NAMES[p.fuel]} but charged <Price mills={p.paidMills} />, {p.people === 1 ? 'one driver says' : `${p.people} drivers say`} ({formatAge(p.observedAt, now())}).
+        </p>
+      ))}
+      <PotDetails station={station} />
+      {prices.length === 0 && <p>No reports yet</p>}
+      <dl className="prices">
+        {FUELS.flatMap((fuel) => {
+          const reported = prices.filter((p) => p.fuel === fuel);
+          if (reported.length === 0) {
+            if (EXTRA_FUELS.includes(fuel)) return [];
+            return (
+              <div key={fuel} className="price-row none">
+                <dt>{FUEL_NAMES[fuel]}</dt>
+                <dd><NoPrice /></dd>
+              </div>
+            );
+          }
+          return reported.map((p) => (
+            <div key={`${fuel} ${p.payment}`} className={`price-row ${p.freshness}`}>
+              <dt>{FUEL_NAMES[fuel]}{p.payment === 'cash' && ', cash'}</dt>
+              <dd>
+                <Price mills={p.mills} />
+                <span className="age">
+                  {p.status === 'confirmed' ? 'Confirmed, ' : p.evidence === 'receipt' ? 'From a receipt, ' : p.evidence === 'sign' ? 'From the sign, ' : ''}{formatAge(p.observedAt, now())}
+                </span>
+              </dd>
+            </div>
+          ));
+        })}
+      </dl>
+
+      <button type="button" className="button" onClick={onReport}>Report prices</button>
+      <div className="actions">
+        <button type="button" className="button secondary" onClick={onPledge}>Pledge sats</button>
+        <a className="button secondary" href={directionsUrl(station.lat, station.lon, station.name)}>Directions</a>
+      </div>
+      {children}
+    </section>
+  );
+}

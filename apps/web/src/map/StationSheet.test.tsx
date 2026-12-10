@@ -1,0 +1,82 @@
+import type { StationView } from '@openfumes/scorer/views';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StationSheet } from './StationSheet.js';
+
+beforeEach(() => vi.stubGlobal('fetch', async () => Response.json({ features: [{ properties: { street: 'Main Street', city: 'Springfield' } }] })));
+
+const NOW = 1796850000;
+const base: StationView = {
+  id: 'osm:node/1', name: 'Corner Fuel', brand: 'Marathon', lat: 38.5, lon: -89.8, prices: [], estimate: { regular: 2951 }, potSats: 0, pumps: [], verifiedSats: 0, pledgeCount: 0, nameSource: 'osm', nameSuggestions: [], nameLinks: [],
+};
+const show = (station: StationView, onReport = () => {}) =>
+  render(<StationSheet station={station} onReport={onReport} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+
+test('a station without reports shows dashes, never an estimate', () => {
+  show(base);
+  expect(screen.getByText('No reports yet')).toBeTruthy();
+  expect(screen.getAllByText('No price')).toHaveLength(4);
+  expect(screen.queryByText(/2\.95/)).toBeNull();
+});
+
+test('a price shows its age, status and payment type', () => {
+  show({
+    ...base, estimate: {},
+    prices: [
+      { fuel: 'regular', payment: 'cash', mills: 2899, observedAt: NOW - 80 * 3600, status: 'reported', freshness: 'stale', evidence: null },
+      { fuel: 'diesel', payment: 'credit', mills: 3999, observedAt: NOW - 3600, status: 'confirmed', freshness: 'fresh', evidence: null },
+    ],
+  });
+  expect(screen.getByText('$2.899')).toBeTruthy();
+  expect(screen.getByText(/3 days ago/)).toBeTruthy();
+  expect(screen.getByText('Regular, cash')).toBeTruthy();
+  expect(screen.getByText(/Confirmed/)).toBeTruthy();
+  expect(screen.queryByText('No reports yet')).toBeNull();
+});
+
+test('an expired price is not shown as a price', () => {
+  show({ ...base, prices: [{ fuel: 'regular', payment: 'credit', mills: 2111, observedAt: NOW - 20 * 86400, status: 'reported', freshness: 'expired', evidence: null }] });
+  expect(screen.queryByText('$2.111')).toBeNull();
+  expect(screen.getAllByText('No price')).toHaveLength(4);
+});
+
+test('shows the pot, who pledged it and what they have paid before', async () => {
+  const pledge = (sats: number, paid: number, lapsed: number, fuel: string | null) => ({ id: String(sats), pubkey: 'a'.repeat(64), sats, fuel, record: { open: 1, paid, lapsed, verified: paid === 12 } });
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(String(url).includes('/v1/people') ? { name: 'joe' } : String(url).includes('/v1/pledges') ? [pledge(1000, 0, 0, null), pledge(400, 3, 1, 'diesel'), pledge(100, 12, 0, null)] : { features: [] }));
+  const { container } = show({ ...base, potSats: 1500, verifiedSats: 100, pledgeCount: 3 });
+  expect(container.querySelector('.pot-total')!.textContent).toMatch(/100 sats reward.*1,400 sats reward, not verified.*for reporting a price, pledged by 3 people/);
+  expect(await screen.findByText('New, has not paid anyone yet')).toBeTruthy();
+  expect(screen.getByText('Paid 3 of 4')).toBeTruthy();
+  expect(screen.getAllByText('Verified')).toHaveLength(1);
+  // The badge belongs to the person, not to the amount.
+  await vi.waitFor(() => expect(screen.getAllByText('joe')).toHaveLength(3));
+  expect(screen.getByText('Verified').closest('.person')!.textContent).toMatch(/^joe Verified npub1/);
+  expect(screen.getByText('Verified').closest('li')!.textContent).toContain('Paid 12 of 12');
+  expect(screen.getByText('400 sats reward, not verified')).toBeTruthy();
+  expect(screen.getAllByText('100 sats reward')).toHaveLength(2); // in the total, and from the one verified pledger
+  expect(container.textContent).not.toMatch(/guarantee/i);
+});
+
+test('shows where it is and links to directions', async () => {
+  show(base);
+  expect(await screen.findByText('Main Street, Springfield')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Directions' }).getAttribute('href')).toContain('38.5');
+});
+
+test('the report button opens the form', async () => {
+  const onReport = vi.fn();
+  show(base, onReport);
+  await userEvent.click(screen.getByRole('button', { name: 'Report prices' }));
+  expect(onReport).toHaveBeenCalledOnce();
+});
+
+test('warns about a pump that showed one price and charged another', () => {
+  show({
+    ...base,
+    prices: [{ fuel: 'regular', payment: 'credit', mills: 3099, observedAt: NOW - 600, status: 'reported', freshness: 'fresh', evidence: 'receipt' }],
+    pumps: [{ fuel: 'regular', payment: 'credit', pumpMills: 3899, paidMills: 3099, observedAt: NOW - 600, people: 1 }],
+  });
+  expect(screen.getByText(/Check the pump/).textContent).toMatch(/showed \$3\.899.* for Regular but charged \$3\.099.*one driver says/);
+  expect(screen.getByText(/From a receipt/)).toBeTruthy();
+});

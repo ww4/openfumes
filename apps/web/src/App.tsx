@@ -1,0 +1,397 @@
+import { FUELS, type Fuel, type NameEvidence } from '@openfumes/protocol';
+import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, getChargers, getReporter, getStations, type Cached } from './api/client.js';
+import { findAddress } from './api/geocode.js';
+import { onLoginEnded, signInAgain } from './api/session.js';
+import { loadChargerFilter } from './charge/ChargerFilters.js';
+import { ChargerList } from './charge/ChargerList.js';
+import { ChargeReportForm, type ChargeAnswer } from './charge/ChargeReportForm.js';
+import { ChargerSheet } from './charge/ChargerSheet.js';
+import { formatAge, FUEL_NAMES, unixNow } from './format.js';
+import { loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
+import type { Bbox } from './map/MapView.js';
+import { chargerMark, stationMark } from './map/marks.js';
+import { NearbyList } from './map/NearbyList.js';
+import { TabIcon } from './ui/TabIcon.js';
+import { StationSheet } from './map/StationSheet.js';
+import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
+import { publish } from './outbox/publish.js';
+import { ClaimPrompt } from './pledge/ClaimPrompt.js';
+import { PledgeForm } from './pledge/PledgeForm.js';
+import { publishPledge } from './pledge/pledges.js';
+import { useOwedClaims } from './pledge/useOwedClaims.js';
+import { currentPosition, distanceM } from './position.js';
+import { copyBackupKey, Profile } from './profile/Profile.js';
+import { NameStation } from './report/NameStation.js';
+import { ReportForm } from './report/ReportForm.js';
+import { shareReport } from './report/share.js';
+import { ScanSign } from './report/ScanSign.js';
+import { RouteView } from './route/RouteView.js';
+import type { Scanned } from './scan/understand.js';
+import { loadSetting, saveSetting } from './settings.js';
+import { Address } from './ui/Address.js';
+import { hasConnection } from './wallet/nwc.js';
+
+const MapView = lazy(() => import('./map/MapView.js'));
+
+/** The choice in the fuel menu that is not a fuel */
+const ELECTRIC = 'electric';
+
+type Tab = 'map' | 'route' | 'profile';
+const TABS: [Tab, string][] = [['map', 'Map'], ['route', 'Route'], ['profile', 'You']];
+/** Time for the scorer to score a report that was just sent */
+const SCORING_MS = 2000;
+
+/** Within this distance of the device, the list measures from the device instead of the middle of the map */
+const NEAR_DEVICE_M = 8000;
+
+/** What the panel shows on top of the current tab */
+type Open =
+  | { kind: 'station' | 'pledge'; station: StationView }
+  | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: boolean }
+  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick' } | null;
+
+export function App() {
+  const [tab, setTab] = useState<Tab>('map');
+  const [fuel, setFuel] = useState<Fuel>(() => FUELS.find((f) => f === loadSetting('fuel')) ?? 'regular');
+  /** Whether chargers are shown instead of gas stations */
+  const [electric, setElectric] = useState(() => loadSetting('fuel') === ELECTRIC);
+  const [filter, setFilter] = useState(loadChargerFilter);
+  const [chargers, setChargers] = useState<ChargerView[]>([]);
+  const [open, setOpen] = useState<Open>(null);
+  const [identity, setIdentity] = useState<Identity | null>(null);
+  const [mine, setMine] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => { if (identity) void ownKeys().then(setMine); }, [identity]);
+  const [waiting, setWaiting] = useState(0);
+  const [start, setStart] = useState<LonLat | null>(null);
+  const [nearby, setNearby] = useState<StationView[]>([]);
+  const [mapNote, setMapNote] = useState<string | null>(null);
+  const [listing, setListing] = useState(false);
+  const [middle, setMiddle] = useState<LonLat | null>(null);
+  const [version, setVersion] = useState(0);
+  const [route, setRoute] = useState<RouteResult | ChargerRouteView | null>(null);
+  const [walletConnected, setWalletConnected] = useState(false);
+  const { owed, pay, resolve } = useOwedClaims(identity);
+  const [backupPrompt, setBackupPrompt] = useState(false);
+  const [loginEnded, setLoginEnded] = useState(false);
+  useEffect(() => onLoginEnded(setLoginEnded), []);
+  const view = useRef<Bbox | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  // Otherwise a form opened from far down a page starts halfway.
+  const shown = open === null ? tab : open.kind === 'pick' ? 'pick' : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
+  useLayoutEffect(() => { panel.current?.scrollTo?.(0, 0); }, [shown]);
+  const request = useRef(0);
+
+  const loadStations = useCallback(async (bbox: Bbox) => {
+    view.current = bbox;
+    setMiddle([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]);
+    const mine = ++request.current;
+    const what = electric ? 'chargers' : 'stations';
+    const load = async <T,>(answer: Promise<Cached<T[]>>, set: (found: T[]) => void) => {
+      const show = (found: T[] | null, note: string | null) => {
+        if (mine !== request.current) return;
+        if (found) set(found);
+        setMapNote(note);
+      };
+      try {
+        const { data, fromCache, fetchedAt } = await answer;
+        if (fromCache) show(data, `Showing saved prices from ${formatAge(fetchedAt, unixNow())}`);
+        else show(data, data.length === 0 ? `No ${what} here` : null);
+      } catch (error) {
+        if (error instanceof ApiError) show([], error.message === 'Zoom in' ? `Zoom in to see ${what}` : error.message);
+        else show(null, 'The server is not answering. Prices may be out of date.');
+      }
+    };
+    await (electric ? load(getChargers(bbox, filter), setChargers) : load(getStations(bbox), setNearby));
+  }, [electric, filter]);
+  // The map has not moved, but what it should show has changed.
+  useEffect(() => { if (view.current) void loadStations(view.current); }, [loadStations]);
+
+  /** Offer a key backup once, when a key in this browser first has points to lose. */
+  const checkPoints = useCallback(async (who: Identity) => {
+    if (who.source !== 'local' || loadSetting('backup-offered')) return;
+    const points = await getReporter(who.pubkey).then(({ data }) => data.points, () => 0);
+    if (points > 0) setBackupPrompt(true);
+  }, []);
+
+  const send = useCallback(async (who: Identity) => {
+    let shared: boolean | null = null;
+    const result = await flush(who, publish, unixNow, async (draft: Draft) => {
+      if (!('prices' in draft) || !draft.share) return;
+      shared = await shareReport(who, draft).then(() => true, () => false);
+    });
+    setWaiting(result.left);
+    if (result.sent > 0) {
+      setTimeout(() => {
+        if (view.current) void loadStations(view.current);
+        setVersion((v) => v + 1);
+        void checkPoints(who);
+      }, SCORING_MS);
+    }
+    return { ...result, shared };
+  }, [checkPoints, loadStations]);
+
+  useEffect(() => {
+    const load = () => void loadIdentity().then((who) => {
+      setIdentity(who);
+      void checkPoints(who);
+    });
+    load();
+    const stop = onIdentityChange(load);
+    currentPosition().then(setStart, () => {});
+    void hasConnection().then(setWalletConnected);
+    return stop;
+  }, [checkPoints]);
+
+  useEffect(() => {
+    if (!identity) return;
+    const retry = () => void send(identity);
+    retry();
+    addEventListener('online', retry);
+    const timer = setInterval(() => void pending().then((drafts) => { if (drafts.length > 0) retry(); }), 60_000);
+    return () => {
+      removeEventListener('online', retry);
+      clearInterval(timer);
+    };
+  }, [identity, send]);
+
+  async function submit(draft: ReportDraft, station: StationView) {
+    // For the post only, so a slow or missing answer must not hold up the report.
+    const place = draft.share ? await Promise.race([findAddress(station).catch(() => null), new Promise<null>((r) => setTimeout(r, 2000, null))]) : null;
+    await enqueue({ ...draft, place });
+    return identity ? send(identity) : { sent: 0, left: 1 };
+  }
+
+  async function nameStation(station: StationView, name: string, evidence: NameEvidence) {
+    await enqueue({ localId: crypto.randomUUID(), stationId: station.id, lat: station.lat, lon: station.lon, observedAt: unixNow(), name, evidence });
+    return identity ? send(identity) : { left: 1 };
+  }
+  const askName = (station: StationView, receiptName: string | null = null) => (
+    <NameStation key={station.id} station={station} mine={mine} receiptName={receiptName} onName={(name, evidence) => nameStation(station, name, evidence)} />
+  );
+
+  async function reportCharge({ id, name, lat, lon }: ChargerView, answer: ChargeAnswer) {
+    await enqueue({ localId: crypto.randomUUID(), chargerId: id, chargerName: name, lat, lon, observedAt: unixNow(), ...answer });
+    return identity ? send(identity) : { left: 1 };
+  }
+
+  async function pledge(station: StationView, terms: { fuel: Fuel | null; sats: number; days: number }) {
+    if (!identity) throw new Error('No key yet');
+    await publishPledge(identity, { stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon, ...terms }, unixNow);
+    setTimeout(() => {
+      if (view.current) void loadStations(view.current);
+      setVersion((v) => v + 1);
+    }, SCORING_MS);
+  }
+
+  const choose = (next: Tab) => {
+    setTab(next);
+    setOpen(null);
+    setListing(false);
+  };
+  const report = (station: StationView) => setOpen({ kind: 'report', station });
+  const showStation = (station: StationView) => setOpen({ kind: 'station', station });
+  // Prices reload after a report is sent, so show the newest copy of the open station.
+  const refreshed = (station: StationView) => nearby.find((s) => s.id === station.id) ?? station;
+
+  // While a new route for the other kind is on its way, the old one's line stays but its stops do not fit.
+  const onRoute = tab === 'route' && route !== null;
+  const shownStations = onRoute ? ('stations' in route ? route.stations : []) : nearby;
+  const shownChargers = onRoute ? ('chargers' in route ? route.chargers : []) : chargers;
+  const marks = useMemo(
+    () => (electric ? shownChargers.map(chargerMark) : shownStations.map((s) => stationMark(s, fuel))),
+    [electric, shownStations, shownChargers, fuel],
+  );
+  const refreshedCharger = (charger: ChargerView) => shownChargers.find((c) => c.id === charger.id) ?? charger;
+  const showCharger = (charger: ChargerView) => setOpen({ kind: 'charger', charger });
+  const select = (id: string) => {
+    const station = shownStations.find((s) => s.id === id);
+    const charger = shownChargers.find((c) => c.id === id);
+    if (electric && charger) showCharger(charger);
+    else if (!electric && station) showStation(station);
+  };
+  const panelOpen = open !== null || tab !== 'map';
+  const isDevice = start !== null && (middle === null || distanceM(start, middle) < NEAR_DEVICE_M);
+  const here = isDevice ? start : middle;
+
+  return (
+    <div className={`app ${panelOpen ? 'panel-open' : listing ? 'list-open' : ''}`}>
+      <header className="bar">
+        <h1><img src="/logo.svg" alt="" width="23" height="40" /><span>OpenFumes</span></h1>
+        {!panelOpen && (
+          <button type="button" className="toggle" onClick={() => setListing(!listing)}>{listing ? 'Map' : 'List'}</button>
+        )}
+        <label className="fuel">
+          <span className="visually-hidden">Fuel</span>
+          <select
+            value={electric ? ELECTRIC : fuel}
+            onChange={(e) => {
+              const picked = FUELS.find((f) => f === e.target.value);
+              if (picked) setFuel(picked);
+              setElectric(!picked);
+              if (!picked !== electric) setOpen(null);
+              saveSetting('fuel', e.target.value);
+            }}
+          >
+            {FUELS.map((f) => <option key={f} value={f}>{FUEL_NAMES[f]}</option>)}
+            <option value={ELECTRIC}>Electric</option>
+          </select>
+        </label>
+      </header>
+
+      <main className="map-area">
+        <Suspense fallback={<p className="map-note">Loading the map…</p>}>
+          <MapView
+            marks={marks}
+            line={onRoute ? route.line : null}
+            selectedId={open && 'station' in open ? open.station.id : open && 'charger' in open ? open.charger.id : null}
+            start={start}
+            onSelect={select}
+            onMove={loadStations}
+          />
+        </Suspense>
+        {loginEnded && (
+          <div className="map-note" role="alert">
+            <p>Your login has ended. Reports you have not sent are saved.</p>
+            <button type="button" className="link" onClick={signInAgain}>Log in again</button>
+          </div>
+        )}
+        {mapNote && !loginEnded && !onRoute && <p className="map-note" role="status">{mapNote}</p>}
+        {!panelOpen && !electric && (
+          <button type="button" className="button report-here" onClick={() => setOpen({ kind: 'pick' })}>Report prices</button>
+        )}
+      </main>
+
+      <aside className="panel" ref={panel}>
+        {backupPrompt && tab !== 'profile' && <BackupPrompt onDone={() => { setBackupPrompt(false); saveSetting('backup-offered', 'yes'); }} />}
+
+        {open?.kind === 'charger' && (
+          <ChargerSheet
+            charger={refreshedCharger(open.charger)}
+            now={unixNow}
+            onReport={() => setOpen({ kind: 'charge', charger: refreshedCharger(open.charger) })}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open?.kind === 'charge' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <div>
+                <h2>{open.charger.name}</h2>
+                <p className="muted">{open.charger.address}</p>
+              </div>
+              <button type="button" className="link" onClick={() => showCharger(open.charger)}>Cancel</button>
+            </header>
+            <ChargeReportForm key={open.charger.id} charger={open.charger} onSubmit={(answer) => reportCharge(open.charger, answer)} onClose={() => showCharger(open.charger)} />
+          </section>
+        )}
+        {open?.kind === 'station' && (
+          <StationSheet
+            station={refreshed(open.station)}
+            now={unixNow}
+            onReport={() => report(refreshed(open.station))}
+            onPledge={() => setOpen({ kind: 'pledge', station: open.station })}
+            onClose={() => setOpen(null)}
+          >
+            {askName(refreshed(open.station))}
+          </StationSheet>
+        )}
+        {open?.kind === 'report' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <div>
+                <h2>{open.station.name}</h2>
+                <Address station={open.station} />
+              </div>
+              <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
+            </header>
+            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? false} canShare={identity !== null && !identity.fresh} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+          </section>
+        )}
+        {open?.kind === 'pledge' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <div>
+                <h2>Pledge sats at {open.station.name}</h2>
+                <Address station={open.station} />
+              </div>
+              <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
+            </header>
+            <PledgeForm fuel={fuel} onSubmit={(terms) => pledge(open.station, terms)} onClose={() => showStation(open.station)} />
+          </section>
+        )}
+        {open?.kind === 'pick' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <h2>Which station?</h2>
+              <button type="button" className="link" onClick={() => setOpen(null)}>Cancel</button>
+            </header>
+            <ScanSign onPick={(station, scanned, found) => setOpen({ kind: 'report', station, scanned, found })} />
+          </section>
+        )}
+
+        {/* Kept while hidden, so opening a station does not lose the route. */}
+        <div hidden={tab !== 'route' || open !== null}>
+          <RouteView fuel={fuel} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
+        </div>
+        {tab === 'profile' && !open && identity && (
+          <Profile
+            identity={identity}
+            waiting={waiting}
+            walletConnected={walletConnected}
+            onWallet={setWalletConnected}
+            onIdentity={setIdentity}
+          >
+            {owed.map(({ claim, outcome }) => (
+              <ClaimPrompt
+                key={claim.id}
+                claim={claim}
+                outcome={outcome}
+                walletConnected={walletConnected}
+                onPay={() => pay(claim)}
+                onResolve={(wasPaid) => resolve(claim, wasPaid)}
+                onConnect={() => document.getElementById('wallet')?.scrollIntoView()}
+              />
+            ))}
+          </Profile>
+        )}
+        {tab === 'map' && !open && here && electric && (
+          <ChargerList here={here} isDevice={isDevice} filter={filter} onFilter={setFilter} onSelect={showCharger} />
+        )}
+        {tab === 'map' && !open && here && !electric && (
+          <NearbyList here={here} isDevice={isDevice} fuel={fuel} version={version} onSelect={showStation} onReport={report} />
+        )}
+      </aside>
+
+      <nav className="tabs" aria-label="Main">
+        {TABS.map(([id, name]) => (
+          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => choose(id)}>
+            <TabIcon tab={id} />
+            <span>{name}</span>
+            {id === 'profile' && waiting + owed.length > 0 && (
+              <span className="badge">{waiting + owed.length}<span className="visually-hidden"> waiting for you</span></span>
+            )}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function BackupPrompt({ onDone }: { onDone: () => void }) {
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <div className="prompt" role="status">
+      <p>{message ?? 'You earned your first points. They belong to a key in this browser, so save a backup of it.'}</p>
+      {message ? (
+        <button type="button" className="link" onClick={onDone}>Done</button>
+      ) : (
+        <>
+          <button type="button" className="link" onClick={() => void copyBackupKey().then(setMessage)}>Copy backup key</button>
+          <button type="button" className="link" onClick={onDone}>Not now</button>
+        </>
+      )}
+    </div>
+  );
+}

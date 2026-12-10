@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy the OpenFumes databases
+
+[Service]
+Type=oneshot
+ExecStart=/opt/openfumes/current/infra/deploy/backup.sh
+StateDirectory=openfumes-backup
+StateDirectoryMode=0700
+UMask=0077

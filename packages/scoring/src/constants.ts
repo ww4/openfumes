@@ -1,0 +1,72 @@
+// Every number in the scoring rules lives here. Changing one means a new RULES_VERSION.
+// Times are in seconds and prices in mills (thousandths of a dollar).
+
+export const RULES_VERSION = 'v1';
+
+export const MAX_FUTURE_SKEW_S = 600;
+export const MAX_OBSERVED_AGE_S = 86_400;
+/** Accepted range as a multiple of the regional reference price */
+export const BAND_LOW = 0.5;
+export const BAND_HIGH = 1.6;
+/** Accepted range when there is no reference price */
+export const ABS_MIN_MILLS = 1000;
+export const ABS_MAX_MILLS = 9990;
+export const THROTTLE_S = 1800;
+
+/** 2.89 and 2.899 are the same price */
+export const MATCH_TOLERANCE_MILLS = 11;
+export const CONFIRM_WINDOW_S = 86_400;
+export const CONFIRM_REPEAT_S = 43_200;
+
+/**
+ * Prices read this close together are about the same moment. When they differ, a receipt is right over a photo of the
+ * pump, and that over a photo of the sign.
+ */
+export const OUTRANKS_S = 3600;
+/** How long a pump that charged something other than it showed is warned about, after it was last seen */
+export const PUMP_WARNING_S = 604_800; // 7 days
+
+export const FRESH_S = 86_400;
+export const AGING_S = 259_200;
+export const STALE_S = 1_209_600;
+
+export const POINTS_CHANGE = 10;
+export const POINTS_CONFIRM = 3;
+export const POINTS_BONUS = 5;
+/** POINTS_CHANGE is multiplied by this, from the freshness of the price being replaced */
+export const STALENESS_MULTIPLIER = { fresh: 1, aging: 2, stale: 3, expired: 3 } as const;
+
+/** A station's name counts once this many people give the same one */
+export const NAME_CONFIRM_PEOPLE = 2;
+/** For the first of them, once the name counts */
+export const POINTS_NAME = 15;
+/** For the second */
+export const POINTS_NAME_CONFIRM = 3;
+/** How many names still waiting for a second person are offered at a station */
+export const NAME_SUGGESTIONS_SHOWN = 3;
+/** How many pages are linked as evidence for a name */
+export const NAME_LINKS_SHOWN = 3;
+
+/** Charging prices change far less often than gas prices, so they stay good for longer. */
+export const CHARGE_FRESH_S = 604_800; // 7 days
+export const CHARGE_AGING_S = 2_592_000; // 30 days
+export const CHARGE_STALE_S = 7_776_000; // 90 days
+/** Half a cent either way is the same charging price */
+export const CHARGE_TOLERANCE_MILLS = 5;
+/** The lowest and highest charging price accepted, by what it is per */
+export const CHARGE_BANDS = { kwh: [50, 2000], minute: [10, 3000], hour: [100, 60_000] } as const;
+export const CHARGE_MAX_SESSION_MILLS = 20_000;
+
+export const PLEDGE_MIN_SATS = 21;
+export const PLEDGE_MAX_SATS = 50_000;
+export const PLEDGE_MAX_TTL_S = 2_592_000; // 30 days
+/** After this long without payment, a claim counts against the pledger */
+export const CLAIM_PAY_WINDOW_S = 1_209_600; // 14 days
+/** How many keys one person can have moved through, which keeps looking them up cheap */
+export const MAX_KEYS_PER_PERSON = 16;
+/** A pledger is verified after paying this many different people */
+export const VERIFIED_MIN_PEOPLE = 3;
+/** and while at least this share of the claims that came due were paid */
+export const VERIFIED_MIN_SHARE = 0.9;
+/** By default the app pays a reporter with this many points without asking */
+export const AUTOPAY_MIN_POINTS = 100;

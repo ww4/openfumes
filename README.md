@@ -1,0 +1,105 @@
+# OpenFumes
+
+An open-source, ad-free map of US pump prices, built on Nostr. Drivers report prices as signed events, a deterministic scorer turns them into a current price per station, and a web app shows prices along a route.
+
+The design, event format and scoring rules are in [docs/spec/openfumes-v1.md](docs/spec/openfumes-v1.md).
+
+## Development
+
+```sh
+nix develop      # Node 22, pnpm and the tools below
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm e2e         # a report, a pledge and a restart against a real relay, on this machine only
+```
+
+| Path | What it is |
+| --- | --- |
+| `packages/protocol` | Event format: build and parse Nostr events. No I/O, no clock |
+| `packages/scoring` | Scoring rules: a pure function of reports, stations and reference prices |
+| `apps/scorer` | Service that reads reports from a relay, applies the rules, publishes the results and serves the HTTP API |
+| `apps/web` | The app: map, route search, reporting and key backup. Installable, and reports wait offline |
+| `tools/import-stations` | Builds the US station list from OpenStreetMap |
+
+### Station list
+
+```sh
+pnpm --filter @openfumes/import-stations start
+```
+
+This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside US state borders, and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract.
+
+### Charger list
+
+```sh
+pnpm --filter @openfumes/import-stations chargers
+```
+
+This downloads the US Department of Energy's list of public EV chargers (about 290 MB) and writes `data/chargers.ndjson`. Without it, the app shows no chargers and everything else works. Set `AFDC_API_KEY` to use your own free key.
+
+### Scorer
+
+Needs the station list above and a Nostr relay, such as [strfry](https://github.com/hoytech/strfry).
+
+```sh
+cp apps/scorer/.env.example apps/scorer/.env   # then fill it in
+pnpm --filter @openfumes/scorer start
+```
+
+| Route | Returns |
+| --- | --- |
+| `GET /v1/health` | Number of stored reports and the time of the last one |
+| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates |
+| `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it |
+| `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
+| `POST /v1/route/chargers` with `from` and `to` | A driving route and the chargers within 2 km of it. `plug` and `fast` narrow it |
+| `GET /v1/reporters/:pubkey` | Points, accepted reports and the newest awards, for prices and for station names |
+| `GET /v1/pledges?station=id` or `?pledger=pubkey` | Open pledges on a station or by a person, with each pledger's record |
+| `GET /v1/claims?pledger=pubkey` or `?reporter=pubkey` | Claims, and whether each is `unpaid`, `paid` or `lapsed` |
+| `GET /v1/pledgers/:pubkey` | How many pledges a person has open, has paid and has let lapse |
+| `GET /v1/people/:pubkey` | The name a participant uses on Nostr |
+| `GET /v1/station-names` | Names that two or more drivers agree on, for stations without one in OpenStreetMap |
+| `GET /v1/leaderboard` | Top 50 reporters |
+| `GET /v1/export/reports.ndjson` | Every stored report, in the order it was scored |
+| `GET /v1/export/names.ndjson` | Every name report, with the number of account moves before it |
+| `GET /v1/export/charging.ndjson` | Every accepted report of a charging price, with the number of account moves before it |
+| `GET /v1/export/moves.ndjson` | Every account move, with the report it came after |
+| `GET /v1/export/references.ndjson` | Every reference price and when it took effect |
+
+### Web app
+
+```sh
+pnpm --filter @openfumes/web dev
+```
+
+This expects the scorer on port 4180 and a relay on port 7777. `build` writes a static site to `apps/web/dist`; serve it with `/v1` going to the scorer and `/relay` to the relay. Other addresses, such as the map style and place search, are set in `apps/web/.env` (see `.env.example`).
+
+Photos of pumps and receipts are read on the device by two small neural networks in `apps/web/src/scan/models`, run by [ONNX Runtime Web](https://onnxruntime.ai). They are downloaded when someone first scans a photo. `apps/web/src/scan/fixtures` has a real pump and a made-up receipt for the tests, and two signs: [Gas-hike.jpg](https://commons.wikimedia.org/wiki/File:Gas-hike.jpg) and [Shell Gas Station.jpg](https://commons.wikimedia.org/wiki/File:Shell_Gas_Station.jpg), both in the public domain.
+
+The logo is `apps/web/public/logo.svg`. After changing it, run `nix develop -c node apps/web/icons.mjs` to make the icons again.
+
+## Running it
+
+[docs/deploy-proxmox.md](docs/deploy-proxmox.md) sets up everything in one container. [docs/runbook.md](docs/runbook.md) covers the first deploy, backups, and what to change before opening it to the public.
+
+A deployment has three parts behind one web server name: a strfry relay at `/relay`, the scorer at `/v1/`, and the files in `apps/web/dist` at `/`.
+
+```sh
+infra/release.sh            # build origin/main and make it the running release
+infra/release.sh 1a2b3c4    # go back to an earlier commit
+```
+
+The script writes to `/var/lib/openfumes`, or to `RELEASE_ROOT`. Its header lists what goes where.
+
+`infra/write-policy.mjs` is the relay's write policy. Set it as strfry's `relay.writePolicy.plugin`, with the scorer's public key in `SCORER_PUBKEY`. The scorer relies on it to refuse backdated reports. `pnpm --filter @openfumes/scorer exec tsx src/keygen.ts` prints a new scorer key.
+
+## Licences
+
+- Code: [AGPL-3.0-or-later](LICENSE)
+- Price data: [ODbL 1.0](DATA_LICENSE)
+- Event specification: CC0 1.0
+
+Charger data is from the US Department of Energy's [Alternative Fuels Data Center](https://afdc.energy.gov/stations), which does not endorse this project.
+
+Station locations are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.

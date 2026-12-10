@@ -1,0 +1,15 @@
+#!/bin/sh
+# Show who asked for beta access. "openfumes-beta csv" prints it for a spreadsheet.
+file=/var/lib/openfumes-beta/requests.jsonl
+[ -s "$file" ] || { echo "No requests yet"; exit 0; }
+MODE=${1:-list} exec /opt/openfumes/bin/node -e '
+const rows = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+// A leading = + - or @ would run as a formula in a spreadsheet.
+const cell = (v) => `"${String(v).replace(/^([=+\-@])/, "\x27$1").replace(/"/g, "\"\"")}"`;
+if (process.env.MODE === "csv") {
+  console.log("asked,email,area");
+  for (const r of rows) console.log([r.at, r.email, r.area].map(cell).join(","));
+} else {
+  for (const r of rows) console.log(`${new Date(r.at).toLocaleString("en-US", { timeZone: "America/New_York" })}  ${r.email}  ${r.area}`);
+  console.log(`${rows.length} in all`);
+}' "$file"

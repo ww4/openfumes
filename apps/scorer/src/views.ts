@@ -1,0 +1,130 @@
+import type { AwardReason, ChargeCost, ChargePoints, Charger, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
+import type { Freshness } from '@openfumes/scoring';
+
+// What the HTTP API returns. Types only, so the web app can share them.
+
+export type LonLat = [lon: number, lat: number];
+
+export interface PriceView {
+  fuel: Fuel;
+  payment: Payment;
+  mills: number;
+  observedAt: number;
+  status: PriceStatus;
+  freshness: Freshness;
+  /** What the price was read from, or null when someone typed it */
+  evidence: PriceEvidence | null;
+}
+
+export interface StationView {
+  id: StationId;
+  /** `Gas station` when nobody knows better */
+  name: string;
+  /** Where the name is from: OpenStreetMap, two or more drivers who agree, or one driver. Null when there is none. */
+  nameSource: 'osm' | 'drivers' | 'driver' | null;
+  /** Names that one driver has given, newest first, until two agree. The first of them is the one shown. */
+  nameSuggestions: { name: string; by: string; link: string | null }[];
+  /** Pages that drivers gave as evidence for a name of theirs. Anyone can give any page. */
+  nameLinks: string[];
+  brand: string | null;
+  lat: number;
+  lon: number;
+  prices: PriceView[];
+  /** Pumps that lately showed one price and charged another */
+  pumps: PumpMismatch[];
+  /** Regional average in mills, for each fuel without a price under 14 days old */
+  estimate: Partial<Record<Fuel, number>>;
+  /** Sats promised by open pledges to whoever reports a price */
+  potSats: number;
+  /** The part of it promised by verified pledgers */
+  verifiedSats: number;
+  pledgeCount: number;
+}
+
+export interface RouteStation extends StationView {
+  alongM: number;
+  offsetM: number;
+  cheapest: boolean;
+}
+
+export interface RouteView {
+  distanceM: number;
+  durationS: number;
+  line: LonLat[];
+  /** Who to name beside the route, if its planner asks for that */
+  credit: string | null;
+  stations: RouteStation[];
+}
+
+/** A charger with what drivers say it costs, at most one price for each speed. */
+export interface ChargerView extends Charger {
+  reported: { speed: Speed; cost: ChargeCost; observedAt: number; status: PriceStatus; freshness: Freshness }[];
+}
+
+export interface RouteCharger extends ChargerView {
+  alongM: number;
+  offsetM: number;
+}
+
+export interface ChargerRouteView {
+  distanceM: number;
+  durationS: number;
+  line: LonLat[];
+  /** Who to name beside the route, if its planner asks for that */
+  credit: string | null;
+  chargers: RouteCharger[];
+  /** Whether there were too many to send, so the slower ones were left out */
+  cut: boolean;
+}
+
+export interface ReporterView {
+  /** The key this one has moved to, which has its points now */
+  movedTo: string | null;
+  points: number;
+  accepted: number;
+  /** For prices, newest first */
+  awards: { reportId: string; stationId: StationId; fuel: Fuel; payment: Payment; points: number; reason: AwardReason }[];
+  /** For charging prices, newest first */
+  chargeAwards: Omit<ChargePoints, 'pubkey'>[];
+  /** For naming stations, newest first */
+  nameAwards: Omit<NameAward, 'pubkey'>[];
+}
+
+/** One place on the leaderboard */
+export interface LeaderView {
+  pubkey: string;
+  points: number;
+  accepted: number;
+}
+
+/** How a pledger has kept their promises. `lapsed` claims went 14 days without payment. */
+export interface PledgerRecord {
+  open: number;
+  paid: number;
+  lapsed: number;
+  /** Has paid at least three different people, and nearly every claim that came due */
+  verified: boolean;
+}
+
+export interface PledgeView extends Pledge {
+  record: PledgerRecord;
+}
+
+export type ClaimStatus = 'unpaid' | 'paid' | 'lapsed';
+
+/** A claim with what its pledger needs to decide whether to pay. */
+export interface ClaimView extends PublishedClaim {
+  stationName: string;
+  /** The reported price that won it */
+  price: { fuel: Fuel; payment: Payment; mills: number };
+  /** Whether a second person has reported the same price */
+  confirmed: boolean;
+  reporterPoints: number;
+  status: ClaimStatus;
+  paidAt: number | null;
+}
+
+/** What a person says about themselves on Nostr. Anyone can pick any name, so it proves nothing. */
+export interface PersonView {
+  name: string | null;
+}

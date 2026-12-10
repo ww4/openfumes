@@ -1,0 +1,302 @@
+import {
+  buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseMove, parseReport, parseStationName,
+  type ChargePoints, type Charger, type ChargerId, type NameAward, type PointsAward, type PublishedClaim, type Report, type StationId, type StationState,
+} from '@openfumes/protocol';
+import {
+  applyChargeReport, applyMove, applyName, applyReport, confirmedNames, currentCosts, currentKey, emptyState, RULES_VERSION, stationNaming, stationState, totals,
+  type ApplyResult, type CurrentCost, type ScoringContext, type ScoringState, type StationNaming,
+} from '@openfumes/scoring';
+import { verifiedSymbol, verifyEvent, type Event, type EventTemplate } from 'nostr-tools/pure';
+import { ChargeBook, isReportable } from './charging.js';
+import type { Db } from './db.js';
+import type { ProviderLookup } from './lightning.js';
+import { MoveBook } from './moves.js';
+import { isUnnamed, NameBook } from './names.js';
+import { PledgeBook } from './pledges.js';
+import type { StationView } from './views.js';
+import { validateZapReceipt } from './zapReceipt.js';
+
+/** How far a live event's `created_at` may be from server time. The only rule that uses the server's clock. */
+const MAX_CLOCK_DIFFERENCE_S = 600;
+
+export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock';
+
+export interface ScorerDeps {
+  db: Db;
+  ctx: ScoringContext;
+  /** Chargers whose prices can be reported */
+  chargers?: ReadonlyMap<ChargerId, Charger>;
+  publish: (template: EventTemplate) => Promise<void>;
+  /** Finds the key that signs a reporter's zap receipts. Without it, no claim is ever seen as paid. */
+  providerOf?: ProviderLookup;
+  /** Unix seconds */
+  now: () => number;
+}
+
+/** What handling one event led to, with what there is to publish. */
+interface Ingested {
+  outcome: IngestOutcome;
+  result?: ApplyResult;
+  awards?: (PointsAward | NameAward | ChargePoints)[];
+  /** When the event was made. Awards carry it rather than the server's time, so publishing one again gives the same id. */
+  createdAt?: number;
+  claims?: PublishedClaim[];
+}
+
+/** Applies the rules to reports and pledges as they arrive, and stores and publishes the results. */
+export class Scorer {
+  readonly #deps: ScorerDeps;
+  readonly pledges: PledgeBook;
+  readonly moves: MoveBook;
+  readonly names: NameBook;
+  readonly charges: ChargeBook;
+  readonly #store: (event: Event, report: Report, result: ApplyResult) => PublishedClaim[];
+  readonly #exists: (id: string) => boolean;
+  #state: ScoringState = emptyState();
+  /** `created_at` of the last price event published for each station since startup */
+  readonly #publishedAt = new Map<StationId, number>();
+
+  constructor(deps: ScorerDeps) {
+    this.#deps = deps;
+    const { db } = deps;
+    this.pledges = new PledgeBook(db, deps.ctx);
+    this.moves = new MoveBook(db);
+    this.names = new NameBook(db);
+    this.charges = new ChargeBook(db);
+    const report = db.prepare('INSERT INTO reports (id, pubkey, created_at, json) VALUES (?, ?, ?, ?)');
+    const line = db.prepare('INSERT INTO line_results (report_id, fuel, payment, accepted, reason) VALUES (?, ?, ?, ?, ?)');
+    const award = db.prepare(
+      'INSERT INTO awards (pubkey, report_id, station_id, fuel, payment, points, reason) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    this.#store = db.transaction((event: Event, r: Report, result: ApplyResult) => {
+      report.run(r.id, r.pubkey, r.createdAt, JSON.stringify(event));
+      for (const l of result.accepted) line.run(r.id, l.fuel, l.payment, 1, null);
+      for (const { line: l, reason } of result.rejected) line.run(r.id, l.fuel, l.payment, 0, reason);
+      for (const a of result.awards) award.run(a.pubkey, a.reportId, a.stationId, a.fuel, a.payment, a.points, a.reason);
+      return this.pledges.claim(r, result.accepted, result.station);
+    });
+    const exists = db.prepare('SELECT 1 FROM reports WHERE id = ?');
+    this.#exists = (id) => exists.get(id) !== undefined;
+  }
+
+  /**
+   * Rebuild the state in memory from the stored reports, in the order they were first scored. Publishes nothing. Gas
+   * prices, names and charging prices do not affect each other, so only their order around the moves matters.
+   */
+  replay(): void {
+    this.#state = emptyState();
+    const moves = this.moves.all();
+    const [names, charges] = [this.names.all(), this.charges.all()];
+    const othersBefore = (moveSeq: number) => {
+      const next = (log: typeof names) => {
+        if (!log[0] || log[0].afterMove >= moveSeq) return null;
+        const { event } = log.shift()!;
+        event[verifiedSymbol] = true; // checked before it was stored
+        return event;
+      };
+      for (let event = next(names); event; event = next(names)) {
+        const parsed = parseStationName(event);
+        if (!parsed.ok) throw new Error(`Stored name report ${event.id} no longer parses: ${parsed.error}`);
+        this.#state = applyName(this.#state, parsed.value).state;
+      }
+      for (let event = next(charges); event; event = next(charges)) {
+        const parsed = parseChargeReport(event);
+        if (!parsed.ok) throw new Error(`Stored charging report ${event.id} no longer parses: ${parsed.error}`);
+        this.#state = applyChargeReport(this.#state, parsed.value).state;
+      }
+    };
+    const moveBefore = (seq: number) => {
+      while (moves[0] && moves[0].afterReport < seq) {
+        const { seq: moveSeq, from, to } = moves.shift()!;
+        othersBefore(moveSeq);
+        this.#state = applyMove(this.#state, from, to) ?? this.#state;
+      }
+    };
+    const rows = this.#deps.db.prepare('SELECT seq, json FROM reports ORDER BY seq').iterate() as Iterable<{ seq: number; json: string }>;
+    for (const { seq, json } of rows) {
+      moveBefore(seq);
+      const event = JSON.parse(json) as Event;
+      event[verifiedSymbol] = true; // checked before it was stored
+      const parsed = parseReport(event);
+      if (!parsed.ok) throw new Error(`Stored report ${event.id} no longer parses: ${parsed.error}`);
+      this.#state = applyReport(this.#state, parsed.value, this.#deps.ctx).state;
+    }
+    moveBefore(Infinity);
+    othersBefore(Infinity);
+  }
+
+  /** Handle an event that just arrived: a report, a station's name, a charging price, a pledge, a deletion, half of an account move or a zap receipt. */
+  async handleEvent(event: Event): Promise<IngestOutcome> {
+    const ingested = this.#ingest(event, true);
+    await this.#publishResults(ingested);
+    if (ingested.result?.station) await this.#publishStation(ingested.result.station);
+    if (event.kind === KIND_ZAP_RECEIPT) await this.checkReceipts();
+    return ingested.outcome;
+  }
+
+  /**
+   * Handle events that reached the relay while the scorer was not listening. They are older than the clock rule allows
+   * for live events, and each station's price is published once, at the end.
+   */
+  async handleBacklog(events: Event[]): Promise<void> {
+    const changed = new Set<StationId>();
+    const inOrder = [...events].sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
+    for (const event of inOrder) {
+      const ingested = this.#ingest(event, false);
+      await this.#publishResults(ingested);
+      if (ingested.result?.station) changed.add(ingested.result.station.stationId);
+    }
+    for (const id of changed) {
+      const station = this.station(id);
+      if (station) await this.#publishStation(station);
+    }
+    await this.checkReceipts();
+  }
+
+  /** Mark claims paid whose receipts hold up. Receipts whose provider cannot be reached stay for the next call. */
+  async checkReceipts(): Promise<void> {
+    if (!this.#deps.providerOf) return;
+    for (const { event, claimId } of this.pledges.waitingReceipts()) {
+      const claim = this.pledges.findClaim(claimId);
+      if (!claim) continue;
+      try {
+        // Someone may have paid the key that a reporter has since moved from.
+        const paidKey = event.tags.find((t) => t[0] === 'p')?.[1] ?? '';
+        const reporter = this.currentKey(paidKey) === claim.reporter ? paidKey : claim.reporter;
+        const provider = await this.#deps.providerOf(reporter);
+        this.pledges.settleReceipt(event, claimId, provider !== null && validateZapReceipt(event, { ...claim, reporter }, provider));
+      } catch (error) {
+        console.error(`Could not check the receipt for claim ${claimId} yet:`, error);
+      }
+    }
+  }
+
+  station(id: StationId): StationState | null {
+    return stationState(this.#state, id);
+  }
+
+  /** What a station is called, with what drivers say when OpenStreetMap does not know. */
+  naming(id: StationId): StationNaming & { source: StationView['nameSource'] } {
+    const station = this.#deps.ctx.stations.get(id);
+    if (station && !isUnnamed(station)) return { name: station.name, suggestions: [], links: [], source: 'osm' };
+    const naming = stationNaming(this.#state, id);
+    if (naming.name !== null) return { ...naming, source: 'drivers' };
+    // Shown at once like a new price is, and marked as the word of one driver.
+    const newest = naming.suggestions[0];
+    return newest ? { ...naming, name: newest.name, source: 'driver' } : { ...naming, source: null };
+  }
+
+  /** What drivers say charging costs at a charger. */
+  costs(id: ChargerId): CurrentCost[] {
+    return currentCosts(this.#state, id);
+  }
+
+  /** Names two or more drivers agree on, for stations that still have none in OpenStreetMap. */
+  confirmedNames(): ReturnType<typeof confirmedNames> {
+    return confirmedNames(this.#state).filter(({ stationId }) => this.naming(stationId).source === 'drivers');
+  }
+
+  totals(): Map<string, { points: number; accepted: number }> {
+    return totals(this.#state);
+  }
+
+  /** The key a person uses now, given any key they have used. */
+  currentKey(pubkey: string): string {
+    return currentKey(this.#state, pubkey);
+  }
+
+  /** Everything up to the stored result happens without awaiting, so reports are scored strictly one at a time. */
+  #ingest(event: Event, live: boolean): Ingested {
+    if (event.kind === KIND_DELETION) return { outcome: this.pledges.cancel(event, (key) => this.currentKey(key)) ? 'processed' : 'invalid' };
+    if (event.kind === KIND_ZAP_RECEIPT) return { outcome: this.#keepReceipt(event) ? 'processed' : 'invalid' };
+    if (this.#exists(event.id) || this.pledges.has(event.id) || this.names.has(event.id) || this.charges.has(event.id)) return { outcome: 'duplicate' };
+
+    const ahead = event.created_at - this.#deps.now();
+    const badClock = ahead > MAX_CLOCK_DIFFERENCE_S || (live && ahead < -MAX_CLOCK_DIFFERENCE_S);
+    if (event.kind === KIND_PLEDGE) {
+      if (badClock) return { outcome: 'dropped_clock' };
+      return { outcome: this.pledges.add(event, this.currentKey(event.pubkey)) ? 'processed' : 'invalid' };
+    }
+    if (event.kind === KIND_MOVE) {
+      if (badClock) return { outcome: 'dropped_clock' };
+      return { outcome: this.#move(event) ? 'processed' : 'invalid' };
+    }
+    if (event.kind === KIND_STATION_NAME) return badClock ? { outcome: 'dropped_clock' } : this.#name(event);
+    if (event.kind === KIND_CHARGE_REPORT) return badClock ? { outcome: 'dropped_clock' } : this.#charge(event);
+    const parsed = parseReport(event);
+    if (!parsed.ok) return { outcome: 'invalid' };
+    if (badClock) return { outcome: 'dropped_clock' };
+
+    const result = applyReport(this.#state, parsed.value, this.#deps.ctx);
+    const claims = this.#store(event, { ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, result);
+    this.#state = result.state;
+    return { outcome: 'processed', createdAt: parsed.value.createdAt, result, awards: result.awards, claims };
+  }
+
+  /** Take in a station's name. Only stations that OpenStreetMap has no name for can be given one. */
+  #name(event: Event): Ingested {
+    const parsed = parseStationName(event);
+    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey) return { outcome: 'invalid' };
+    const station = this.#deps.ctx.stations.get(parsed.value.stationId);
+    if (!station || !isUnnamed(station)) return { outcome: 'invalid' };
+    const { state, awards } = applyName(this.#state, parsed.value);
+    this.names.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event, awards);
+    this.#state = state;
+    return { outcome: 'processed', createdAt: parsed.value.createdAt, awards };
+  }
+
+  /** Take in what charging costs at a charger. */
+  #charge(event: Event): Ingested {
+    const parsed = parseChargeReport(event);
+    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey) return { outcome: 'invalid' };
+    if (!isReportable(this.#deps.chargers ?? new Map(), parsed.value)) return { outcome: 'invalid' };
+    const { state, awards, rejected } = applyChargeReport(this.#state, parsed.value);
+    if (rejected) return { outcome: 'invalid' };
+    this.charges.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event, awards);
+    this.#state = state;
+    return { outcome: 'processed', createdAt: parsed.value.createdAt, awards };
+  }
+
+  /** Take in half of an account move, and make the move once both halves are here. False if it cannot be made. */
+  #move(event: Event): boolean {
+    const parsed = parseMove(event);
+    if (!parsed.ok) return false;
+    const { from, to } = parsed.value;
+    if ([from, to].includes(this.#deps.ctx.scorerPubkey)) return false;
+    const next = applyMove(this.#state, from, to);
+    if (!next) return false;
+    if (!this.moves.keep(parsed.value, event)) return true;
+    this.moves.complete(from, to);
+    this.#state = next;
+    return true;
+  }
+
+  #keepReceipt(event: Event): boolean {
+    const claimId = event.tags.find((t) => t[0] === 'e')?.[1];
+    const claim = claimId ? this.pledges.findClaim(claimId) : null;
+    if (!claim || claim.paidAt !== null || !verifyEvent(event)) return false;
+    this.pledges.saveReceipt(event, claim.id);
+    return true;
+  }
+
+  async #publishResults({ createdAt = 0, awards, claims }: Ingested): Promise<void> {
+    for (const award of awards ?? []) await this.#publish(buildPointsTemplate(award, createdAt, RULES_VERSION));
+    for (const claim of claims ?? []) await this.#publish(buildClaimTemplate(claim, claim.createdAt, RULES_VERSION));
+  }
+
+  async #publishStation(station: StationState): Promise<void> {
+    // Relays keep the newest event per station, and break a tie by id, so a second change must have a later time.
+    const last = this.#publishedAt.get(station.stationId) ?? 0;
+    const createdAt = Math.max(this.#deps.now(), last + 1);
+    this.#publishedAt.set(station.stationId, createdAt);
+    await this.#publish(buildStationPriceTemplate(station, createdAt, RULES_VERSION));
+  }
+
+  async #publish(template: EventTemplate): Promise<void> {
+    try {
+      await this.#deps.publish(template);
+    } catch (error) {
+      console.error(`Could not publish a kind ${template.kind} event:`, error);
+    }
+  }
+}

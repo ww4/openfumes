@@ -1,0 +1,25 @@
+[Unit]
+Description=OpenFumes tunnel to Cloudflare
+After=network-online.target
+Wants=network-online.target
+# Nothing to do until the token has been placed.
+ConditionPathExists=/etc/openfumes/tunnel-token
+
+[Service]
+Type=notify
+DynamicUser=true
+LoadCredential=token:/etc/openfumes/tunnel-token
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:20241 run --token-file ${CREDENTIALS_DIRECTORY}/token
+TimeoutStartSec=60
+Restart=on-failure
+RestartSec=5
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

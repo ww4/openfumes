@@ -1,0 +1,70 @@
+<header class="hero"><div class="wrap">
+  <div class="words">
+    <p class="brand"><img src="logo.svg" alt=""><span>OpenFumes</span></p>
+    <h1>Just the gas prices</h1>
+    <p class="lede">You already know how a gas price app works. This one is open source, built from scratch, and free of everything that made you want to delete the last one.</p>
+    <a class="button" href="#beta">Request beta access</a>
+    <p class="eg">Real screens from the app, with example prices.</p>
+  </div>
+  <figure><img class="phone" src="map.webp" alt="The OpenFumes map of Louisville, with the price of regular shown above each gas station."></figure>
+</div></header>
+<main>
+  <section class="wrap why">
+    <h2>It opens to the map, and that's it</h2>
+    <div class="cols">
+      <p>Free gas apps tend to pay their way with ads, memberships, and data about where you drive. We left all three out. Open it and the prices are there.</p>
+      <p>No ads, and we don't follow you around. We count visits to this site, without cookies. We don't save your searches or your trips.</p>
+      <p>Your account is a Nostr key. Bring the one you already have, or the app makes one for you. There's no password to set up, and the key is yours to keep.</p>
+    </div>
+  </section>
+
+  <section class="does"><div class="wrap">
+    <div class="trip">
+      <figure><img loading="lazy" class="phone" src="trip.webp" alt="A trip from Louisville to Elizabethtown, listing the gas prices along the way, with the cheapest marked."></figure>
+      <div><h2>Running on fumes?</h2>
+        <p>Find the next good price on your way. Put in where you're headed. You get the stations along your route in the order you'll reach them, how old each price is, and which one is cheapest.</p>
+        <p>It runs in your phone's browser. Add it to your home screen and it opens like any other app.</p></div>
+    </div>
+    <div class="pair">
+      <div><div class="shot read"><img loading="lazy" src="sign.webp" width="1100" height="471" alt="A gas station sign with prices for three grades."><img loading="lazy" src="scan.webp" alt="The app after reading the sign: 3 prices found, with regular filled in as 2.11 and nine tenths."></div>
+        <h3>Take a photo instead of typing</h3>
+        <p>Snap the sign, the pump, or your receipt, and your phone reads the prices itself. The photo is never stored or sent. No signal? The report waits and goes out later.</p></div>
+      <div><div class="shot warn"><img loading="lazy" src="pump-warning.webp" alt="A warning in the app: check the pump, it showed 3.89 and nine tenths for regular but charged 3.09 and nine tenths."></div>
+        <h3>Know when a pump is wrong</h3>
+        <p>When the pump and the receipt don't match, the station gets a warning that everyone can see. Your receipt settles the price.</p></div>
+    </div>
+  </div></section>
+
+  <section class="map"><div class="wrap">
+    <div class="top"><h2>The whole country is on it</h2><p>About 111,000 gas stations, each one a dot here, plus 85,000 EV charging sites on the same map.</p></div>
+    <div class="us"><canvas id="us" tabindex="0" role="img" aria-label="Map of the United States drawn with 110,942 dots, one for each gas station. Use the arrow keys to move the ring."></canvas>
+      <p class="count" aria-live="polite" hidden><b id="n">0</b>stations within 50 miles.<br>Tap your part of the map.</p></div>
+  </div></section>
+
+  <section class="wrap keep">
+    <h2>You can host it yourself</h2>
+    <ul class="cols">
+      <li><b>Run the whole thing</b>The map, the price scoring, and the Nostr relay all fit on one small server with 1 CPU and 1 GB of memory. Set it up for your town, your club, or just yourself.</li>
+      <li><b>Use the prices</b>Every report is public on Nostr, an open network. Copy them, check them, or build something new with them.</li>
+      <li><b>Work on the code</b>It's open source under the AGPL. Read how prices are scored, fix what bugs you, and share it back. <a href="https://github.com/ww4/openfumes">See it on GitHub</a>.</li>
+    </ul>
+  </section>
+
+  <section class="beta" id="beta"><div class="wrap">
+    <div><h2>Get in early</h2><p>We're letting drivers in a few at a time. Leave your email and where you usually fill up, and we'll write when your spot opens.</p></div>
+    <form id="request" novalidate>
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" autocomplete="email" maxlength="200" required>
+  <label for="area">City or ZIP where you usually fill up <span>(optional)</span></label>
+  <input id="area" name="area" type="text" autocomplete="off" maxlength="80">
+  <div class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+  <button class="button" type="submit">Request beta access</button>
+  <p class="note" id="status" role="status">We'll use your email only for the OpenFumes beta.</p>
+</form>
+  </div></section>
+</main>
+<footer class="wrap">
+  <p>OpenFumes is an <a href="https://github.com/ww4/openfumes">open source project</a> in private testing.</p>
+  <p>Stations © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Chargers from the <a href="https://afdc.energy.gov/">US Department of Energy</a>.</p>
+</footer>
+<div class="drive" id="drive" aria-hidden="true"><canvas class="truck" width="66" height="28"></canvas><div class="gauge">E<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>F<em></em></div></div>

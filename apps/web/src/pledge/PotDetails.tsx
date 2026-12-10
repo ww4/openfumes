@@ -1,0 +1,47 @@
+import type { PledgerRecord, PledgeView, StationView } from '@openfumes/scorer/views';
+import { useEffect, useState } from 'react';
+import { getPledges } from '../api/client.js';
+import { FUEL_NAMES } from '../format.js';
+import { Person } from '../ui/Person.js';
+import { Reward } from '../ui/Reward.js';
+import { Verified } from '../ui/Verified.js';
+
+/** What a pledger has done so far, in words. A pledge is only a promise, so this sits beside every one. */
+export function describeRecord({ paid, lapsed }: PledgerRecord): string {
+  if (paid === 0 && lapsed === 0) return 'New, has not paid anyone yet';
+  return `Paid ${paid} of ${paid + lapsed}`;
+}
+
+/** The sats pledged at a station, and who pledged them. */
+export function PotDetails({ station }: { station: StationView }) {
+  const [pledges, setPledges] = useState<PledgeView[]>([]);
+  useEffect(() => {
+    let current = true;
+    setPledges([]);
+    if (station.pledgeCount > 0) {
+      getPledges({ station: station.id }).then(({ data }) => { if (current) setPledges(data); }, () => {});
+    }
+    return () => { current = false; };
+  }, [station.id, station.pledgeCount, station.potSats]);
+
+  if (station.pledgeCount === 0) return null;
+  const unverified = station.potSats - station.verifiedSats;
+  return (
+    <div className="pot">
+      <p className="pot-total">
+        {station.verifiedSats > 0 && <Reward sats={station.verifiedSats} verified />}
+        {unverified > 0 && <Reward sats={unverified} verified={false} />}
+        <span>for reporting a price, pledged by {station.pledgeCount === 1 ? '1 person' : `${station.pledgeCount} people`}</span>
+      </p>
+      <ul>
+        {pledges.map((p) => (
+          <li key={p.id}>
+            <Person pubkey={p.pubkey}>{p.record.verified && <Verified />}</Person>
+            <span><Reward sats={p.sats} verified={p.record.verified} /> for {p.fuel ? FUEL_NAMES[p.fuel].toLowerCase() : 'any fuel'}</span>
+            <span className="muted">{describeRecord(p.record)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

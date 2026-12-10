@@ -1,0 +1,25 @@
+[Unit]
+Description=OpenFumes relay (strfry)
+After=network.target
+
+[Service]
+User=openfumes-relay
+ExecStart=/opt/openfumes/bin/strfry --config=/etc/openfumes/strfry.conf relay
+# strfry starts its write policy with sh, and the policy needs node.
+Environment=PATH=/opt/openfumes/bin:/usr/bin:/bin
+EnvironmentFile=/etc/openfumes/relay.env
+Restart=on-failure
+RestartSec=5
+StateDirectory=openfumes-relay
+StateDirectoryMode=0750
+LimitNOFILE=65536
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

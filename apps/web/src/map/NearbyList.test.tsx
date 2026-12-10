@@ -1,0 +1,52 @@
+import type { StationView } from '@openfumes/scorer/views';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { unixNow } from '../format.js';
+import { NearbyList } from './NearbyList.js';
+
+const station = (n: number, lat: number, mills?: number): StationView => ({
+  id: `osm:node/${n}`, name: `Stop ${n}`, brand: null, lat, lon: -89.8, estimate: { regular: 3000 }, potSats: 0, pumps: [], verifiedSats: 0, pledgeCount: 0, nameSource: 'osm', nameSuggestions: [], nameLinks: [],
+  prices: mills ? [{ fuel: 'regular', payment: 'credit', mills, observedAt: unixNow() - 7200, status: 'reported', freshness: 'fresh', evidence: null }] : [],
+});
+const stations = [station(1, 38.6, 2899), station(2, 38.51), station(3, 38.45, 3099), station(4, 38.53)];
+
+function show() {
+  const onReport = vi.fn();
+  const onSelect = vi.fn();
+  render(<NearbyList here={[-89.8, 38.5]} isDevice fuel="regular" version={0} onSelect={onSelect} onReport={onReport} />);
+  return { onReport, onSelect, user: userEvent.setup() };
+}
+const names = () => screen.getAllByRole('listitem').map((li) => /Stop \d/.exec(li.textContent ?? '')?.[0]);
+
+test('lists the nearest first, with distance, direction and price', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(stations)));
+  show();
+  await screen.findByText('Regular near you');
+  expect(names()).toEqual(['Stop 2', 'Stop 4', 'Stop 3', 'Stop 1']);
+  expect(screen.getByText('6.9 mi north')).toBeTruthy();
+  expect(screen.getByText('$2.899')).toBeTruthy();
+  expect(screen.getAllByText('2 hr ago')).toHaveLength(2);
+});
+
+test('by price, stations without one come last', async () => {
+  vi.stubGlobal('fetch', async () => Response.json(stations));
+  const { user } = show();
+  await user.selectOptions(await screen.findByLabelText('Sort by'), 'price');
+  expect(names()).toEqual(['Stop 1', 'Stop 3', 'Stop 2', 'Stop 4']);
+});
+
+test('a station without a price offers to report one', async () => {
+  vi.stubGlobal('fetch', async () => Response.json(stations));
+  const { user, onReport, onSelect } = show();
+  await user.click((await screen.findAllByRole('button', { name: 'Report price' }))[0]!);
+  expect(onReport).toHaveBeenCalledWith(stations[1]);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test('looks further out where there are few stations', async () => {
+  const fetch = vi.fn(async (_url: string) => Response.json(stations));
+  vi.stubGlobal('fetch', fetch);
+  show();
+  await screen.findByText('Regular near you');
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/v1/stations?bbox=-89.9,38.4,-89.7,38.6', '/v1/stations?bbox=-90.2,38.1,-89.4,38.9']);
+});

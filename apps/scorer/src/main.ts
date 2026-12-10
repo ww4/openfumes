@@ -1,0 +1,94 @@
+import { statfsSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { getPublicKey } from 'nostr-tools/pure';
+import { buildApi } from './api.js';
+import { loadConfig } from './config.js';
+import { openDb } from './db.js';
+import { Scorer } from './ingest.js';
+import { makeProviderLookup } from './lightning.js';
+import { SimplePool } from './nostr.js';
+import { makeNameLookup } from './people.js';
+import { fetchPublicJson } from './publicHttp.js';
+import { makePublisher } from './publish.js';
+import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
+import { orsRouter, osrmRouter, rememberRoutes } from './router.js';
+import { loadChargers, loadStations } from './stations.js';
+import { subscribe } from './subscribe.js';
+
+const REFRESH_MS = 24 * 60 * 60 * 1000;
+const OVERLAP_S = 600;
+const RECEIPT_CHECK_MS = 10 * 60 * 1000;
+
+const config = loadConfig(process.env);
+const now = () => Math.floor(Date.now() / 1000);
+const secretKey = Uint8Array.from(Buffer.from(config.scorerSecretKeyHex, 'hex'));
+const scorerPubkey = getPublicKey(secretKey);
+
+const stations = loadStations(config.stationsPath);
+const chargers = loadChargers(config.chargersPath);
+const db = openDb(config.dbPath);
+saveSeedIfEmpty(db);
+
+async function refreshReferences(apiKey: string): Promise<void> {
+  try {
+    saveReferences(db, await fetchReferences(config.eiaUrl, apiKey), now());
+  } catch (error) {
+    console.error('Could not refresh reference prices, keeping the stored ones:', error);
+  }
+}
+if (config.eiaApiKey) {
+  const key = config.eiaApiKey;
+  await refreshReferences(key);
+  setInterval(() => void refreshReferences(key), REFRESH_MS).unref();
+} else {
+  console.warn('EIA_API_KEY is not set: reference prices will stay at the last stored week');
+}
+
+const reference = makeReferenceLookup(db);
+const profiles = new SimplePool();
+const profileRelays = [...new Set([...config.relayUrls, ...config.profileRelayUrls])];
+const findProfile = (pubkey: string) => profiles.get(profileRelays, { kinds: [0], authors: [pubkey] }, { maxWait: 5000 });
+const scorer = new Scorer({
+  db, now,
+  providerOf: makeProviderLookup({
+    findProfile,
+    fetchJson: fetchPublicJson,
+    now,
+  }),
+  ctx: { stations, reference, scorerPubkey },
+  chargers,
+  publish: makePublisher(config.relayUrls, secretKey),
+});
+scorer.replay();
+
+const newest = db
+  .prepare('SELECT max(at) FROM (SELECT max(created_at) AS at FROM reports UNION ALL SELECT max(created_at) FROM pledges UNION ALL SELECT max(created_at) FROM names UNION ALL SELECT max(created_at) FROM charge_reports)')
+  .pluck().get() as number | null;
+const unsubscribe = subscribe(config.relayUrls, newest === null ? 0 : newest - OVERLAP_S, {
+  onBacklog: (events) => scorer.handleBacklog(events),
+  onEvent: (event) => void scorer.handleEvent(event),
+});
+
+setInterval(() => void scorer.checkReceipts(), RECEIPT_CHECK_MS).unref();
+
+const router = rememberRoutes(
+  'orsKey' in config.router ? orsRouter(config.router.orsUrl, config.router.orsKey) : osrmRouter(config.router.osrmUrl),
+  now,
+);
+const diskFree = () => {
+  const { bavail, blocks } = statfsSync(dirname(config.dbPath));
+  return bavail / blocks;
+};
+const api = buildApi({ scorer, db, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }) });
+const address = await api.listen({ host: config.host, port: config.port });
+console.log(`Scorer ${scorerPubkey} with ${stations.size} stations and ${chargers.size} chargers on ${address}`);
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    unsubscribe();
+    void api.close().then(() => {
+      db.close();
+      process.exit(0);
+    });
+  });
+}

@@ -1,0 +1,104 @@
+import type { Fuel, Plug } from '@openfumes/protocol';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, StationView } from '@openfumes/scorer/views';
+import { config } from '../config.js';
+import { unixNow } from '../format.js';
+import { readCache, writeCache } from './cache.js';
+import { ASK_FOR_401, setLoginEnded } from './session.js';
+
+export interface Cached<T> {
+  data: T;
+  fetchedAt: number;
+  fromCache: boolean;
+}
+
+/** The server understood the request and refused it. The message is fit to show. */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export type Bbox = [west: number, south: number, east: number, north: number];
+
+/** Fetch JSON. When the network or the server fails, the last answer to the same request is used if there is one. */
+async function request<T>(path: string, body?: object): Promise<Cached<T>> {
+  const key = body ? `${path} ${JSON.stringify(body)}` : path;
+  try {
+    const res = await fetch(config.apiUrl + path, {
+      ...(body && { method: 'POST', body: JSON.stringify(body) }),
+      // On another host, an extra header would need that host's permission.
+      headers: { ...(body && { 'content-type': 'application/json' }), ...(config.apiUrl === '' && ASK_FOR_401) },
+      signal: AbortSignal.timeout(20_000),
+    });
+    // The server itself has no logins, so this is from whatever stands in front of it.
+    setLoginEnded(res.status === 401);
+    if (res.status === 401) throw new Error('The login has ended');
+    if (res.status >= 400 && res.status < 500) {
+      const { message } = (await res.json().catch(() => ({}))) as { message?: string };
+      throw new ApiError(res.status, message ?? 'The server refused the request.');
+    }
+    if (!res.ok) throw new Error(`The server answered ${res.status}`);
+    const entry = { data: (await res.json()) as T, fetchedAt: unixNow() };
+    await writeCache(key, entry);
+    return { ...entry, fromCache: false };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    const saved = await readCache<T>(key);
+    if (saved) return { ...saved, fromCache: true };
+    throw error;
+  }
+}
+
+/** Boxes are widened to a tenth of a degree, so small pans ask the same question and can be answered offline. */
+function widen([west, south, east, north]: Bbox): string {
+  const down = (n: number) => Math.floor(n * 10 + 1e-6) / 10;
+  const up = (n: number) => Math.ceil(n * 10 - 1e-6) / 10;
+  return [down(west), down(south), up(east), up(north)].join(',');
+}
+
+export function getStations(bbox: Bbox): Promise<Cached<StationView[]>> {
+  return request(`/v1/stations?bbox=${widen(bbox)}`);
+}
+
+/** Which chargers a driver can use */
+export interface ChargerFilter {
+  plug: Plug | null;
+  fast: boolean;
+}
+
+export function getChargers(bbox: Bbox, { plug, fast }: ChargerFilter): Promise<Cached<ChargerView[]>> {
+  return request(`/v1/chargers?bbox=${widen(bbox)}${plug ? `&plug=${plug}` : ''}${fast ? '&fast=1' : ''}`);
+}
+
+export function getChargerRoute(from: LonLat, to: LonLat, { plug, fast }: ChargerFilter): Promise<Cached<ChargerRouteView>> {
+  return request('/v1/route/chargers', { from, to, fast, ...(plug && { plug }) });
+}
+
+export function getRoute(from: LonLat, to: LonLat, fuel: Fuel): Promise<Cached<RouteView>> {
+  return request('/v1/route', { from, to, fuel });
+}
+
+export function getPledges(by: { station: string } | { pledger: string }): Promise<Cached<PledgeView[]>> {
+  return request(`/v1/pledges?${new URLSearchParams(by)}`);
+}
+
+export function getClaims(by: { pledger: string } | { reporter: string }): Promise<Cached<ClaimView[]>> {
+  return request(`/v1/claims?${new URLSearchParams(by)}`);
+}
+
+export function getPerson(pubkey: string): Promise<Cached<PersonView>> {
+  return request(`/v1/people/${pubkey}`);
+}
+
+/** The people with the most points, highest first. */
+export function getLeaders(): Promise<Cached<LeaderView[]>> {
+  return request('/v1/leaderboard');
+}
+
+export function getPledger(pubkey: string): Promise<Cached<PledgerRecord>> {
+  return request(`/v1/pledgers/${pubkey}`);
+}
+
+export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
+  return request(`/v1/reporters/${pubkey}`);
+}

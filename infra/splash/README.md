@@ -1,0 +1,28 @@
+# The splash page
+
+The page at [openfumes.org](https://openfumes.org) while the app is in private testing, with a form to ask for access. The app has its own address, `app.openfumes.org`, behind a login. Posts to Nostr link to the splash page, because whoever follows one has no access yet.
+
+| Path | What it is |
+| --- | --- |
+| `site/` | The page. `body.html` is everything between the body tags; `build.sh` adds the rest |
+| `screens/take.mjs` | Takes the pictures of the app, from the app as it was just built. It needs a browser, and the internet for the map |
+| `screens/demo.json` | The stations and example prices in those pictures. The page says that they are examples |
+| `site/sign.webp` | The sign in the photo: [Shell Gas Station.jpg](https://commons.wikimedia.org/wiki/File:Shell_Gas_Station.jpg), in the public domain |
+| `stations-map.py` | Makes `site/stations.bin`, the dot map, from the station list |
+| `server/requests.mjs` | Keeps the requests: the email address, the area if given, and the time. No visitor addresses |
+| `server/openfumes-beta` | Shows the requests. `openfumes-beta csv` prints them for a spreadsheet |
+| `server/install.sh` | Puts all of it in the container that has the app |
+
+The page follows the app by itself. `infra/deploy/package.sh` builds it for every package, with new pictures of that build, and installing the package updates the page wherever it is installed. If a change to the app breaks a picture, such as a button it can no longer find, the package is not made and the error says what is missing.
+
+To look at it while working on either:
+
+```sh
+nix develop -c pnpm --filter @openfumes/web build
+infra/splash/build.sh apps/web/dist dist/splash
+python3 -m http.server -d dist/splash/site
+```
+
+The form needs `server/requests.mjs` and nginx, so here it says the request was not saved.
+
+To put the page on a server the first time, run `splash/install.sh` from the unpacked package as root, after the app's own `install.sh`. It keeps the list of requests and does not touch the app. In the Cloudflare tunnel, `openfumes.org` goes to `http://localhost:8081` and the app's address to `http://localhost:8080`.

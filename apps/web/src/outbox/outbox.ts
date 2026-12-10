@@ -1,0 +1,110 @@
+import { buildChargeReportTemplate, buildReportTemplate, buildStationNameTemplate, type ChargeCost, type ChargerId, type NameEvidence, type PriceLine, type Speed, type StationId } from '@openfumes/protocol';
+import { MAX_OBSERVED_AGE_S } from '@openfumes/scoring';
+import { get, update } from 'idb-keyval';
+import type { Event } from 'nostr-tools/pure';
+import type { Identity } from '../identity/identity.js';
+
+/** A report waiting to be sent. Stored unsigned: the scorer only takes events signed within the last few minutes. */
+export interface ReportDraft {
+  localId: string;
+  stationId: StationId;
+  lat: number;
+  lon: number;
+  observedAt: number;
+  prices: PriceLine[];
+  stationName?: string;
+  /** Where the station is, such as "Main Street, Springfield" */
+  place?: string | null;
+  /** Whether the person asked for this report to be posted to their Nostr feed */
+  share?: boolean;
+}
+
+/** A station's name waiting to be sent */
+export interface NameDraft {
+  localId: string;
+  stationId: StationId;
+  lat: number;
+  lon: number;
+  observedAt: number;
+  name: string;
+  evidence: NameEvidence;
+}
+
+/** A charging price waiting to be sent */
+export interface ChargeDraft {
+  localId: string;
+  chargerId: ChargerId;
+  chargerName: string;
+  lat: number;
+  lon: number;
+  observedAt: number;
+  speed: Speed;
+  cost: ChargeCost;
+}
+
+export type Draft = ReportDraft | NameDraft | ChargeDraft;
+
+const KEY = 'outbox';
+
+export async function pending(): Promise<Draft[]> {
+  return (await get<Draft[]>(KEY)) ?? [];
+}
+
+export function enqueue(draft: Draft): Promise<void> {
+  return update<Draft[]>(KEY, (drafts = []) => [...drafts, draft]);
+}
+
+function remove(localId: string): Promise<void> {
+  return update<Draft[]>(KEY, (drafts = []) => drafts.filter((d) => d.localId !== localId));
+}
+
+let last: Promise<unknown> = Promise.resolve();
+
+/**
+ * Send every waiting draft. A draft leaves the outbox only when `publish` returns true, or once it is too old for the
+ * scorer to accept. Runs one at a time, across tabs where the browser supports it, so no draft is sent twice.
+ */
+export function flush(
+  identity: Identity,
+  publish: (event: Event) => Promise<boolean>,
+  now: () => number,
+  onSent: (draft: Draft) => Promise<void> = async () => {},
+): Promise<{ sent: number; left: number }> {
+  const work = () => flushOnce(identity, publish, now, onSent);
+  const run = last.then(async () => (navigator.locks ? await navigator.locks.request('openfumes-outbox', work) : await work()));
+  last = run.catch(() => {});
+  return run;
+}
+
+function toTemplate(draft: Draft, createdAt: number) {
+  if ('cost' in draft) return buildChargeReportTemplate({ ...draft, createdAt });
+  if ('name' in draft) return buildStationNameTemplate({ ...draft, createdAt });
+  const { stationId, lat, lon, observedAt, prices, stationName } = draft;
+  return buildReportTemplate({ stationId, lat, lon, observedAt, prices, stationName, createdAt });
+}
+
+async function flushOnce(
+  identity: Identity,
+  publish: (event: Event) => Promise<boolean>,
+  now: () => number,
+  onSent: (draft: Draft) => Promise<void>,
+) {
+  let sent = 0;
+  for (const draft of await pending()) {
+    if (now() - draft.observedAt > MAX_OBSERVED_AGE_S) {
+      await remove(draft.localId);
+      continue;
+    }
+    try {
+      const event = await identity.sign(toTemplate(draft, now()));
+      if (!(await publish(event))) continue;
+    } catch (error) {
+      console.warn('A draft could not be sent and stays queued:', error);
+      continue;
+    }
+    await remove(draft.localId);
+    sent++;
+    await onSent(draft).catch((error: unknown) => console.warn('The draft was sent, but not what follows it:', error));
+  }
+  return { sent, left: (await pending()).length };
+}
