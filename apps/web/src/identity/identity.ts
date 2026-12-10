@@ -1,11 +1,12 @@
 import { get, set, update } from 'idb-keyval';
 import { decode, nsecEncode } from 'nostr-tools/nip19';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type EventTemplate } from 'nostr-tools/pure';
+import type { RemoteLink } from './remote.js';
 
 export interface Identity {
   pubkey: string;
-  source: 'local' | 'nip07';
-  /** Made by this app, so nobody else has a profile for it. False for an extension's key or a restored one. */
+  source: 'local' | 'nip07' | 'remote';
+  /** Made by this app, so nobody else has a profile for it. False for a key from elsewhere, or a restored one. */
   fresh: boolean;
   sign(template: EventTemplate): Promise<Event>;
 }
@@ -16,7 +17,7 @@ const IMPORTED = 'secret-key-imported';
 const EARLIER = 'secret-key-earlier';
 
 /** Which key this browser uses. Kept, so that every tab is the same person whatever the extension does at that moment. */
-type Choice = { source: 'local' } | { source: 'nip07'; pubkey: string };
+type Choice = { source: 'local' } | { source: 'nip07'; pubkey: string } | ({ source: 'remote' } & RemoteLink);
 const CHOICE = 'identity-choice';
 /** The public half of every key this browser has used */
 const USED = 'keys-used';
@@ -28,7 +29,7 @@ const EXTENSION_MS = 3000;
  */
 export async function loadIdentity(): Promise<Identity> {
   const choice = (await get<Choice>(CHOICE)) ?? (await choose(await firstChoice()));
-  const identity = choice.source === 'nip07' ? extensionIdentity(choice.pubkey) : await browserIdentity();
+  const identity = choice.source === 'nip07' ? extensionIdentity(choice.pubkey) : choice.source === 'remote' ? remoteIdentity(choice) : await browserIdentity();
   await update<string[]>(USED, (used = []) => (used.includes(identity.pubkey) ? used : [...used, identity.pubkey]));
   return identity;
 }
@@ -69,6 +70,16 @@ function extensionIdentity(pubkey: string): Identity {
   };
 }
 
+/** Signs with the person's signer app. Its code loads when something is signed, since most people never need it. */
+function remoteIdentity(link: RemoteLink): Identity {
+  return {
+    pubkey: link.pubkey,
+    source: 'remote',
+    fresh: false,
+    sign: async (template) => (await import('./remote.js')).signRemotely(link, template),
+  };
+}
+
 /** The extension, which can appear a moment after the page does. */
 async function extension(): Promise<NonNullable<typeof window.nostr>> {
   for (const end = Date.now() + EXTENSION_MS; !window.nostr && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
@@ -82,15 +93,22 @@ export async function switchToExtension(): Promise<Identity> {
   return change({ source: 'nip07', pubkey });
 }
 
-/** Use the key kept in this browser instead of the extension's. */
+/** Use the account of a signer app that has just connected. */
+export function switchToRemote(link: RemoteLink): Promise<Identity> {
+  return change({ source: 'remote', ...link });
+}
+
+/** Use the key kept in this browser instead of one kept elsewhere. */
 export function switchToBrowserKey(): Promise<Identity> {
   return change({ source: 'local' });
 }
 
 async function change(choice: Choice): Promise<Identity> {
+  const before = await get<Choice>(CHOICE);
   await set(CHOICE, choice);
   const identity = await loadIdentity();
   channel?.postMessage('changed');
+  if (before?.source === 'remote') void import('./remote.js').then(({ disconnect }) => disconnect(before));
   return identity;
 }
 
@@ -108,9 +126,9 @@ export async function ownKeys(): Promise<Set<string>> {
   return new Set([...((await get<string[]>(USED)) ?? []), ...secret.flatMap((key) => (key ? [getPublicKey(key)] : []))]);
 }
 
-/** The local key for backup, or null when an extension holds the key. */
+/** The local key for backup, or null when an extension or a signer app holds the key. */
 export async function exportNsec(): Promise<string | null> {
-  if ((await loadIdentity()).source === 'nip07') return null;
+  if ((await loadIdentity()).source !== 'local') return null;
   return nsecEncode((await get<Uint8Array>(KEY))!);
 }
 
@@ -130,7 +148,7 @@ export async function importNsec(nsec: string): Promise<Identity> {
 /** Other keys this browser has signed with, for moving what they earned to the current one. */
 export async function earlierIdentities(current: Identity): Promise<Identity[]> {
   const keys = (await get<Uint8Array[]>(EARLIER)) ?? [];
-  // With an extension in charge, the key made before it was installed counts too.
+  // With an extension or a signer app in charge, the key made before counts too.
   const local = await get<Uint8Array>(KEY);
   const found = new Map([...(local ? [local] : []), ...keys].map((key) => [getPublicKey(key), localIdentity(key, true)]));
   found.delete(current.pubkey);

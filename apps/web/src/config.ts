@@ -7,6 +7,8 @@ export const config = {
   relayUrls: (env.VITE_RELAY_URLS || sameHost('/relay')).split(',').map((url) => url.trim()),
   /** Public relays where people's Nostr profiles are found, and where wallet services can publish receipts */
   profileRelayUrls: (env.VITE_PROFILE_RELAY_URLS || 'wss://purplepag.es,wss://relay.damus.io,wss://nos.lol').split(',').map((url) => url.trim()),
+  /** Relays that carry messages between the app and a person's signer app, encrypted */
+  signerRelayUrls: (env.VITE_SIGNER_RELAY_URLS || 'wss://relay.primal.net,wss://nos.lol').split(',').map((url) => url.trim()),
   mapStyleUrl: env.VITE_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/positron',
   mapStyleDarkUrl: env.VITE_MAP_STYLE_DARK_URL || 'https://tiles.openfreemap.org/styles/dark',
   geocoderUrl: env.VITE_GEOCODER_URL || 'https://photon.komoot.io/api/',

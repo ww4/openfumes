@@ -11,6 +11,7 @@ import { WalletSettings } from '../wallet/WalletSettings.js';
 import { EarlierKeys } from './EarlierKeys.js';
 import { Leaderboard } from './Leaderboard.js';
 import { LightningAddress } from './LightningAddress.js';
+import { SignerApp } from './SignerApp.js';
 
 interface Props {
   identity: Identity;
@@ -73,6 +74,13 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
           <SwitchKey label="Use the extension's current account" change={switchToExtension} onIdentity={onIdentity} />
           <SwitchKey label="Use a key in this browser instead" change={switchToBrowserKey} onIdentity={onIdentity} />
         </>
+      ) : identity.source === 'remote' ? (
+        <>
+          <h2>Your key</h2>
+          <p>Your key is kept by your signer app, which signs your reports. If it is off or offline, reports wait here until it answers.</p>
+          <p className="muted">Switching disconnects the signer app. You can also remove OpenFumes in the app itself.</p>
+          <SwitchKey label="Use a key in this browser instead" change={switchToBrowserKey} onIdentity={onIdentity} />
+        </>
       ) : (
         <KeyBackup onIdentity={onIdentity} />
       )}
@@ -123,6 +131,7 @@ function KeyBackup({ onIdentity }: { onIdentity: (identity: Identity) => void })
         <button type="submit" className="button secondary" disabled={!text.trim()}>Restore key</button>
       </form>
       {window.nostr && <SwitchKey label="Use my Nostr extension's key" change={switchToExtension} onIdentity={onIdentity} />}
+      <SignerApp onIdentity={onIdentity} />
     </>
   );
 }
