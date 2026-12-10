@@ -1,0 +1,62 @@
+# The server on NixOS
+
+This is one way to run OpenFumes, and how openfumes.org does it. The app does not need NixOS: [deploy-proxmox.md](deploy-proxmox.md) installs the same on Ubuntu or Debian, and [the runbook](runbook.md) explains the parts for anything else. Only the page for approving beta testers is set up here and not there.
+
+One container runs everything: the relay, the scorer, nginx for the app and the splash page, the page for approving beta testers, and cloudflared. Nothing listens on the network. Visitors come in through a Cloudflare tunnel that the container opens outwards.
+
+Its whole setup is in this repository, in [`infra/nixos`](../infra/nixos). [comin](https://github.com/nlewo/comin) in the container looks at the main branch on GitHub every minute, and builds and starts what it finds. **Merging a pull request is the deployment.** A version that does not build changes nothing, and the old one keeps running. To go back, revert the pull request.
+
+`https://openfumes.org/version` says which commit is running.
+
+## Who can change it
+
+Whoever can push to `main` on GitHub controls the server, because comin runs as root. Protect that branch and the accounts that can write to it. The repository is public, so the container needs no token to read it.
+
+## Changing dependencies
+
+After a change to `pnpm-lock.yaml`, `nix build` fails and says the new hash for `pnpmDeps` in `infra/nixos/package.nix`. Put it in the same pull request, or the server stays on the version before.
+
+`nix flake check` tests the server in a virtual machine, with a stand-in for Cloudflare. Run it before merging a change to `infra`.
+
+The station and charger lists are `data/*.ndjson.xz`. After importing new ones: `xz -9ek data/stations.ndjson`.
+
+The splash page's pictures of the app are in `infra/splash/pictures`. [infra/splash/README.md](../infra/splash/README.md) says how to take them again.
+
+## A new server
+
+It needs 2 CPUs, 4 GB of memory and 32 GB of disk, because it builds the app itself. Outbound, it needs what [deploy-proxmox.md](deploy-proxmox.md#what-the-network-must-allow) lists, and nothing inbound.
+
+1. `nix build .#container` makes a Proxmox container template in `result/tarball`. It holds no keys.
+2. Create an unprivileged container from it with `--ostype nixos --features nesting=1 --cmode console`.
+3. Give it keys, in one of two ways:
+   - **From another server.** Stop the services there first, so that nothing is lost and only one tunnel runs. Then send its data: `tar -C / -c etc/openfumes var/lib/openfumes-relay var/lib/openfumes-scorer var/lib/openfumes-backup var/lib/private/openfumes-beta | openfumes-import`. It checks everything before it changes anything, and ends with `OK imported`.
+   - **From nothing.** `pnpm --filter @openfumes/scorer exec tsx src/keygen.ts` prints a key. Put `SCORER_SECRET_KEY=` in `/var/lib/openfumes-secrets/scorer.env` and `SCORER_PUBKEY=` in `relay.env` beside it, both for root only. Then `openfumes-secret` asks for `ORS_API_KEY`, `EIA_API_KEY` and `TUNNEL_TOKEN`.
+
+Keep a copy of `SCORER_SECRET_KEY` in a password manager. Points and claims are signed with it, and it cannot be recreated.
+
+In the Cloudflare tunnel, the splash page's address goes to `http://localhost:8081`, the app's to `http://localhost:8080` and the admin page's to `http://localhost:4191`.
+
+## Approving beta testers
+
+The admin page lists who asked on the splash page. Approving someone adds them to an Access group in Cloudflare, and the app's Access policy lets that group in. Cloudflare holds the list, so changes made there show on the page too.
+
+To set it up:
+
+1. In Cloudflare, make an Access application for the admin page's address, with a policy that allows only you. Do this before giving the tunnel that address. Copy its Application Audience (AUD) tag.
+2. Make an API token with only the account permission **Access: Groups Edit**.
+3. In the container, run `openfumes-admin-setup`. It asks for the account ID, the team name, the AUD tag, your own email and the token, checks them with Cloudflare, and makes the group `OpenFumes testers`.
+4. In the app's Access policy, include that group.
+
+The page checks Cloudflare's signature on every request, so it cannot be reached around the login. The token can change every Access group in the account, so use an account where that is acceptable.
+
+## When something is wrong
+
+In the container, which `pct enter` on the node opens:
+
+| Look at | With |
+| --- | --- |
+| All of it | `systemctl status 'openfumes-*' nginx comin` |
+| Why an update did not arrive | `journalctl -u comin -n 50` |
+| One service | `journalctl -u openfumes-scorer -n 50` |
+
+Every night the container copies its data to `/var/lib/openfumes-backup`. [deploy-proxmox.md](deploy-proxmox.md#backups) says what that covers and how to keep a second copy.

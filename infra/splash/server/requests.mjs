@@ -1,4 +1,5 @@
-// Keeps requests for beta access: one JSON line each, in a file only root and this service can read.
+// Keeps requests for beta access: one JSON line each. Its group may read the file, for the page that approves people.
+// Where the service's umask is 0077, only it and root can.
 // No visitor addresses are stored. Run by openfumes-beta.service, reached only through nginx.
 import { createServer } from 'node:http';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ createServer((req, res) => {
     if (known.has(email.toLowerCase())) return answer(204);
     if (known.size >= MAX_REQUESTS) { console.error('The list is full'); return answer(503); }
     try {
-      appendFileSync(FILE, `${JSON.stringify({ at: new Date().toISOString(), email, area: text(sent.area, 80) })}\n`, { mode: 0o600, flush: true });
+      appendFileSync(FILE, `${JSON.stringify({ at: new Date().toISOString(), email, area: text(sent.area, 80) })}\n`, { mode: 0o640, flush: true });
     } catch (error) {
       console.error(`Could not save a request: ${error.code}`);
       return answer(500);

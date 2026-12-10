@@ -1,0 +1,116 @@
+# A virtual machine with the server in it: it starts empty, takes over the data of another server, and approves a tester
+# at a stand-in for Cloudflare.   nix flake check
+{ self, pkgs }:
+
+let
+  team = "example-team";
+  audience = "a" + pkgs.lib.fixedWidthString 63 "0" "";
+  cloudflare = pkgs.writeText "cloudflare.mjs" (builtins.readFile ./test-cloudflare.mjs);
+in
+pkgs.testers.runNixOSTest {
+  name = "openfumes-server";
+  nodes.machine = { config, pkgs, ... }: {
+    imports = [ self.nixosModules.default ];
+    virtualisation.memorySize = 2048;
+    services.openfumes = { enable = true; publicUrl = "https://openfumes.example"; };
+    # There is no Cloudflare here, so the stand-in has its names.
+    networking.hosts."127.0.0.1" = [ "${team}.cloudflareaccess.com" "api.cloudflare.com" ];
+    systemd.services = {
+      cloudflare = {
+        wantedBy = [ "multi-user.target" ];
+        path = [ pkgs.openssl pkgs.nodejs_22 ];
+        script = ''
+          cd /run
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:${team}.cloudflareaccess.com,DNS:api.cloudflare.com" -keyout cf.key -out cf.crt
+          chmod 644 cf.crt
+          AUD=${audience} TEAM=${team} exec node ${cloudflare}
+        '';
+      };
+      openfumes-admin.environment.NODE_EXTRA_CA_CERTS = "/run/cf.crt";
+      # Stands in for the tunnel, which needs the real Cloudflare.
+      openfumes-tunnel.serviceConfig = { ExecStart = pkgs.lib.mkForce "${pkgs.bash}/bin/bash -c '[ \"$(<\${CREDENTIALS_DIRECTORY}/token)\" = eyJtest ] && ${config.systemd.package}/bin/systemd-notify --ready && sleep infinity'"; NotifyAccess = "all"; };
+    };
+  };
+  testScript = ''
+    import json
+
+    def post(path, email):
+        return json.loads(machine.succeed(
+            f"curl -fsS -X POST -H 'content-type: application/json' -H \"cf-access-jwt-assertion: $(cat /run/login)\" -d '{{\"email\":\"{email}\"}}' http://127.0.0.1:4191/{path}"))
+
+    emails = lambda people: [p["email"] for p in people]
+
+    machine.wait_for_unit("multi-user.target")
+    with subtest("an empty server shows the pages, and what needs a key waits"):
+        machine.wait_for_open_port(8080)
+        machine.succeed("curl -fsS http://127.0.0.1:8080/ | grep 'id=\"root\"'")
+        machine.succeed("curl -fsS http://127.0.0.1:8081/ | grep openfumes")
+        machine.succeed("curl -fsS http://127.0.0.1:8081/map.webp -o /dev/null")
+        machine.succeed("curl -fsS http://127.0.0.1:8081/version | grep -E '^[0-9a-f]{7}|unknown'")
+        machine.succeed("curl -fsSI http://127.0.0.1:8080/ | grep -i content-security-policy")
+        machine.fail("systemctl is-active openfumes-scorer openfumes-relay openfumes-tunnel openfumes-admin")
+        machine.succeed("curl -fsS -d '{\"email\":\"early@example.com\"}' http://127.0.0.1:8081/request")
+
+    with subtest("an archive that is not whole is refused, and changes nothing"):
+        machine.fail("tar -C / -c etc/hostname | openfumes-import")
+        machine.fail("test -e /var/lib/openfumes-secrets/scorer.env")
+
+    with subtest("it takes over another server's data"):
+        # A server as the Ubuntu package leaves it
+        machine.succeed("""
+          set -e
+          mkdir -p /old/etc/openfumes /old/var/lib/private/openfumes-beta /old/var/lib/openfumes-relay /old/var/lib/openfumes-scorer /old/var/lib/openfumes-backup/2026-12-10
+          ln -s private/openfumes-beta /old/var/lib/openfumes-beta
+          cd ${self.nixosConfigurations.openfumes.config.services.openfumes.package}/apps/scorer
+          ${pkgs.lib.getExe pkgs.nodejs_22} --import tsx src/keygen.ts > /key
+          cd /
+          printf '%s\\nORS_API_KEY=ors-test-key-0123456789\\nEIA_API_KEY=\\nSTATIONS_PATH=/opt/openfumes/stations.ndjson\\n' "$(grep ^SCORER_SECRET_KEY= /key)" > /old/etc/openfumes/scorer.env
+          sed -n 's/^# Public key: /SCORER_PUBKEY=/p' /key > /old/etc/openfumes/relay.env
+          printf eyJtest > /old/etc/openfumes/tunnel-token
+          printf '{"at":"2026-12-10T20:00:00.000Z","email":"asked@example.com","area":"Springfield"}\\n' > /old/var/lib/private/openfumes-beta/requests.jsonl
+          ${pkgs.lib.getExe pkgs.sqlite} /old/var/lib/openfumes-scorer/scorer.sqlite 'create table moved(x); insert into moved values (42)'
+          sed 's|/var/lib/openfumes-relay/|/old/var/lib/openfumes-relay/|' ${../deploy/files/strfry.conf} > /old.conf
+          echo -n | ${pkgs.lib.getExe pkgs.strfry} --config=/old.conf import --no-verify
+          test -s /old/var/lib/openfumes-relay/data.mdb
+          chown -R 900:900 /old/var/lib
+        """)
+        print(machine.succeed("tar -C /old -c etc/openfumes var/lib/openfumes-relay var/lib/openfumes-scorer var/lib/openfumes-backup var/lib/private/openfumes-beta | openfumes-import 2>&1"))
+        machine.succeed("systemctl is-active openfumes-scorer openfumes-relay openfumes-beta openfumes-tunnel")
+        machine.succeed("${pkgs.lib.getExe pkgs.sqlite} /var/lib/openfumes-scorer/scorer.sqlite 'select x from moved' | grep 42")
+        machine.succeed("stat -c '%a %U' /var/lib/openfumes-secrets /var/lib/openfumes-secrets/scorer.env | tr '\\n' ' ' | grep '700 root 600 root'")
+        machine.succeed("! grep -q STATIONS_PATH /var/lib/openfumes-secrets/scorer.env")
+        machine.succeed("curl -fsS 'http://127.0.0.1:8080/v1/stations?bbox=-85.8,38.2,-85.7,38.3' | grep osm:")
+        machine.fail("tar -C /old -c etc | openfumes-import")
+
+    with subtest("the relay runs its write policy"):
+        machine.succeed("(${pkgs.lib.getExe pkgs.nak} event -k 1 -c hi ws://127.0.0.1:7777 2>&1 || true) | grep 'only takes fuel price events'")
+
+    with subtest("testers are approved and removed in Cloudflare"):
+        machine.wait_for_file("/run/login")
+        machine.succeed("printf '%s\\n' ${pkgs.lib.fixedWidthString 32 "b" ""} ${team} ${audience} owner@example.com ${pkgs.lib.fixedWidthString 40 "t" ""} > /answers")
+        machine.succeed("NODE_EXTRA_CA_CERTS=/run/cf.crt openfumes-admin-setup < /answers")
+        machine.wait_for_open_port(4191)
+        machine.fail("curl -fsS http://127.0.0.1:4191/list")
+        machine.fail("curl -fsS -H 'cf-access-jwt-assertion: a.b.c' http://127.0.0.1:4191/list")
+        machine.fail("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login-elsewhere)\" http://127.0.0.1:4191/list")
+        before = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
+        assert emails(before["waiting"]) == ["asked@example.com"], before
+        assert emails(before["approved"]) == ["owner@example.com"], before
+        after = post("approve", "asked@example.com")
+        assert after["waiting"] == [] and emails(after["approved"]) == ["owner@example.com", "asked@example.com"], after
+        assert "asked@example.com" in machine.succeed("cat /run/group.json")
+        gone = post("remove", "asked@example.com")
+        assert emails(gone["approved"]) == ["owner@example.com"] and emails(gone["declined"]) == ["asked@example.com"], gone
+        # A new request shows up
+        machine.succeed("curl -fsS -d '{\"email\":\"new@example.com\"}' http://127.0.0.1:8081/request")
+        assert emails(post("restore", "asked@example.com")["waiting"]) == ["asked@example.com", "new@example.com"]
+
+    with subtest("it makes its nightly copy, and all of it comes back after a restart"):
+        machine.succeed("systemctl start openfumes-backup && ls /var/lib/openfumes-backup/*/events.jsonl.gz")
+        machine.shutdown()
+        machine.start()
+        machine.wait_for_unit("multi-user.target")
+        machine.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
+        machine.succeed("systemctl is-active openfumes-scorer openfumes-relay openfumes-beta openfumes-tunnel openfumes-admin nginx")
+  '';
+}

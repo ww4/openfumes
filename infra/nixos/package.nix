@@ -1,0 +1,77 @@
+# The app and everything it needs, in the layout infra/release.sh makes: the scorer with its production dependencies, the
+# built web app, the relay's write policy, the splash page and the station and charger lists.
+{ lib, stdenvNoCC, nodejs_22, pnpm, fetchPnpmDeps, pnpmConfigHook, python3, xz
+, publicUrl
+, sourceUrl ? "https://github.com/ww4/openfumes"
+}:
+
+let
+  root = ../..;
+in
+stdenvNoCC.mkDerivation (finalAttrs: {
+  pname = "openfumes";
+  version = "0";
+
+  # Only what goes into it, so that a change to the docs does not build it again.
+  src = lib.fileset.toSource {
+    inherit root;
+    fileset = lib.fileset.unions [
+      (lib.fileset.difference ../../apps (lib.fileset.fileFilter (f: lib.hasInfix ".test." f.name) ../../apps))
+      ../../packages
+      ../../tools
+      ../../infra/write-policy.mjs
+      ../../infra/splash
+      ../../infra/beta
+      (lib.fileset.fileFilter (f: f.hasExt "xz" || lib.hasSuffix ".seed.json" f.name) ../../data)
+      ../../package.json
+      ../../pnpm-lock.yaml
+      ../../pnpm-workspace.yaml
+      ../../tsconfig.base.json
+      ../../LICENSE
+      ../../DATA_LICENSE
+    ];
+  };
+
+  # After a change to pnpm-lock.yaml, `nix build` says which hash belongs here.
+  pnpmDeps = fetchPnpmDeps {
+    inherit (finalAttrs) pname version src;
+    inherit pnpm;
+    fetcherVersion = 5;
+    hash = "sha256-7twbnZQc4XS/on3/xs58cMmnxjwytN1UYFfLe1oYAec=";
+  };
+
+  nativeBuildInputs = [ nodejs_22 pnpm pnpmConfigHook python3 xz ];
+
+  env = {
+    CI = "true";
+    VITE_PUBLIC_URL = publicUrl;
+    VITE_SOURCE_URL = sourceUrl;
+  };
+
+  buildPhase = ''
+    runHook preBuild
+    pnpm --filter @openfumes/web build
+    # Start again with only what the scorer needs to run.
+    rm -rf node_modules apps/*/node_modules packages/*/node_modules tools/*/node_modules
+    pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...'
+    bash infra/splash/page.sh infra/splash/pictures splash
+    unxz data/*.xz
+    runHook postBuild
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    mkdir -p $out/infra
+    mv apps packages node_modules package.json pnpm-workspace.yaml tsconfig.base.json LICENSE DATA_LICENSE data splash $out/
+    cp infra/write-policy.mjs $out/infra/
+    cp -r infra/beta $out/infra/
+    # The database driver comes with builds for other systems.
+    find $out/node_modules -path '*better-sqlite3/prebuilds/*' -name '*.node' ! -name 'linux-x64.node' -delete
+    runHook postInstall
+  '';
+
+  # The scorer runs from here as it is, so nothing is to be changed in it.
+  dontFixup = true;
+  passthru.nodejs = nodejs_22;
+  meta.license = lib.licenses.agpl3Plus;
+})

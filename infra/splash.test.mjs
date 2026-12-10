@@ -36,7 +36,7 @@ test('keeps each request for beta access once, also after a restart', async () =
   const found = await lines(file);
   assert.deepEqual(found.map(({ email, area }) => [email, area]), [['a@example.com', 'Springfield 62701'], ['b@example.com', '']]);
   assert.deepEqual(Object.keys(found[0]), ['at', 'email', 'area']);
-  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  assert.equal((await stat(file)).mode & 0o137, 0); // nobody outside its group
 });
 
 test('turns away what is not a request, and ignores bots without telling them', async () => {

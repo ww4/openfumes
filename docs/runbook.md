@@ -1,6 +1,6 @@
 # Running OpenFumes
 
-[deploy-proxmox.md](deploy-proxmox.md) is the short way: one package that sets up everything on a fresh Ubuntu container. This page explains the parts.
+[deploy-nixos.md](deploy-nixos.md) and [deploy-proxmox.md](deploy-proxmox.md) are the short ways: a NixOS container that updates itself, or one package for a fresh Ubuntu container. This page explains the parts.
 
 One server runs three parts behind one web server name: a [strfry](https://github.com/hoytech/strfry) relay at `/relay`, the scorer at `/v1/`, and the files in `apps/web/dist` at `/`. HTTPS is required, because browsers only give a page the location and offline storage over HTTPS.
 

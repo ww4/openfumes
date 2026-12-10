@@ -22,6 +22,7 @@ rm -rf "$root.old"
 install -m 0755 openfumes-beta /usr/local/sbin/openfumes-beta
 install -m 0644 openfumes-beta.service /etc/systemd/system/openfumes-beta.service
 install -m 0644 nginx.conf /etc/nginx/sites-available/openfumes-splash
+sed -i "s/OPENFUMES_VERSION/$(cat ../commit 2> /dev/null || echo unknown)/" /etc/nginx/sites-available/openfumes-splash
 ln -sfn /etc/nginx/sites-available/openfumes-splash /etc/nginx/sites-enabled/openfumes-splash
 if ! nginx -t -q; then
   rm -f /etc/nginx/sites-enabled/openfumes-splash

@@ -17,7 +17,7 @@ mkdir -p "$new"
 
 sqlite3 "$db" ".timeout 10000" ".backup $new/scorer.sqlite"
 [ "$(sqlite3 "$new/scorer.sqlite" 'PRAGMA integrity_check')" = ok ]
-/opt/openfumes/bin/strfry --config="$config" export 2>/dev/null | gzip > "$new/events.jsonl.gz"
+"${STRFRY:-/opt/openfumes/bin/strfry}" --config="$config" export 2>/dev/null | gzip > "$new/events.jsonl.gz"
 events=$(zcat "$new/events.jsonl.gz" | wc -l)
 
 done=$root/$(date +%F)

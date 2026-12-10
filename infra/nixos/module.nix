@@ -1,0 +1,218 @@
+# OpenFumes on NixOS: the relay, the scorer, the web server, the splash page, the page for approving beta testers, the
+# Cloudflare tunnel and the nightly copy. Nothing listens on the network. docs/deploy-nixos.md says how to use it.
+{ self }:
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.services.openfumes;
+  node = lib.getExe cfg.package.nodejs;
+  secrets = cfg.secretsDir;
+  state = "/var/lib";
+  public = "${cfg.package}/apps/web/dist";
+
+  # The same settings the Ubuntu package uses, with this system's paths.
+  adapt = file: lib.replaceStrings
+    [ "/opt/openfumes/current/apps/web/dist" "/opt/openfumes/current" "/opt/openfumes-splash/site" "/etc/nginx/openfumes-proxy.conf" "exec node" "OPENFUMES_VERSION" ]
+    [ public "${cfg.package}" "${cfg.package}/splash" "${../deploy/files/nginx-proxy.conf}" "exec ${node}" cfg.version ]
+    (builtins.readFile file);
+  strfryConf = pkgs.writeText "strfry.conf" (adapt ../deploy/files/strfry.conf);
+
+  hardened = {
+    Restart = "on-failure";
+    RestartSec = 10;
+    NoNewPrivileges = true;
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    PrivateTmp = true;
+    RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+    CapabilityBoundingSet = "";
+  };
+
+  tool = name: runtimeInputs: text: pkgs.writeShellApplication { inherit name text; runtimeInputs = [ pkgs.coreutils pkgs.gnugrep pkgs.gnused config.systemd.package ] ++ runtimeInputs; };
+  settings = ''
+    secrets=${secrets}
+    state=${state}
+    node=${node}
+    package=${cfg.package}
+    group=${lib.escapeShellArg cfg.admin.group}
+    export secrets state node package group
+  '';
+  backup = tool "openfumes-backup" [ pkgs.sqlite pkgs.strfry pkgs.gzip pkgs.findutils ] ''
+    export STRFRY=strfry STRFRY_CONFIG=${strfryConf}
+    ${builtins.readFile ../deploy/backup.sh}
+  '';
+  import' = tool "openfumes-import" [ pkgs.gnutar pkgs.sqlite pkgs.curl ] (settings + builtins.readFile ./import.sh);
+  secret = tool "openfumes-secret" [ ] (settings + builtins.readFile ./secret.sh);
+  adminSetup = tool "openfumes-admin-setup" [ ] (settings + builtins.readFile ./admin-setup.sh);
+in
+{
+  options.services.openfumes = {
+    enable = lib.mkEnableOption "OpenFumes";
+    publicUrl = lib.mkOption {
+      type = lib.types.strMatching "https://[a-z0-9.-]+";
+      example = "https://example.org";
+      description = "The address in people's posts. It is built into the app.";
+    };
+    appUrl = lib.mkOption {
+      type = lib.types.strMatching "https://[a-z0-9.-]+";
+      default = cfg.publicUrl;
+      defaultText = lib.literalExpression "config.services.openfumes.publicUrl";
+      description = "The address people open the app at.";
+    };
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.callPackage ./package.nix { inherit (cfg) publicUrl; };
+      defaultText = lib.literalMD "this repository, built for `publicUrl`";
+      description = "The built app.";
+    };
+    version = lib.mkOption {
+      type = lib.types.str;
+      default = self.shortRev or self.dirtyShortRev or "unknown";
+      defaultText = lib.literalMD "the commit";
+      description = "Shown at `/version` beside the splash page, to see what is running.";
+    };
+    secretsDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/openfumes-secrets";
+      description = "Where the keys are. Only root can read it, and they are never in the Nix store.";
+    };
+    admin.group = lib.mkOption {
+      type = lib.types.str;
+      default = "OpenFumes testers";
+      description = "The Cloudflare Access group of the people who may open the app.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    users.users = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" ] (name: { isSystemUser = true; group = name; });
+    users.groups = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" ] (_: { });
+
+    systemd.tmpfiles.settings.openfumes.${secrets}.d = { mode = "0700"; user = "root"; group = "root"; };
+    environment.systemPackages = [ backup import' secret adminSetup ];
+
+    services.nginx = {
+      enable = true;
+      appendHttpConfig = adapt ../deploy/files/nginx.conf + adapt ../splash/server/nginx.conf;
+    };
+
+    systemd.services = {
+      openfumes-relay = {
+        description = "OpenFumes relay (strfry)";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network.target" ];
+        unitConfig.ConditionPathExists = "${secrets}/relay.env";
+        path = [ pkgs.bash ]; # strfry starts its write policy with sh
+        serviceConfig = hardened // {
+          User = "openfumes-relay";
+          ExecStart = "${lib.getExe pkgs.strfry} --config=${strfryConf} relay";
+          EnvironmentFile = "${secrets}/relay.env";
+          StateDirectory = "openfumes-relay";
+          StateDirectoryMode = "0750";
+          LimitNOFILE = 65536;
+          MemoryMax = "512M";
+        };
+      };
+
+      openfumes-scorer = {
+        description = "OpenFumes scorer and API";
+        wantedBy = [ "multi-user.target" ];
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" "openfumes-relay.service" ];
+        unitConfig.ConditionPathExists = "${secrets}/scorer.env";
+        environment = {
+          NODE_ENV = "production";
+          RELAY_URLS = "ws://127.0.0.1:7777";
+          PROFILE_RELAY_URLS = "wss://purplepag.es,wss://relay.damus.io,wss://nos.lol";
+          DB_PATH = "${state}/openfumes-scorer/scorer.sqlite";
+          STATIONS_PATH = "${cfg.package}/data/stations.ndjson";
+          CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
+          HOST = "127.0.0.1";
+          PORT = "4180";
+          # Used only until ORS_API_KEY is there. Nothing answers, so routes fail and everything else works.
+          ROUTER_URL = "http://127.0.0.1:9";
+        };
+        serviceConfig = hardened // {
+          User = "openfumes-scorer";
+          WorkingDirectory = "${cfg.package}/apps/scorer";
+          ExecStart = "${node} --import tsx src/main.ts";
+          EnvironmentFile = "${secrets}/scorer.env";
+          StateDirectory = "openfumes-scorer";
+          StateDirectoryMode = "0750";
+          MemoryMax = "768M";
+        };
+      };
+
+      openfumes-beta = {
+        description = "OpenFumes requests for beta access";
+        wantedBy = [ "multi-user.target" ];
+        environment = { NODE_ENV = "production"; PORT = "4190"; REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl"; };
+        serviceConfig = hardened // {
+          User = "openfumes-beta";
+          ExecStart = "${node} --max-old-space-size=48 ${../splash/server/requests.mjs}";
+          StateDirectory = "openfumes-beta";
+          StateDirectoryMode = "0750";
+          UMask = "0027";
+          MemoryMax = "128M";
+        };
+      };
+
+      openfumes-admin = {
+        description = "OpenFumes page for approving beta testers";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "openfumes-beta.service" ];
+        unitConfig.ConditionPathExists = "${secrets}/admin.env";
+        environment = {
+          NODE_ENV = "production";
+          PORT = "4191";
+          REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl";
+          DECLINED_FILE = "${state}/openfumes-admin/declined.jsonl";
+          APP_URL = cfg.appUrl;
+          ACCESS_GROUP = cfg.admin.group;
+          VERSION = cfg.version;
+        };
+        serviceConfig = hardened // {
+          User = "openfumes-admin";
+          SupplementaryGroups = [ "openfumes-beta" ];
+          ExecStart = "${node} --max-old-space-size=64 ${cfg.package}/infra/beta/admin.mjs";
+          EnvironmentFile = "${secrets}/admin.env";
+          StateDirectory = "openfumes-admin";
+          StateDirectoryMode = "0700";
+          MemoryMax = "128M";
+        };
+      };
+
+      openfumes-tunnel = {
+        description = "OpenFumes tunnel to Cloudflare";
+        wantedBy = [ "multi-user.target" ];
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        unitConfig.ConditionPathExists = "${secrets}/tunnel-token";
+        serviceConfig = hardened // {
+          Type = "notify";
+          DynamicUser = true;
+          LoadCredential = "token:${secrets}/tunnel-token";
+          ExecStart = "${lib.getExe pkgs.cloudflared} --no-autoupdate tunnel --metrics 127.0.0.1:20241 run --token-file \${CREDENTIALS_DIRECTORY}/token";
+          TimeoutStartSec = 60;
+          RestrictAddressFamilies = hardened.RestrictAddressFamilies ++ [ "AF_NETLINK" ];
+          MemoryMax = "256M";
+        };
+      };
+
+      openfumes-backup = {
+        description = "Copy the OpenFumes databases";
+        unitConfig.ConditionPathExists = "${state}/openfumes-scorer/scorer.sqlite";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe backup;
+          StateDirectory = "openfumes-backup";
+          StateDirectoryMode = "0700";
+          UMask = "0077";
+        };
+      };
+    };
+    systemd.timers.openfumes-backup = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnCalendar = "*-*-* 02:10"; RandomizedDelaySec = "10min"; Persistent = true; };
+    };
+  };
+}

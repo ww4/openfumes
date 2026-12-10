@@ -1,12 +1,18 @@
 {
-  description = "OpenFumes dev shell";
+  description = "OpenFumes: the app, its server and the development shell";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # Applies what is merged here to the server. infra/nixos/host.nix
+    comin.url = "github:nlewo/comin";
+    comin.inputs.nixpkgs.follows = "nixpkgs";
+  };
 
-  outputs = { nixpkgs, ... }:
+  outputs = { self, nixpkgs, comin }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
     in
     {
       devShells = forAll (pkgs: {
@@ -19,5 +25,20 @@
           CHROMIUM = "${pkgs.chromium}/bin/chromium";
         };
       });
+
+      nixosModules.default = import ./infra/nixos/module.nix { inherit self; };
+
+      nixosConfigurations.openfumes = nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        modules = [ comin.nixosModules.comin self.nixosModules.default ./infra/nixos/host.nix ];
+      };
+
+      packages.x86_64-linux = {
+        default = self.nixosConfigurations.openfumes.config.services.openfumes.package;
+        # A container template for Proxmox, with the server in it
+        container = self.nixosConfigurations.openfumes.config.system.build.tarball;
+      };
+
+      checks.x86_64-linux.server = import ./infra/nixos/test.nix { inherit self pkgs; };
     };
 }

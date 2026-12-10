@@ -3,7 +3,8 @@ node_modules/
 .env.*
 !.env.example
 .direnv/
-result
+result*
 data/*
 !data/*.seed.json
+!data/*.ndjson.xz
 dist/

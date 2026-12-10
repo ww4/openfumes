@@ -81,7 +81,11 @@ The logo is `apps/web/public/logo.svg`. After changing it, run `nix develop -c n
 
 ## Running it
 
-[docs/deploy-proxmox.md](docs/deploy-proxmox.md) sets up everything in one container. [docs/runbook.md](docs/runbook.md) covers the first deploy, backups, and what to change before opening it to the public.
+The app does not depend on the system it runs on. It needs Node 22, a [strfry](https://github.com/hoytech/strfry) relay and a web server, on any Linux machine. Pick one way to set it up:
+
+- **Ubuntu or Debian:** [docs/deploy-proxmox.md](docs/deploy-proxmox.md) makes one package that installs all of it. No NixOS needed, though building the package uses the Nix tool.
+- **NixOS:** [docs/deploy-nixos.md](docs/deploy-nixos.md) has a module, and describes the server behind openfumes.org, which runs whatever is merged here.
+- **By hand, on anything:** [docs/runbook.md](docs/runbook.md) explains the parts, the first deploy, backups, and what to change before opening it to the public.
 
 A deployment has three parts behind one web server name: a strfry relay at `/relay`, the scorer at `/v1/`, and the files in `apps/web/dist` at `/`.
 
