@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildMoveTemplate, buildStationNameTemplate, KIND_STATION_PRICE, UNNAMED } from '@openfumes/protocol';
-import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
+import { buildMoveTemplate, buildStationNameTemplate, KIND_STATION_PRICE, parseStationPrice, UNNAMED } from '@openfumes/protocol';
+import { finalizeEvent, getPublicKey, type EventTemplate } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
 import { block, loadBlocked } from './blocked.js';
 import { openDb, type Db } from './db.js';
@@ -44,6 +44,25 @@ test('what a blocked person reported stops counting, and comes back when they ar
   expect(blocked.published.map((e) => [e.kind, e.tags.find((t) => t[0] === 'price')?.[2]])).toEqual([[KIND_STATION_PRICE, '2.899']]);
 
   expect(start(db).scorer.station('osm:node/1')?.prices[0]?.mills).toBe(2599);
+});
+
+test('a station with no price left is published without any, once a relay takes it', async () => {
+  const db = openDb(':memory:');
+  await start(db).scorer.handleEvent(reportEvent(keys.a));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const published: EventTemplate[] = [];
+  let up = false;
+  const scorer = new Scorer({ db, ctx: context([station('osm:node/1')]), now: () => NOW, publish: async (t) => { if (!up) throw new Error('down'); published.push(t); } });
+  block(db, [A], []);
+  scorer.replay();
+  expect(await scorer.republishBlocked()).toBe(false);
+  up = true;
+  expect(await scorer.republishBlocked()).toBe(true);
+  expect(published).toHaveLength(1);
+  expect(parseStationPrice(finalizeEvent(published[0]!, keys.c))).toMatchObject({ ok: true, value: { stationId: 'osm:node/1', prices: [], pumps: [] } });
+  expect(await scorer.republishBlocked()).toBe(true);
+  expect(published).toHaveLength(1);
+  log.mockRestore();
 });
 
 test('one bad name can be removed without blocking who gave it', async () => {

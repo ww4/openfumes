@@ -1,5 +1,5 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseMove, parseReport, parseStationName,
+  buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseMove, parseReport, parseStationName, stationGeohash,
   type ChargePoints, type Charger, type ChargerId, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
@@ -63,6 +63,8 @@ export class Scorer {
   readonly #publishedAt = new Map<StationId, number>();
   /** Events that could not be handled, to try again */
   readonly #failed = new Map<string, Event>();
+  /** Stations with something blocked whose prices no relay has taken yet, or null before the first try */
+  #toRepublish: Set<StationId> | null = null;
   /** Stored events the last replay could not use */
   #skipped = 0;
 
@@ -173,18 +175,22 @@ export class Scorer {
   }
 
   /**
-   * Publish the prices again at stations where something is blocked, so that relays do not keep one that came from there.
-   * Call it once after `replay`.
+   * Publish the prices again at stations where something is blocked, so that relays do not keep one that came from
+   * there. A station with no other price gets an event without any. Call it after `replay`, and again until it says that
+   * a relay has taken them all.
    */
-  async republishBlocked(): Promise<void> {
-    const ids = this.#deps.db
+  async republishBlocked(): Promise<boolean> {
+    const { db, ctx } = this.#deps;
+    this.#toRepublish ??= new Set(db
       .prepare('SELECT DISTINCT a.station_id FROM awards a JOIN reports r ON r.id = a.report_id WHERE r.pubkey IN (SELECT id FROM blocked) OR r.id IN (SELECT id FROM blocked)')
       .pluck()
-      .all() as StationId[];
-    for (const id of ids) {
-      const station = this.station(id);
-      if (station) await this.#publishStation(station);
+      .all() as StationId[]);
+    for (const id of [...this.#toRepublish]) {
+      const place = ctx.stations.get(id);
+      const station = this.station(id) ?? (place && { stationId: id, geohash: stationGeohash(place.lat, place.lon), prices: [], pumps: [] });
+      if (!station || (await this.#publishStation(station))) this.#toRepublish.delete(id);
     }
+    return this.#toRepublish.size === 0;
   }
 
   /** How many stored events the last replay left out, and how many new ones wait to be tried again. */
@@ -365,19 +371,22 @@ export class Scorer {
     for (const claim of claims ?? []) await this.#publish(buildClaimTemplate(claim, claim.createdAt, RULES_VERSION));
   }
 
-  async #publishStation(station: StationState): Promise<void> {
+  /** Whether a relay took it */
+  async #publishStation(station: StationState): Promise<boolean> {
     // Relays keep the newest event per station, and break a tie by id, so a second change must have a later time.
     const last = this.#publishedAt.get(station.stationId) ?? 0;
     const createdAt = Math.max(this.#deps.now(), last + 1);
     this.#publishedAt.set(station.stationId, createdAt);
-    await this.#publish(buildStationPriceTemplate(station, createdAt, RULES_VERSION));
+    return this.#publish(buildStationPriceTemplate(station, createdAt, RULES_VERSION));
   }
 
-  async #publish(template: EventTemplate): Promise<void> {
+  async #publish(template: EventTemplate): Promise<boolean> {
     try {
       await this.#deps.publish(template);
+      return true;
     } catch (error) {
       console.error(`Could not publish a kind ${template.kind} event:`, error);
+      return false;
     }
   }
 }

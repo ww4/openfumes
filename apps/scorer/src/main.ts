@@ -1,5 +1,6 @@
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { KIND_ZAP_RECEIPT } from '@openfumes/protocol';
 import { getPublicKey } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
@@ -20,6 +21,7 @@ import { subscribe } from './subscribe.js';
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 const OVERLAP_S = 600;
 const CHECK_MS = 10 * 60 * 1000;
+const REPUBLISH_RETRY_MS = 30_000;
 
 const config = loadConfig(process.env);
 const now = () => Math.floor(Date.now() / 1000);
@@ -64,7 +66,10 @@ const scorer = new Scorer({
 block(db, loadBlocked(config.blockedPath), scorer.moves.all());
 scorer.replay();
 
-void scorer.republishBlocked();
+// The relay may still be starting, so this is tried until it works.
+void (async () => {
+  while (!(await scorer.republishBlocked())) await sleep(REPUBLISH_RETRY_MS, undefined, { ref: false });
+})();
 
 const newest = db
   .prepare('SELECT max(at) FROM (SELECT max(created_at) AS at FROM reports UNION ALL SELECT max(created_at) FROM pledges UNION ALL SELECT max(created_at) FROM names UNION ALL SELECT max(created_at) FROM charge_reports)')
