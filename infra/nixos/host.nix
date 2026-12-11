@@ -40,7 +40,7 @@
     max-jobs = 1;
   };
   nix.gc = { automatic = true; dates = "weekly"; options = "--delete-older-than 14d"; };
-  services.journald.settings.Journal.SystemMaxUse = "500M";
+  services.journald.settings.Journal = { SystemMaxUse = "200M"; MaxRetentionSec = "14day"; };
   environment.systemPackages = [ pkgs.curl pkgs.jq ];
   documentation.enable = false;
   time.timeZone = "America/New_York";

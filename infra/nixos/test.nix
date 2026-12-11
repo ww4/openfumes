@@ -85,6 +85,19 @@ pkgs.testers.runNixOSTest {
     with subtest("the relay runs its write policy"):
         machine.succeed("(${pkgs.lib.getExe pkgs.nak} event -k 1 -c hi ws://127.0.0.1:7777 2>&1 || true) | grep 'only takes fuel price events'")
 
+    with subtest("no visitor's address is logged, not even when something goes wrong"):
+        visit = "curl -s -o /dev/null -m 2 -H 'CF-Connecting-IP: 203.0.113.7'"
+        upgrade = "-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='"
+        machine.succeed(f"{visit} {upgrade} http://127.0.0.1:8080/relay || true")
+        machine.succeed(f"for i in $(seq 80); do {visit} 'http://127.0.0.1:8080/v1/stations?bbox=-85.8,38.2,-85.7,38.3'; done")
+        machine.succeed(f"for i in $(seq 20); do {visit} http://127.0.0.1:8081/request; done")
+        machine.succeed("systemctl stop openfumes-scorer")
+        machine.succeed(f"{visit} 'http://127.0.0.1:8080/v1/stations?bbox=-85.8,38.2,-85.7,38.3'")
+        machine.succeed("systemctl start openfumes-scorer && journalctl --sync")
+        machine.succeed("journalctl -u openfumes-relay | grep 'Started websocket server'")
+        machine.fail("journalctl | grep -F 203.0.113.7 | grep -v curl")
+        machine.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
+
     with subtest("testers are approved and removed in Cloudflare"):
         machine.wait_for_file("/run/login")
         machine.succeed("printf '%s\\n' ${pkgs.lib.fixedWidthString 32 "b" ""} ${team} ${audience} owner@example.com ${pkgs.lib.fixedWidthString 40 "t" ""} > /answers")

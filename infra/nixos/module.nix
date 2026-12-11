@@ -17,6 +17,12 @@ let
     (builtins.readFile file);
   strfryConf = pkgs.writeText "strfry.conf" (adapt ../deploy/files/strfry.conf);
 
+  # strfry logs the address of every visitor with the time, and has no setting for it. Beside the public reports that
+  # would say who sent the anonymous ones, so those lines never reach the journal.
+  relay = pkgs.writeShellScript "openfumes-relay" ''
+    exec ${lib.getExe pkgs.strfry} --config=${strfryConf} relay 2> >(exec ${lib.getExe pkgs.gnugrep} --line-buffered -vE '(Connect|Disconnect) from ')
+  '';
+
   hardened = {
     Restart = "on-failure";
     RestartSec = 10;
@@ -116,7 +122,7 @@ in
         path = [ pkgs.bash ]; # strfry starts its write policy with sh
         serviceConfig = hardened // {
           User = "openfumes-relay";
-          ExecStart = "${lib.getExe pkgs.strfry} --config=${strfryConf} relay";
+          ExecStart = relay;
           EnvironmentFile = "${secrets}/relay.env";
           StateDirectory = "openfumes-relay";
           StateDirectoryMode = "0750";

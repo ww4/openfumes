@@ -4,7 +4,9 @@ After=network.target
 
 [Service]
 User=openfumes-relay
-ExecStart=/opt/openfumes/bin/strfry --config=/etc/openfumes/strfry.conf relay
+# strfry logs the address of every visitor with the time, and has no setting for it. Beside the public reports that would
+# say who sent the anonymous ones, so those lines never reach the journal.
+ExecStart=/bin/bash -c 'exec /opt/openfumes/bin/strfry --config=/etc/openfumes/strfry.conf relay 2> >(exec grep --line-buffered -vE "(Connect|Disconnect) from ")'
 # strfry starts its write policy with sh, and the policy needs node.
 Environment=PATH=/opt/openfumes/bin:/usr/bin:/bin
 EnvironmentFile=/etc/openfumes/relay.env
