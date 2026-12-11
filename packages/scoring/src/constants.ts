@@ -72,9 +72,13 @@ export const PLEDGE_MAX_TTL_S = 2_592_000; // 30 days
 export const CLAIM_PAY_WINDOW_S = 1_209_600; // 14 days
 /** How many keys one person can have moved through, which keeps looking them up cheap */
 export const MAX_KEYS_PER_PERSON = 16;
-/** A pledger is verified after paying this many different people */
+/** Who had reports accepted on this many different days, in UTC, counts as established. Keys are free, but days are not. */
+export const ESTABLISHED_MIN_DAYS = 3;
+/** A pledger is verified after paying this many different established people */
 export const VERIFIED_MIN_PEOPLE = 3;
 /** and while at least this share of the claims that came due were paid */
 export const VERIFIED_MIN_SHARE = 0.9;
-/** By default the app pays a reporter with this many points without asking */
+/** Someone can let their app pay reporters with this many points without asking */
 export const AUTOPAY_MIN_POINTS = 100;
+/** and by default it then pays at most this much in any 24 hours */
+export const AUTOPAY_DAILY_SATS = 1000;

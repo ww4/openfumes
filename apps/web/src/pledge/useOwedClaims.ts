@@ -4,8 +4,9 @@ import { getClaims } from '../api/client.js';
 import { unixNow } from '../format.js';
 import type { Identity } from '../identity/identity.js';
 import { hasConnection } from '../wallet/nwc.js';
-import { loadRule, payClaim } from './pay.js';
-import { forgetPayment, markPaid, paymentState, shouldAutoPay, type SettleOutcome } from './settle.js';
+import { loadRule } from './autopay.js';
+import { payClaim, payIfAllowed } from './pay.js';
+import { forgetPayment, markPaid, paymentState, type SettleOutcome } from './settle.js';
 
 const CHECK_MS = 5 * 60_000;
 
@@ -32,8 +33,9 @@ export function useOwedClaims(identity: Identity | null) {
       const left: OwedClaim[] = [];
       for (const claim of unpaid) {
         // Only a claim that was never tried is paid without asking.
-        if (mayPay && claim.status === 'unpaid' && (await paymentState(claim)) === null && shouldAutoPay(rule, claim)) {
-          outcomes.current.set(claim.id, await payClaim(identity, claim));
+        if (mayPay && claim.status === 'unpaid' && (await paymentState(claim)) === null) {
+          const outcome = await payIfAllowed(identity, claim, rule);
+          if (outcome) outcomes.current.set(claim.id, outcome);
         }
         if ((await paymentState(claim)) !== 'paid') left.push({ claim, outcome: outcomes.current.get(claim.id) ?? null });
       }

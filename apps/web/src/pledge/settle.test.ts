@@ -1,14 +1,14 @@
 import type { ClaimView } from '@openfumes/scorer/views';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type EventTemplate } from 'nostr-tools/pure';
 import { PaymentRefused } from '../wallet/nwc.js';
-import { DEFAULT_RULE, forgetPayment, paymentState, settleClaim, shouldAutoPay, type SettleDeps } from './settle.js';
+import { forgetPayment, paymentState, settleClaim, type SettleDeps } from './settle.js';
 
 const NOW = 1796850000;
 const pledger = generateSecretKey();
 const claim: ClaimView = {
   id: 'a'.repeat(64), createdAt: NOW, pledgeId: 'b'.repeat(64), reportId: 'c'.repeat(64), pledger: getPublicKey(pledger),
   reporter: 'd'.repeat(64), stationId: 'osm:node/1', sats: 500, stationName: 'Marathon',
-  price: { fuel: 'regular', payment: 'credit', mills: 3219 }, confirmed: true, reporterPoints: 0, status: 'unpaid', paidAt: null,
+  price: { fuel: 'regular', payment: 'credit', mills: 3219 }, confirmed: true, confirmedByEstablished: false, reporterPoints: 0, reporterEstablished: false, status: 'unpaid', paidAt: null,
 };
 
 /** Requests on the relay, which all devices see */
@@ -40,18 +40,6 @@ function setup(over: Partial<SettleDeps> = {}) {
   };
   return { deps, requests, pay: deps.payInvoice as ReturnType<typeof vi.fn>, settle: () => settleClaim(claim, deps), setTime: (t: number) => { time = t; } };
 }
-
-describe('the rule for paying without asking', () => {
-  test.each([
-    [DEFAULT_RULE, true, 0, true],
-    [DEFAULT_RULE, false, 100, true],
-    [DEFAULT_RULE, false, 99, false],
-    [{ whenConfirmed: false, minPoints: null }, true, 9999, false],
-    [{ whenConfirmed: false, minPoints: 10 }, true, 5, false],
-  ])('%j with confirmed %s and %i points: %s', (rule, confirmed, reporterPoints, expected) => {
-    expect(shouldAutoPay(rule, { confirmed, reporterPoints })).toBe(expected);
-  });
-});
 
 test('pays the exact amount, with a zap request that names the claim and the reporter', async () => {
   const s = setup();

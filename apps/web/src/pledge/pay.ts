@@ -1,15 +1,15 @@
 import type { ClaimView } from '@openfumes/scorer/views';
-import { KIND_ZAP_REQUEST } from '@openfumes/protocol';
+import { KIND_PLEDGE, KIND_ZAP_REQUEST } from '@openfumes/protocol';
 import { config } from '../config.js';
 import { ownKeys, type Identity } from '../identity/identity.js';
 import { unixNow } from '../format.js';
 import { publish } from '../outbox/publish.js';
 import { getLightningAddress } from '../profile/lightning.js';
 import { allRelays, ask } from '../relay/profile.js';
-import { loadSetting, saveSetting } from '../settings.js';
 import { payInvoice } from '../wallet/nwc.js';
 import { forwardReceipt } from './receipt.js';
-import { DEFAULT_RULE, settleClaim, type AutoPayRule, type SettleOutcome } from './settle.js';
+import { autoPay, type AutoPayRule } from './autopay.js';
+import { settleClaim, type SettleOutcome } from './settle.js';
 
 /** Pay a claim from the connected wallet, and see that the payment is recognised. */
 export async function payClaim(identity: Identity, claim: ClaimView): Promise<SettleOutcome> {
@@ -45,17 +45,16 @@ export async function payClaim(identity: Identity, claim: ClaimView): Promise<Se
   return outcome;
 }
 
-export function loadRule(): AutoPayRule {
-  try {
-    const saved = JSON.parse(loadSetting('autopay') ?? 'null') as Partial<AutoPayRule> | null;
-    if (!saved) return DEFAULT_RULE;
-    const { whenConfirmed, minPoints } = saved;
-    return { whenConfirmed: whenConfirmed === true, minPoints: typeof minPoints === 'number' && minPoints >= 0 ? minPoints : null };
-  } catch {
-    return { whenConfirmed: false, minPoints: null }; // unreadable, so ask every time
-  }
-}
-
-export function saveRule(rule: AutoPayRule): void {
-  saveSetting('autopay', JSON.stringify(rule));
+/** Pay a claim if the person's rule allows it without asking. Null when it is for them to decide. */
+export function payIfAllowed(identity: Identity, claim: ClaimView, rule: AutoPayRule): Promise<SettleOutcome | null> {
+  return autoPay(claim, rule, {
+    findPledge: async (id) => {
+      const answers = await ask(config.relayUrls, { kinds: [KIND_PLEDGE], ids: [id] });
+      if (answers.length === 0) throw new Error('No relay answered');
+      return answers.flatMap((a) => a.events)[0] ?? null;
+    },
+    ownKeys: async () => new Set([identity.pubkey, ...(await ownKeys())]),
+    pay: () => payClaim(identity, claim),
+    now: unixNow,
+  });
 }

@@ -95,7 +95,7 @@ A new key costs nothing, so this stops a person who keeps one, not one who makes
 
 | Status | Meaning |
 | --- | --- |
-| `unpaid` | The pledger's app has not paid yet. It pays when they next open it, and asks them first unless the price is confirmed or the reporter has 100 points. The reporter also needs a Lightning address in their Nostr profile |
+| `unpaid` | The pledger's app has not paid yet. It asks them when they next open it, unless they chose to pay some claims without being asked. The reporter also needs a Lightning address in their Nostr profile |
 | `paid` | A receipt signed by the reporter's Lightning provider arrived. If the sats did not, that provider has to answer |
 | `lapsed` | 14 days went by. It counts against the pledger's record, and the server cannot make them pay |
 

@@ -15,7 +15,11 @@ export function judgePledge(p: Pledge, ctx: ScoringContext): PledgeRejection | n
   return null;
 }
 
-/** A claim for each open pledge that a report wins. `accepted` is the report's lines that passed `judgeLine`. */
+/**
+ * A claim for each open pledge that a report wins. `accepted` is the report's lines that passed `judgeLine`. Both the
+ * price and the report must be from the pledge's lifetime: the reporter alone says when they saw the price, so a report
+ * made later could always claim to be from just before the end.
+ */
 export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine[]): Claim[] {
   if (accepted.length === 0) return [];
   return open
@@ -25,6 +29,7 @@ export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine
         p.pubkey !== report.pubkey &&
         report.observedAt > p.createdAt &&
         report.observedAt < p.expiresAt &&
+        report.createdAt < p.expiresAt &&
         (p.fuel === null || accepted.some((line) => line.fuel === p.fuel)),
     )
     .map((p) => ({

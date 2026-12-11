@@ -204,7 +204,7 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 ### How a pledge is paid
 
 1. A user picks a station, an amount and an expiry, and publishes a pledge. Open pledges on one station add up to its pot, which the map shows.
-2. The scorer watches accepted reports. A pledge is won by the first accepted price line at that station, observed after the pledge was created and before it expires, from a key other than the pledger's. If the pledge names a fuel, the line must be for that fuel. The scorer publishes a claim.
+2. The scorer watches accepted reports. A pledge is won by the first accepted price line at that station, observed after the pledge was created, and both observed and sent before it expires, from a key other than the pledger's. If the pledge names a fuel, the line must be for that fuel. The scorer publishes a claim.
 3. The next time the pledger's app is open, it sees the claim. It pays through the pledger's connected wallet (Nostr Wallet Connect, NIP-47) without asking when the auto-pay rule is met; otherwise it asks the pledger to approve.
 4. The app shows its payment request to the pledger's other devices and looks for theirs, as [Paying once](#paying-once) describes. The payment is a standard zap (NIP-57) to the reporter's Lightning address, tagged with the claim. The zap receipt marks the claim paid.
 
@@ -216,17 +216,18 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 | Who decides | Only the scorer that the pledge names. Others ignore it |
 | Pledge lifetime | Up to 30 days; the form defaults to 7 |
 | Cancelling | A deletion event (kind 5) from the pledger, honoured only before a claim exists |
-| Auto-pay rule (default, the pledger can change it) | The reported price is `confirmed`, or the reporter has 100 or more points |
+| Auto-pay rule | Off until the pledger turns it on. Then, as they choose: an established person confirmed the price, or an established reporter has 100 or more points. At most 1,000 sats in 24 hours, which they can change |
+| Established | Had prices accepted on at least 3 different days. Keys cost nothing, so a second key alone proves nothing |
 | Time to pay | 14 days from the claim; after that the claim counts as unpaid |
 | Pledger record | Counts of paid and unpaid claims, shown beside every pledge |
-| Verified pledger | Has paid claims of at least 3 different reporters, and at least 90% of the claims that were paid or went 14 days without payment. Shown with a badge beside their name, never beside an amount |
+| Verified pledger | Has paid claims of at least 3 different established reporters, and at least 90% of the claims that were paid or went 14 days without payment. Shown with a badge beside their name, never beside an amount |
 | On the map | Sats from verified pledgers stand out. Where a station has only unverified pledges, they are shown smaller and give way to other labels |
 
 ### What this design accepts
 
 - **A pledge is a promise, not escrow.** A pledger can fail to pay. The app says `pledged`, never `guaranteed`, and shows each pledger's record.
 - **Payment waits for the pledger.** Nothing pays while the pledger's app is closed. Automatic payment by the server would mean the server holding wallet connections for many users, which is the custody role this project avoids.
-- **The fraud check sits with the person whose money it is.** An unconfirmed report from a new key is not paid without the pledger's approval.
+- **The fraud check sits with the person whose money it is.** Nothing proves that a reporter was at the station. So the app asks before it pays, unless the pledger chose otherwise, and before it pays by itself it checks that the claim matches the pledge they signed.
 - **A reporter needs a Lightning address** in their profile to be paid. Without one the claim still shows, marked as waiting on the reporter.
 
 ### Kind 1575: pledge

@@ -1,21 +1,8 @@
 import type { ClaimView } from '@openfumes/scorer/views';
 import { get, set } from 'idb-keyval';
 import type { Event, EventTemplate } from 'nostr-tools/pure';
-import { AUTOPAY_MIN_POINTS } from '@openfumes/scoring';
 import { KIND_CLAIM, KIND_ZAP_REQUEST } from '@openfumes/protocol';
 import { PaymentRefused } from '../wallet/nwc.js';
-
-/** When to pay a claim without asking. With neither set, it always asks. */
-export interface AutoPayRule {
-  whenConfirmed: boolean;
-  minPoints: number | null;
-}
-
-export const DEFAULT_RULE: AutoPayRule = { whenConfirmed: true, minPoints: AUTOPAY_MIN_POINTS };
-
-export function shouldAutoPay(rule: AutoPayRule, facts: { confirmed: boolean; reporterPoints: number }): boolean {
-  return (rule.whenConfirmed && facts.confirmed) || (rule.minPoints !== null && facts.reporterPoints >= rule.minPoints);
-}
 
 export type SettleOutcome =
   | 'paid'

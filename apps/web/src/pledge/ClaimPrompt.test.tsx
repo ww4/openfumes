@@ -7,7 +7,7 @@ import type { SettleOutcome } from './settle.js';
 const claim: ClaimView = {
   id: 'a'.repeat(64), createdAt: 1, pledgeId: 'b'.repeat(64), reportId: 'c'.repeat(64), pledger: 'd'.repeat(64), reporter: 'e'.repeat(64),
   stationId: 'osm:node/1', sats: 500, stationName: 'Marathon', price: { fuel: 'diesel', payment: 'credit', mills: 3219 },
-  confirmed: false, reporterPoints: 10, status: 'unpaid', paidAt: null,
+  confirmed: false, confirmedByEstablished: false, reporterPoints: 10, reporterEstablished: false, status: 'unpaid', paidAt: null,
 };
 beforeEach(() => vi.stubGlobal('fetch', async () => Response.json({ name: null })));
 function setup(outcome: SettleOutcome | null = null, walletConnected = true) {

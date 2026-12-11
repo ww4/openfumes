@@ -35,6 +35,7 @@ export function openDb(path: string): Db {
       reason TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS awards_by_pubkey ON awards (pubkey, seq);
+    CREATE INDEX IF NOT EXISTS awards_by_station ON awards (station_id, fuel, payment);
     -- What drivers say unnamed stations are called, each scored after the move numbered after_move
     CREATE TABLE IF NOT EXISTS names (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,

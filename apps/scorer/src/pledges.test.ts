@@ -1,4 +1,4 @@
-import { buildClaimTemplate, KIND_CLAIM, parseClaim } from '@openfumes/protocol';
+import { buildClaimTemplate, buildReportTemplate, KIND_CLAIM, parseClaim } from '@openfumes/protocol';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
 import { openDb, type Db } from './db.js';
@@ -56,7 +56,7 @@ test('the claim in the API is the event on the relay', async () => {
   await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 60 }));
   const [claim] = await s.get(`/v1/claims?pledger=${A}`);
   expect(claim).toMatchObject({ id: s.claims()[0]!.id, pledger: A, reporter: B, sats: 500, status: 'unpaid', paidAt: null,
-    stationName: 'Station osm:node/1', price: { fuel: 'regular', payment: 'credit', mills: 2899 }, confirmed: false, reporterPoints: 30,
+    stationName: 'Station osm:node/1', price: { fuel: 'regular', payment: 'credit', mills: 2899 }, confirmed: false, confirmedByEstablished: false, reporterPoints: 30, reporterEstablished: false,
   });
   expect(await s.get(`/v1/claims?reporter=${B}`)).toEqual([claim]);
   expect(buildClaimTemplate(claim, claim.createdAt, 'v1').tags).toEqual(s.claims()[0]!.tags);
@@ -111,13 +111,61 @@ test('only the pledger can cancel, and only before it is won', async () => {
   expect(await s.get(`/v1/claims?pledger=${A}`)).toHaveLength(1);
 });
 
-test('an expired pledge leaves the pot but is still won by a price seen in time', async () => {
+test('an expired pledge leaves the pot but is still won by a report sent in time', async () => {
   const s = setup();
   await s.scorer.handleEvent(pledgeEvent(keys.a, { days: 1 }));
   s.setTime(NOW + DAY);
   expect(await s.pot()).toEqual([0, 0]);
   await s.scorer.handleBacklog([reportEvent(keys.b, { at: NOW + DAY - 30 })]);
   expect(s.claims()).toHaveLength(1);
+});
+
+test('a report sent after a pledge expired does not win it by saying the price was seen before', async () => {
+  const s = setup();
+  await s.scorer.handleEvent(pledgeEvent(keys.a, { days: 1 }));
+  s.setTime(NOW + DAY + 60);
+  const late = buildReportTemplate({
+    stationId: 'osm:node/1', lat: 38.5267, lon: -89.8419, observedAt: NOW + DAY - 60, createdAt: NOW + DAY + 60, prices: [{ fuel: 'regular', mills: 2899, payment: 'credit' }],
+  });
+  expect(await s.scorer.handleEvent(finalizeEvent(late, keys.b))).toBe('processed');
+  expect(s.claims()).toEqual([]);
+});
+
+/** Have someone report prices at the other station on some days before NOW. */
+async function reportOn(s: ReturnType<typeof setup>, key: Uint8Array, daysAgo: number[]) {
+  for (const ago of daysAgo) {
+    s.setTime(NOW - ago * DAY);
+    await s.scorer.handleEvent(reportEvent(key, { at: NOW - ago * DAY, stationId: 'osm:node/2' }));
+  }
+  s.setTime(NOW);
+}
+
+test.each([
+  ['new keys', [], [], false, false],
+  ['today and one other day', [2], [2], false, false],
+  ['an established reporter', [4, 3, 2], [], true, false],
+  ['an established second person', [], [4, 3, 2], false, true],
+])('a claim says who is established: %s', async (_name, reporterDays, otherDays, reporterEstablished, confirmedByEstablished) => {
+  const s = setup();
+  await reportOn(s, keys.b, reporterDays);
+  await reportOn(s, keys.c, otherDays);
+  await s.scorer.handleEvent(pledgeEvent(keys.a));
+  s.setTime(NOW + 60);
+  await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 60 }));
+  await s.scorer.handleEvent(reportEvent(keys.c, { at: NOW + 61 }));
+  expect(await s.get(`/v1/claims?pledger=${A}`)).toMatchObject([{ confirmed: true, reporterEstablished, confirmedByEstablished }]);
+});
+
+test('an established person who reports another price confirms nothing', async () => {
+  const s = setup();
+  await reportOn(s, keys.c, [4, 3, 2]);
+  await s.scorer.handleEvent(pledgeEvent(keys.a));
+  s.setTime(NOW + 60);
+  const other = generateSecretKey();
+  await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 60 }));
+  await s.scorer.handleEvent(reportEvent(other, { at: NOW + 61 }));
+  await s.scorer.handleEvent(reportEvent(keys.c, { at: NOW + 62, mills: 3199 }));
+  expect(await s.get(`/v1/claims?pledger=${A}`)).toMatchObject([{ confirmed: true, confirmedByEstablished: false }]);
 });
 
 test('the scorer key wins nothing', async () => {
@@ -214,14 +262,22 @@ describe('payment', () => {
 });
 
 describe('verified pledgers', () => {
-  /** A has had claims: each entry is the reporter and whether A paid. */
-  function history(entries: [reporter: string, paid: boolean][]) {
+  /** A has had claims: each entry is the reporter and whether A paid. The reporters have reported on some days. */
+  function history(entries: [reporter: string, paid: boolean][], days = 3) {
     const s = setup();
     const claim = s.db.prepare(
       "INSERT INTO claims (id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, fuel, payment, mills, confirmed, paid_at) VALUES (?, ?, 'r', ?, ?, 'osm:node/1', 21, ?, 'regular', 'credit', 2899, 0, ?)",
     );
     s.db.pragma('foreign_keys = OFF');
     entries.forEach(([reporter, paid], i) => claim.run(`c${i}`, `p${i}`, A, reporter, NOW - 20 * DAY, paid ? NOW : null));
+    const report = s.db.prepare("INSERT INTO reports (id, pubkey, created_at, json) VALUES (?, ?, ?, '{}')");
+    const line = s.db.prepare("INSERT INTO line_results (report_id, fuel, payment, accepted) VALUES (?, 'regular', 'credit', 1)");
+    for (const who of new Set(entries.map(([reporter]) => reporter))) {
+      for (let day = 0; day < days; day++) {
+        report.run(`${who}${day}`, who, NOW - (30 - day) * DAY);
+        line.run(`${who}${day}`);
+      }
+    }
     s.db.pragma('foreign_keys = ON');
     return s;
   }
@@ -235,6 +291,10 @@ describe('verified pledgers', () => {
     ['three people, but not a fourth', [...paidTo('x', 'y', 'z'), ['w', false]], false],
     ['nine claims of ten', [...paidTo('x', 'y', 'z', 'x', 'y', 'z', 'x', 'y', 'z'), ['w', false]], true],
   ])('who paid %s: %j gives %s', async (_name, entries, expected) => expect(await verified(entries)).toBe(expected));
+
+  test('paying keys that were only just made earns nothing', async () => {
+    expect((await history(paidTo('x', 'y', 'z'), 2).get(`/v1/pledgers/${A}`)).verified).toBe(false);
+  });
 
   test('a claim that is not due yet does not count against anyone', async () => {
     const s = history(paidTo('x', 'y', 'z'));

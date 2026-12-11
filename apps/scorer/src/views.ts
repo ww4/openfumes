@@ -141,7 +141,7 @@ export interface PledgerRecord {
   open: number;
   paid: number;
   lapsed: number;
-  /** Has paid at least three different people, and nearly every claim that came due */
+  /** Has paid at least three different established people, and nearly every claim that came due */
   verified: boolean;
 }
 
@@ -158,7 +158,11 @@ export interface ClaimView extends PublishedClaim {
   price: { fuel: Fuel; payment: Payment; mills: number };
   /** Whether a second person has reported the same price */
   confirmed: boolean;
+  /** Whether one who did is established: had reports accepted on several different days. False once it is paid. */
+  confirmedByEstablished: boolean;
   reporterPoints: number;
+  /** Whether the reporter is. False once it is paid. */
+  reporterEstablished: boolean;
   status: ClaimStatus;
   paidAt: number | null;
 }

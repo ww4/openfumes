@@ -1,4 +1,4 @@
-import { AUTOPAY_MIN_POINTS, CLAIM_PAY_WINDOW_S, PASSES_PER_PERIOD, PASS_MIN_DAYS, POINTS_BONUS, POINTS_CHANGE, POINTS_CONFIRM, STALE_S, STALENESS_MULTIPLIER, THROTTLE_S } from '@openfumes/scoring';
+import { CLAIM_PAY_WINDOW_S, PASSES_PER_PERIOD, PASS_MIN_DAYS, POINTS_BONUS, POINTS_CHANGE, POINTS_CONFIRM, STALE_S, STALENESS_MULTIPLIER, THROTTLE_S } from '@openfumes/scoring';
 import type { ReactNode } from 'react';
 import { Out } from '../ui/Out.js';
 import { LINKS } from './links.js';
@@ -206,7 +206,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         answer: (
           <>
             <p>One that supports Nostr Wallet Connect, such as <Out href={LINKS.albyHub}>Alby Hub</Out>. Here are <Out href={LINKS.walletConnect}>more wallets that do</Out>.</p>
-            <p>The connection stays in your browser. It lets OpenFumes pay from your wallet, so set a spending limit when you connect. By default it pays without asking when a second person reported the same price, or the reporter has at least {AUTOPAY_MIN_POINTS} points. You can change that under <a href="#you/payment">Payment</a>.</p>
+            <p>The connection stays in your browser. It lets OpenFumes pay from your wallet, so set a spending limit when you connect. It asks you before every payment. Under <a href="#you/payment">Payment</a> you can let it pay people with a history here without asking, up to an amount a day.</p>
           </>
         ),
       },

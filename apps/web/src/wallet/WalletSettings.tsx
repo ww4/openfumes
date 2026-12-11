@@ -1,6 +1,6 @@
-import { AUTOPAY_MIN_POINTS } from '@openfumes/scoring';
+import { AUTOPAY_MIN_POINTS, ESTABLISHED_MIN_DAYS } from '@openfumes/scoring';
 import { useState } from 'react';
-import { loadRule, saveRule } from '../pledge/pay.js';
+import { loadRule, saveRule } from '../pledge/autopay.js';
 import { clearConnection, saveConnection } from './nwc.js';
 
 interface Props {
@@ -31,6 +31,7 @@ async function chooseWallet(onSaved: () => void): Promise<void> {
 
 export function WalletSettings({ connected, onChange }: Props) {
   const [rule, setRule] = useState(loadRule);
+  const [limit, setLimit] = useState(String(rule.dailySats));
   const [failed, setFailed] = useState(false);
   const update = (part: Partial<typeof rule>) => {
     const next = { ...rule, ...part };
@@ -48,7 +49,7 @@ export function WalletSettings({ connected, onChange }: Props) {
             <legend>Pay without asking when</legend>
             <label className="check">
               <input type="checkbox" checked={rule.whenConfirmed} onChange={(e) => update({ whenConfirmed: e.target.checked })} />
-              a second person reported the same price
+              someone else with a history here reported the same price
             </label>
             <label className="check">
               <input
@@ -56,10 +57,28 @@ export function WalletSettings({ connected, onChange }: Props) {
                 checked={rule.minPoints !== null}
                 onChange={(e) => update({ minPoints: e.target.checked ? AUTOPAY_MIN_POINTS : null })}
               />
-              the reporter has at least {rule.minPoints ?? AUTOPAY_MIN_POINTS} points
+              the reporter has a history here and at least {rule.minPoints ?? AUTOPAY_MIN_POINTS} points
             </label>
           </fieldset>
-          <p className="muted">Otherwise you are asked first. Payments only happen while OpenFumes is open.</p>
+          {(rule.whenConfirmed || rule.minPoints !== null) && (
+            <label>
+              At most this many sats in 24 hours
+              <input
+                type="text"
+                inputMode="numeric"
+                value={limit}
+                onChange={(e) => {
+                  const text = e.target.value.replace(/\D/g, '').slice(0, 7);
+                  setLimit(text);
+                  update({ dailySats: Number(text) });
+                }}
+              />
+            </label>
+          )}
+          <p className="muted">
+            Otherwise you are asked first. A history here means prices reported on at least {ESTABLISHED_MIN_DAYS} different days. It makes
+            cheating harder, but it does not prove that someone was at the station. Payments only happen while OpenFumes is open.
+          </p>
           <button type="button" className="button secondary" onClick={() => void clearConnection().then(() => onChange(false))}>Disconnect wallet</button>
         </>
       ) : (

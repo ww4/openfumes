@@ -1,5 +1,5 @@
-import { buildClaimTemplate, parseDeletion, parsePledge, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
-import { CLAIM_PAY_WINDOW_S, judgePledge, matchPledges, RULES_VERSION, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
+import { buildClaimTemplate, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
+import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, judgePledge, matchPledges, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
 import { getEventHash, type Event } from 'nostr-tools/pure';
 import type { Db } from './db.js';
 import type { ClaimView, PledgerRecord } from './views.js';
@@ -38,6 +38,12 @@ interface ClaimRow {
   confirmed: number;
   paid_at: number | null;
 }
+
+/** SQL that counts the different days on which someone had a report by name accepted */
+const DAYS_REPORTED_BY = (person: string) => `
+  (SELECT count(DISTINCT r.created_at / 86400) FROM reports r
+   WHERE r.pubkey = ${person} AND r.anonymous = 0 AND EXISTS (SELECT 1 FROM line_results l WHERE l.report_id = r.id AND l.accepted = 1))`;
+const DAYS_REPORTED = DAYS_REPORTED_BY('?');
 
 /**
  * Pledges and the claims on them. Kept in the database rather than in memory, because whether a claim was paid comes
@@ -136,16 +142,37 @@ export class PledgeBook {
     })();
   }
 
+  /** Whether someone had reports accepted on enough different days. Anyone can work this out from the public reports. */
+  isEstablished(pubkey: string): boolean {
+    return (this.#db.prepare(`SELECT ${DAYS_REPORTED}`).pluck().get(pubkey) as number) >= ESTABLISHED_MIN_DAYS;
+  }
+
+  /** Whether someone established, other than the reporter, reported the price that won a claim. */
+  #confirmedByEstablished(claim: ClaimRow): boolean {
+    const others = this.#db
+      .prepare(`
+        SELECT DISTINCT r.pubkey, r.json FROM awards a JOIN reports r ON r.id = a.report_id
+        WHERE a.station_id = ? AND a.fuel = ? AND a.payment = ? AND r.pubkey <> ? AND r.anonymous = 0 AND abs(r.created_at - ?) <= ?
+          AND r.id NOT IN ${BLOCKED} AND r.pubkey NOT IN ${BLOCKED}`)
+      .all(claim.station_id, claim.fuel, claim.payment, claim.reporter, claim.created_at, CONFIRM_WINDOW_S) as { pubkey: string; json: string }[];
+    return others.some(({ pubkey, json }) => {
+      const report = parseReport(JSON.parse(json) as Event);
+      const line = report.ok ? report.value.prices.find((l) => l.fuel === claim.fuel && l.payment === claim.payment) : undefined;
+      return line !== undefined && sameMills(line.mills, claim.mills) && this.isEstablished(pubkey);
+    });
+  }
+
   /** Everyone who has shown that they keep their pledges. */
   verified(now: number): Set<string> {
-    // Counting people rather than payments makes it harder to earn by paying yourself.
+    // Counting people rather than payments, and only established ones, makes it harder to earn by paying yourself. It
+    // is not proof: a receipt is the word of the reporter's wallet service, and anyone can run one.
     const rows = this.#db
       .prepare(`
         SELECT pledger FROM claims WHERE reporter <> pledger AND ${CLAIM_COUNTS} GROUP BY pledger
-        HAVING count(DISTINCT CASE WHEN paid_at IS NOT NULL THEN reporter END) >= ?
+        HAVING count(DISTINCT CASE WHEN paid_at IS NOT NULL AND ${DAYS_REPORTED_BY('claims.reporter')} >= ? THEN reporter END) >= ?
           AND count(paid_at) >= ? * sum(paid_at IS NOT NULL OR created_at < ?)`)
       .pluck()
-      .all(VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, now - CLAIM_PAY_WINDOW_S) as string[];
+      .all(ESTABLISHED_MIN_DAYS, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, now - CLAIM_PAY_WINDOW_S) as string[];
     return new Set(rows);
   }
 
@@ -205,7 +232,9 @@ export class PledgeBook {
       stationName: nameOf(row.station_id),
       price: { fuel: row.fuel, payment: row.payment, mills: row.mills },
       confirmed: row.confirmed === 1,
+      confirmedByEstablished: row.paid_at === null && row.confirmed === 1 && this.#confirmedByEstablished(row),
       reporterPoints: points(row.reporter),
+      reporterEstablished: row.paid_at === null && this.isEstablished(row.reporter),
       paidAt: row.paid_at,
       status: row.paid_at !== null ? 'paid' : now - row.created_at > CLAIM_PAY_WINDOW_S ? 'lapsed' : 'unpaid',
     }));
