@@ -2,7 +2,7 @@
 
 An open-source, ad-free map of US pump prices, built on Nostr. Drivers report prices as signed events, a deterministic scorer turns them into a current price per station, and a web app shows prices along a route.
 
-The design, event format and scoring rules are in [docs/spec/openfumes-v1.md](docs/spec/openfumes-v1.md).
+The design, event format and scoring rules are in [docs/spec/openfumes-v1.md](docs/spec/openfumes-v1.md). Other apps can report prices too: see [Publishing prices from another app](docs/publishing-prices.md).
 
 ## Development
 
@@ -21,6 +21,7 @@ pnpm e2e         # a report, a pledge and a restart against a real relay, on thi
 | `apps/scorer` | Service that reads reports from a relay, applies the rules, publishes the results and serves the HTTP API |
 | `apps/web` | The app: map, route search, reporting and key backup. Installable, and reports wait offline |
 | `tools/import-stations` | Builds the US station list from OpenStreetMap |
+| `examples/fuel-log` | How another app publishes a price, and a local server to try it on |
 
 ### Station list
 
@@ -103,7 +104,7 @@ The script writes to `/var/lib/openfumes`, or to `RELEASE_ROOT`. Its header list
 
 - Code: [AGPL-3.0-or-later](LICENSE)
 - Price data: [ODbL 1.0](DATA_LICENSE)
-- Event specification: CC0 1.0
+- Event specification and `examples/`: CC0 1.0
 
 Charger data is from the US Department of Energy's [Alternative Fuels Data Center](https://afdc.energy.gov/stations), which does not endorse this project.
 

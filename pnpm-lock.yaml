@@ -304,6 +304,18 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.15))(workbox-build@7.4.1)(workbox-window@7.4.1)
 
+  examples/fuel-log:
+    dependencies:
+      ngeohash:
+        specifier: 0.6.4
+        version: 0.6.4
+      nostr-tools:
+        specifier: 2.26.1
+        version: 2.26.1(typescript@5.9.3)
+      ws:
+        specifier: 8.18.3
+        version: 8.18.3
+
   packages/protocol:
     dependencies:
       ngeohash:

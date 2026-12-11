@@ -1,7 +1,7 @@
 // Checks a real relay and scorer together: `pnpm e2e`, with strfry on the PATH. It starts its own copies on free
 // ports with their data in a temporary folder, so it never touches a running server or sends anything outside.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { buildChargeReportTemplate, buildMoveTemplate, buildPledgeTemplate, buildPointsTemplate, buildReportTemplate, buildStationNameTemplate, UNNAMED } from '@openfumes/protocol';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import { SimplePool } from '../src/nostr.js';
@@ -16,6 +17,7 @@ import type { ChargerView, ClaimView, ReporterView, StationView } from '../src/v
 
 const scorerDir = fileURLToPath(new URL('..', import.meta.url));
 const policy = fileURLToPath(new URL('../../../infra/write-policy.mjs', import.meta.url));
+const example = fileURLToPath(new URL('../../../examples/fuel-log/publish.mjs', import.meta.url));
 const STATION = { id: 'osm:node/1', name: 'Test Stop', brand: null, lat: 38.5, lon: -89.8, region: 'PADD2' };
 const BLANK = { ...STATION, id: 'osm:node/2', name: UNNAMED, lat: 38.6 };
 const { lat, lon } = STATION;
@@ -187,11 +189,21 @@ try {
     await sleep(1100); // so this price is newer than the last one
     await send(report(keys.pledger, 3099));
     scorer = startScorer();
-    await eventually<{ reports: number }>('/health', (h) => h.reports === 3);
+    await eventually<{ reports: number }>('/health', (h) => h.reports === 4);
     await eventually<StationView[]>(BOX, (s) => regular(s)?.mills === 3099);
     await reporter('next', (r) => r.points === 35);
     await reporter('second', (r) => r.points === 48);
     await eventually<object[]>('/station-names', (names) => names.length === 1);
+  });
+
+  await step('the example app in the developer guide publishes a price that counts', async () => {
+    const publish = (name: keyof typeof keys, price: string, ...evidence: string[]) =>
+      promisify(execFile)(process.execPath, [example, String(lat), String(lon), 'diesel', price, ...evidence], {
+        env: { ...process.env, RELAY_URL: relayUrl, API_URL: api, NOSTR_SECRET_KEY: Buffer.from(keys[name]).toString('hex') },
+      });
+    await publish('buyer', '4.299', 'receipt');
+    await publish('pledger', '4.29');
+    await eventually<StationView[]>(BOX, (s) => first(s).prices.some((p) => p.fuel === 'diesel' && p.status === 'confirmed'));
   });
   console.log('All passed');
 } catch (error) {

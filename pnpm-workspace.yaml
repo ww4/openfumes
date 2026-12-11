@@ -2,6 +2,7 @@ packages:
   - packages/*
   - apps/*
   - tools/*
+  - examples/*
 
 # esbuild's install script only checks a binary that pnpm has already installed.
 allowBuilds:
