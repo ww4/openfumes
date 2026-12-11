@@ -18,7 +18,7 @@ const request = (kind, over = {}) => ({
 const action = (req) => decide(req, SCORER).action;
 
 test('anyone may send reports, names, pledges, deletions, profiles and zap receipts', () => {
-  for (const kind of [3660, 3662, 3664, 3665, 3666, 5, 0, 9735]) assert.equal(action(request(kind)), 'accept', String(kind));
+  for (const kind of [3660, 3662, 3664, 3665, 3666, 3667, 5, 0, 9735]) assert.equal(action(request(kind)), 'accept', String(kind));
 });
 
 test('only the scorer may publish points, claims and station prices', () => {
@@ -47,7 +47,7 @@ test('the numbers used until December 2026 are refused with a hint, except from 
 });
 
 test('every other kind is refused, even from the scorer', () => {
-  for (const kind of [1, 4, 1580, 9734, 30023]) {
+  for (const kind of [1, 4, 1580, 3668, 9734, 30023]) {
     assert.equal(action(request(kind)), 'reject');
     assert.equal(action(request(kind, { event: { pubkey: SCORER } })), 'reject');
   }
@@ -55,7 +55,7 @@ test('every other kind is refused, even from the scorer', () => {
 
 test('a report or a pledge must be dated within 10 minutes of when it arrives', () => {
   for (const [offset, expected] of [[-601, 'reject'], [-600, 'accept'], [600, 'accept'], [601, 'reject']]) {
-    for (const kind of [3660, 3662, 3664, 3665, 3666]) assert.equal(action(request(kind, { event: { created_at: NOW + offset } })), expected, `${kind} ${offset}`);
+    for (const kind of [3660, 3662, 3664, 3665, 3666, 3667]) assert.equal(action(request(kind, { event: { created_at: NOW + offset } })), expected, `${kind} ${offset}`);
   }
 });
 

@@ -1,4 +1,4 @@
-import { KIND_CHARGE_REPORT, KIND_MOVE, KIND_PLEDGE, KIND_REPORT, KIND_STATION_NAME } from '@openfumes/protocol';
+import { KIND_CHARGE_REPORT, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_REPORT, KIND_STATION_NAME } from '@openfumes/protocol';
 import { BunkerSigner, createNostrConnectURI, parseBunkerInput, type BunkerPointer } from 'nostr-tools/nip46';
 import { decrypt, getConversationKey } from 'nostr-tools/nip44';
 import { SimplePool } from 'nostr-tools/pool';
@@ -22,7 +22,7 @@ const ZAP_REQUEST = 9734;
  * What the signer app is asked to sign without showing it each time. Posts, deletions and changes to the person's
  * profile are left out, so the app asks about those.
  */
-const PERMISSIONS = [KIND_REPORT, KIND_STATION_NAME, KIND_CHARGE_REPORT, KIND_PLEDGE, KIND_MOVE, ZAP_REQUEST].map((kind) => `sign_event:${kind}`);
+const PERMISSIONS = [KIND_REPORT, KIND_STATION_NAME, KIND_FACILITIES, KIND_CHARGE_REPORT, KIND_PLEDGE, KIND_MOVE, ZAP_REQUEST].map((kind) => `sign_event:${kind}`);
 /** Long enough to switch to the signer app, find the account and come back */
 const CONNECT_MS = 5 * 60_000;
 const ANSWER_MS = 30_000;

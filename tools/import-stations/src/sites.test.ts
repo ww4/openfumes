@@ -1,6 +1,6 @@
 import { UNNAMED, type StationId } from '@openfumes/protocol';
 import type { Station } from '@openfumes/scoring';
-import { joinSites, readClearance, readFacilities, type Area, type Tags } from './sites.js';
+import { joinSites, readClearance, readContact, readFacilities, type Area, type Tags } from './sites.js';
 
 const LAT = 38;
 const M = 1 / 111_195;
@@ -70,4 +70,16 @@ test.each([
 
 test.each([[`14'6"`, 174], [`13'`, 156], ['4.2', 165], ['4.2 m', 165], ['14', null], ['default', null], [`2'0"`, null], [undefined, null]])('reads a clearance of %s', (text, inches) => {
   expect(readClearance(text)).toBe(inches);
+});
+
+test('reads how to reach a place and when it is open', () => {
+  expect(readContact({ phone: '+1 502-555-0100;+1 502-555-0101', opening_hours: 'Mo-Su 06:00-22:00', 'addr:housenumber': '100', 'addr:street': 'Main Street', 'addr:city': 'Springfield' }))
+    .toEqual({ phone: '+1 502-555-0100', hours: 'Mo-Su 06:00-22:00', address: '100 Main Street, Springfield' });
+  expect(readContact({ phone: 'ask inside', opening_hours: 'unknown', 'addr:street': 'Main Street' })).toEqual({});
+});
+
+test('reads what else is there', () => {
+  expect(readFacilities({ opening_hours: '24/7', shop: 'convenience', compressed_air: 'yes', atm: 'no', 'payment:visa': 'yes', self_service: 'no' }))
+    .toEqual({ open24: true, store: true, air: true, atm: false, cards: true, selfService: false });
+  expect(readFacilities({ opening_hours: 'Mo-Su 06:00-22:00', shop: 'gas' })).toEqual({ open24: false });
 });

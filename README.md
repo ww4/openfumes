@@ -29,7 +29,7 @@ pnpm e2e         # a report, a pledge and a restart against a real relay, on thi
 pnpm --filter @openfumes/import-stations start
 ```
 
-This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside US state borders, works out [which are for trucks](docs/spec/openfumes-v1.md#truck-stops), and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract.
+This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside US state borders, reads [what each one has](docs/spec/openfumes-v1.md#what-a-station-has), and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract.
 
 ### Charger list
 
@@ -51,7 +51,7 @@ pnpm --filter @openfumes/scorer start
 | Route | Returns |
 | --- | --- |
 | `GET /v1/health` | Number of stored reports and the time of the last one |
-| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. `has=trucks,def` keeps those known to have each of `trucks`, `diesel`, `def`, `showers`, `toilets` |
+| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. `has=trucks,def` keeps those known to have each [facility](docs/spec/openfumes-v1.md#what-a-station-has) |
 | `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it. `has`, a list, narrows it the same way |
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
 | `POST /v1/route/chargers` with `from` and `to` | A driving route and the chargers within 2 km of it. `plug` and `fast` narrow it |
@@ -63,10 +63,12 @@ pnpm --filter @openfumes/scorer start
 | `GET /v1/pledgers/:pubkey` | How many pledges a person has open, has paid and has let lapse |
 | `GET /v1/people/:pubkey` | The name a participant uses on Nostr |
 | `GET /v1/station-names` | Names that two or more drivers agree on, for stations without one in OpenStreetMap |
+| `GET /v1/station-facilities` | What two or more drivers agree that stations have, where OpenStreetMap does not say so |
 | `GET /v1/passes` | The keys that sign passes for anonymous reports. `POST` gets passes |
 | `GET /v1/leaderboard` | Top 50 reporters |
 | `GET /v1/export/reports.ndjson` | Every stored report, in the order it was scored |
 | `GET /v1/export/names.ndjson` | Every name report, with the number of account moves before it |
+| `GET /v1/export/facilities.ndjson` | Every report of what a station has, with the number of account moves before it |
 | `GET /v1/export/charging.ndjson` | Every accepted report of a charging price, with the number of account moves before it |
 | `GET /v1/export/moves.ndjson` | Every account move, with the report it came after |
 | `GET /v1/export/references.ndjson` | Every reference price and when it took effect |

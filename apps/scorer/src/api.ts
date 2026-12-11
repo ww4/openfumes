@@ -75,7 +75,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   type Pots = ReturnType<typeof scorer.pledges.pots>;
   function view(station: Station, pots: Pots): StationView {
-    const { id, brand, lat, lon, region, facilities, truckPumps, clearanceIn } = station;
+    const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address } = station;
+    const { facilities, suggestions: facilitySuggestions } = scorer.facilities(id);
     const { name, source, suggestions, links } = scorer.naming(id);
     const time = now();
     const state = scorer.station(id);
@@ -90,7 +91,11 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       if (mills !== null) estimate[fuel] = mills;
     }
     const pot = pots.get(id);
-    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...(facilities && { facilities }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }), prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0 };
+    const optional = {
+      ...(Object.keys(facilities).length > 0 && { facilities }), ...(facilitySuggestions.length > 0 && { facilitySuggestions }),
+      ...(phone && { phone }), ...(hours && { hours }), ...(address && { address }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }),
+    };
+    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0 };
   }
 
   /**
@@ -99,7 +104,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
    */
   function stationsIn(box: Bbox, has: Facility[], pots: Pots): Station[] {
     return index.within(box).filter(
-      (s) => has.every((f) => s.facilities?.[f]) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)),
+      (s) => (has.length === 0 || has.every((f) => scorer.facilities(s.id).facilities[f])) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)),
     );
   }
 
@@ -319,6 +324,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   );
 
   api.get('/v1/station-names', () => scorer.confirmedNames());
+  api.get('/v1/station-facilities', () => scorer.confirmedFacilities());
 
   // Together these are everything needed to replay the scoring, besides the station list.
   const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? AND id NOT IN (SELECT id FROM blocked) AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq LIMIT ?');
@@ -342,6 +348,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     reply.type('application/x-ndjson').send(
       (halves.all() as { afterReport: number; json: string }[]).map((h) => `{"afterReport":${h.afterReport},"event":${h.json}}\n`).join(''),
     ),
+  );
+
+  api.get('/v1/export/facilities.ndjson', (_req, reply) =>
+    reply.type('application/x-ndjson').send(scorer.facilityReports.all().map((f) => JSON.stringify(f) + '\n').join('')),
   );
 
   api.get('/v1/export/names.ndjson', (_req, reply) =>

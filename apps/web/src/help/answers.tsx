@@ -154,6 +154,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         answer: (
           <>
             <p>If it is only called "Gas station", open it to suggest a name.</p>
+            <p>To say what a station has, such as restrooms, showers or room for semi trucks, open it and choose <strong>Add or correct what is here</strong>. It counts once two drivers agree.</p>
             <p>The stations come from OpenStreetMap, which anyone can correct. You can <Out href={LINKS.fixTheMap}>report a missing station or a wrong name there</Out>, and the change reaches OpenFumes when we next update our list.</p>
           </>
         ),

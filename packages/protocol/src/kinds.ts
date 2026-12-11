@@ -10,6 +10,8 @@ export const KIND_STATION_NAME = 3664;
 export const KIND_MOVE = 3665;
 /** What charging costs at a public charger */
 export const KIND_CHARGE_REPORT = 3666;
+/** What a station has, such as showers or room for trucks */
+export const KIND_FACILITIES = 3667;
 /** Defined by NIP-09 and NIP-57 */
 export const KIND_DELETION = 5;
 export const KIND_ZAP_REQUEST = 9734;

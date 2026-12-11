@@ -1,14 +1,15 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseMove, parseReport, parseStationName, stationGeohash,
-  type ChargePoints, type Charger, type ChargerId, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
+  buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
+  type ChargePoints, type Charger, type ChargerId, type Facilities, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
-  applyChargeReport, applyMove, applyName, applyReport, confirmedNames, currentCosts, currentKey, emptyState, keysOf, RULES_VERSION, stationNaming, stationState, totals,
-  type ApplyResult, type CurrentCost, type ScoringContext, type ScoringState, type StationNaming,
+  applyChargeReport, applyFacilities, applyMove, applyName, applyReport, confirmedFacilities, confirmedNames, currentCosts, currentKey, emptyState, keysOf, RULES_VERSION, stationFacilities, stationNaming, stationState, totals,
+  type ApplyResult, type CurrentCost, type ScoringContext, type ScoringState, type StationFacilities, type StationNaming,
 } from '@openfumes/scoring';
 import { verifiedSymbol, verifyEvent, type Event, type EventTemplate } from 'nostr-tools/pure';
 import { ChargeBook, isReportable } from './charging.js';
 import type { Db } from './db.js';
+import { FacilityBook } from './facilities.js';
 import type { ProviderLookup } from './lightning.js';
 import { MoveBook } from './moves.js';
 import { isUnnamed, NameBook } from './names.js';
@@ -54,6 +55,7 @@ export class Scorer {
   readonly moves: MoveBook;
   readonly names: NameBook;
   readonly charges: ChargeBook;
+  readonly facilityReports: FacilityBook;
   readonly passes: PassBook;
   readonly #store: (event: Event, report: Report, result: ApplyResult) => PublishedClaim[];
   readonly #exists: (id: string) => boolean;
@@ -75,6 +77,7 @@ export class Scorer {
     this.moves = new MoveBook(db);
     this.names = new NameBook(db);
     this.charges = new ChargeBook(db);
+    this.facilityReports = new FacilityBook(db);
     this.passes = new PassBook(db, deps.now);
     const report = db.prepare('INSERT INTO reports (id, pubkey, created_at, json, anonymous) VALUES (?, ?, ?, ?, ?)');
     const line = db.prepare('INSERT INTO line_results (report_id, fuel, payment, accepted, reason) VALUES (?, ?, ?, ?, ?)');
@@ -97,7 +100,7 @@ export class Scorer {
 
   /**
    * Rebuild the state in memory from the stored reports, in the order they were first scored. Publishes nothing. Gas
-   * prices, names and charging prices do not affect each other, so only their order around the moves matters. A stored
+   * prices, names, facilities and charging prices do not affect each other, so only their order around the moves matters. A stored
    * event that can no longer be used is left out and logged, because prices without it are better than no prices.
    */
   replay(): void {
@@ -113,7 +116,7 @@ export class Scorer {
       }
     };
     const moves = this.moves.all();
-    const [names, charges] = [this.names.all(), this.charges.all()];
+    const [names, charges, facilities] = [this.names.all(), this.charges.all(), this.facilityReports.all()];
     const othersBefore = (moveSeq: number) => {
       const next = (log: typeof names) => {
         if (!log[0] || log[0].afterMove >= moveSeq) return null;
@@ -126,6 +129,9 @@ export class Scorer {
       }
       for (let event = next(charges); event; event = next(charges)) {
         use('charging report', event, () => applyChargeReport(this.#state, parsedOrThrow(parseChargeReport(event))).state);
+      }
+      for (let event = next(facilities); event; event = next(facilities)) {
+        use('facility report', event, () => applyFacilities(this.#state, parsedOrThrow(parseFacilities(event))));
       }
     };
     const moveBefore = (seq: number) => {
@@ -146,7 +152,7 @@ export class Scorer {
     othersBefore(Infinity);
   }
 
-  /** Handle an event that just arrived: a report, a station's name, a charging price, a pledge, a deletion, half of an account move or a zap receipt. */
+  /** Handle an event that just arrived: a report, a station's name, what it has, a charging price, a pledge, a deletion, half of an account move or a zap receipt. */
   async handleEvent(event: Event): Promise<IngestOutcome> {
     const ingested = this.#tryIngest(event, true);
     await this.#publishResults(ingested);
@@ -249,6 +255,17 @@ export class Scorer {
     return newest ? { ...naming, name: newest.name, source: 'driver' } : { ...naming, source: null };
   }
 
+  /** What a station has: what two or more drivers agree on, or else what OpenStreetMap says. */
+  facilities(id: StationId): { facilities: Facilities; suggestions: StationFacilities['suggestions'] } {
+    const { confirmed, suggestions } = stationFacilities(this.#state, id);
+    return { facilities: { ...this.#deps.ctx.stations.get(id)?.facilities, ...confirmed }, suggestions };
+  }
+
+  /** What two or more drivers agree on that OpenStreetMap does not say, or says otherwise. */
+  confirmedFacilities(): ReturnType<typeof confirmedFacilities> {
+    return confirmedFacilities(this.#state).filter(({ stationId, facility, has }) => this.#deps.ctx.stations.get(stationId)?.facilities?.[facility] !== has);
+  }
+
   /** What drivers say charging costs at a charger. */
   costs(id: ChargerId): CurrentCost[] {
     return currentCosts(this.#state, id);
@@ -293,7 +310,7 @@ export class Scorer {
     if (this.#isBlocked(event)) return { outcome: 'blocked' };
     if (event.kind === KIND_DELETION) return { outcome: this.pledges.cancel(event, (key) => this.currentKey(key)) ? 'processed' : 'invalid' };
     if (event.kind === KIND_ZAP_RECEIPT) return { outcome: this.#keepReceipt(event) ? 'processed' : 'invalid' };
-    if (this.#exists(event.id) || this.pledges.has(event.id) || this.names.has(event.id) || this.charges.has(event.id)) return { outcome: 'duplicate' };
+    if (this.#exists(event.id) || this.pledges.has(event.id) || this.names.has(event.id) || this.charges.has(event.id) || this.facilityReports.has(event.id)) return { outcome: 'duplicate' };
 
     const ahead = event.created_at - this.#deps.now();
     const badClock = ahead > MAX_CLOCK_DIFFERENCE_S || (live && ahead < -MAX_CLOCK_DIFFERENCE_S);
@@ -307,6 +324,7 @@ export class Scorer {
     }
     if (event.kind === KIND_STATION_NAME) return badClock ? { outcome: 'dropped_clock' } : this.#name(event);
     if (event.kind === KIND_CHARGE_REPORT) return badClock ? { outcome: 'dropped_clock' } : this.#charge(event);
+    if (event.kind === KIND_FACILITIES) return { outcome: badClock ? 'dropped_clock' : this.#keepFacilities(event) ? 'processed' : 'invalid' };
     const parsed = parseReport(event);
     if (!parsed.ok) return { outcome: 'invalid' };
     if (badClock) return { outcome: 'dropped_clock' };
@@ -329,6 +347,16 @@ export class Scorer {
     this.names.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event, awards);
     this.#state = state;
     return { outcome: 'processed', createdAt: parsed.value.createdAt, awards };
+  }
+
+  /** Take in what someone says a station has. False when it cannot be used. */
+  #keepFacilities(event: Event): boolean {
+    const parsed = parseFacilities(event);
+    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey || !this.#deps.ctx.stations.has(parsed.value.stationId)) return false;
+    const state = applyFacilities(this.#state, parsed.value);
+    this.facilityReports.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event);
+    this.#state = state;
+    return true;
   }
 
   /** Take in what charging costs at a charger. */

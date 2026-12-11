@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildChargeReportTemplate, buildMoveTemplate, buildPledgeTemplate, buildPointsTemplate, buildReportTemplate, buildStationNameTemplate, UNNAMED } from '@openfumes/protocol';
+import { buildChargeReportTemplate, buildFacilitiesTemplate, buildMoveTemplate, buildPledgeTemplate, buildPointsTemplate, buildReportTemplate, buildStationNameTemplate, UNNAMED } from '@openfumes/protocol';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import { SimplePool } from '../src/nostr.js';
 import type { ChargerView, ClaimView, ReporterView, StationView } from '../src/views.js';
@@ -165,6 +165,15 @@ try {
     await reporter('second', (r) => r.points === 18);
   });
 
+  await step('what a station has counts when two people agree', async () => {
+    const say = (key: Uint8Array) =>
+      send(finalizeEvent(buildFacilitiesTemplate({ stationId: STATION.id, lat, lon, facilities: { showers: true }, forOsm: true, createdAt: now() }), key));
+    await say(keys.first);
+    await eventually<StationView[]>(BOX, (s) => first(s).facilitySuggestions?.[0]?.facility === 'showers');
+    await say(keys.second);
+    await eventually<StationView[]>(`${BOX}&has=showers`, (s) => first(s).facilities?.showers === true);
+  });
+
   await step('a receipt that differs from the pump sets the price and warns about the pump', async () => {
     const at = now();
     await send(finalizeEvent(buildReportTemplate({ stationId: STATION.id, lat, lon, observedAt: at, createdAt: at, prices: [{ fuel: 'premium', mills: 3099, payment: 'credit', evidence: 'receipt', pumpMills: 3899 }] }), keys.buyer));
@@ -216,6 +225,7 @@ try {
     await reporter('next', (r) => r.points === 35);
     await reporter('second', (r) => r.points === 48);
     await eventually<object[]>('/station-names', (names) => names.length === 1);
+    await eventually<object[]>('/station-facilities', (found) => found.length === 1);
   });
 
   await step('the example app in the developer guide publishes a price that counts', async () => {

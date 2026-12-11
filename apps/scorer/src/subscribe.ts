@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { KIND_CHARGE_REPORT, KIND_DELETION, KIND_MOVE, KIND_PLEDGE, KIND_REPORT, KIND_STATION_NAME, KIND_ZAP_RECEIPT } from '@openfumes/protocol';
+import { KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_REPORT, KIND_STATION_NAME, KIND_ZAP_RECEIPT } from '@openfumes/protocol';
 import type { Event, Filter } from 'nostr-tools';
 import { Relay } from './nostr.js';
 
@@ -11,7 +11,7 @@ const OVERLAP_S = 600;
 const RECEIPT_OVERLAP_S = 86_400;
 
 const filters = (since: number): Filter[] => [
-  { kinds: [KIND_REPORT, KIND_STATION_NAME, KIND_CHARGE_REPORT, KIND_PLEDGE, KIND_MOVE, KIND_DELETION], since },
+  { kinds: [KIND_REPORT, KIND_STATION_NAME, KIND_FACILITIES, KIND_CHARGE_REPORT, KIND_PLEDGE, KIND_MOVE, KIND_DELETION], since },
   { kinds: [KIND_ZAP_RECEIPT], since: Math.max(0, since - RECEIPT_OVERLAP_S) },
 ];
 

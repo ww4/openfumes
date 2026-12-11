@@ -389,17 +389,56 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
 
 **Replaying.** Names and prices do not affect each other. `GET /v1/export/names.ndjson` gives each name report with the number of account moves before it. A name that has since reached OpenStreetMap still counts for points.
 
-## Truck stops
+## What a station has
 
-The station list also has what OpenStreetMap says about room for semi trucks, DEF, showers, restrooms and the height of the roof. `GET /v1/stations` gives these as `facilities` and `clearanceIn`, and `has=trucks` asks only for stations that trucks can use. What nobody has tagged is left out, which is not the same as `false`.
+The station list has what OpenStreetMap says about each station, and drivers can confirm or correct it. `GET /v1/stations` gives it as `facilities`, where each is true or false. What nobody knows is left out, which is not the same as `false`. `has=trucks,def` asks only for stations that have each of these.
 
-| Here | Tags in OpenStreetMap |
+| Facility | Tags in OpenStreetMap |
 | --- | --- |
 | `trucks` | [`hgv`](https://wiki.openstreetmap.org/wiki/Key:hgv) is `yes`, `designated` or `only`, or `fuel:HGV_diesel=yes` |
 | `diesel` | `fuel:diesel`, `fuel:HGV_diesel=yes` |
 | `def` | `fuel:adblue`, `fuel:DEF` |
-| `showers`, `toilets` | `shower`, `toilets` |
-| `clearanceIn` | `maxheight`, in inches |
+| `open24` | `opening_hours=24/7` |
+| `store` | `shop` is `convenience`, or another kind that sells food |
+| `toilets`, `showers` | `toilets`, `shower` |
+| `air` | `compressed_air` |
+| `carWash`, `atm` | `car_wash`, `atm` |
+| `payAtPump` | None, so it is known only from drivers |
+| `cards`, `cash` | `payment:cards` or one for a kind of card, `payment:cash` |
+| `selfService` | `self_service` |
+
+`phone`, `hours` (as in `opening_hours`), `address` and `clearanceIn` (`maxheight`, in inches) come from OpenStreetMap only.
+
+### Kind 3667: what a driver saw
+
+```json
+{
+  "kind": 3667,
+  "content": "",
+  "tags": [
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
+    ["g", "dngy5k"],
+    ["facility", "trucks", "yes"],
+    ["facility", "showers", "no"],
+    ["contribute", "osm"],
+    ["client", "openfumes"],
+    ["t", "openfumes"],
+    ["alt", "What a gas station has: trucks yes, showers no"]
+  ]
+}
+```
+
+- `facility`: one or more, each from the table above and at most once, with `yes` or `no`. Only for what the person has seen there.
+- `contribute`: optional. `osm` says that the person agrees to their answers being added to OpenStreetMap under its [Contributor Terms](https://osmfoundation.org/wiki/Licence/Contributor_Terms). An app must ask before it adds this.
+- `t`: optional, always `openfumes`, so that these events can be found on relays that carry everything.
+- `i`, `k` and `g` are as in a price report. The date must be within 10 minutes of when the event arrives.
+
+**When it counts.** Each person has one vote on each facility of a station, and a later one replaces it. Once two people say the same, it counts, also against OpenStreetMap. The opposite takes its place only when more people say so. Until then `facilitySuggestions` has what single drivers say. The app shows it, marked as the word of one driver, but `has` does not count it.
+
+There are no points for this, so making up answers earns nothing. `GET /v1/station-facilities` lists what is confirmed and not yet in OpenStreetMap. `forOsm` counts the people who agreed to it being added there.
+
+### Truck stops
 
 **One truck stop, several stations.** Most truck stops are drawn as two stations: the car pumps, which have the name and `hgv=no`, and the truck pumps, which often have no name. Often a `highway=services` area is drawn around both. The import joins them:
 

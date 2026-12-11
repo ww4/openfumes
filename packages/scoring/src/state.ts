@@ -1,10 +1,11 @@
 import {
   FUELS, stationGeohash,
-  type ChargeCost, type Fuel, type Payment, type PointsAward, type PriceLine, type Report, type StationId, type StationState,
+  type ChargeCost, type Facility, type Fuel, type Payment, type PointsAward, type PriceLine, type Report, type StationId, type StationState,
 } from '@openfumes/protocol';
 import { Map as ImmutableMap, Set as ImmutableSet } from 'immutable';
 import { judgeLine, priceBand } from './accept.js';
 import { MAX_KEYS_PER_PERSON } from './constants.js';
+import type { FacilityTally } from './facilities.js';
 import { freshness } from './freshness.js';
 import { checkPump, rank, sameMills, withoutWrong, type PumpWarning } from './pump.js';
 import { changed, follow, latestHistory, type KeyHistory, type Track } from './track.js';
@@ -36,6 +37,7 @@ export interface ScoringState {
   /** By `trackKey` */
   readonly pumps: ImmutableMap<string, PumpWarning>;
   readonly names: ImmutableMap<StationId, Naming>;
+  readonly facilities: ImmutableMap<StationId, Partial<Record<Facility, FacilityTally>>>;
   /** What charging costs, by charger and speed, and each key's history with it */
   readonly charging: ImmutableMap<string, Track<ChargeCost>>;
   readonly chargingHistory: ImmutableMap<string, KeyHistory>;
@@ -56,7 +58,7 @@ const PAYMENTS: readonly Payment[] = ['credit', 'cash'];
 
 export function emptyState(): ScoringState {
   return {
-    tracks: ImmutableMap(), history: ImmutableMap(), geohashes: ImmutableMap(), totals: ImmutableMap(), movedTo: ImmutableMap(), earlier: ImmutableMap(), names: ImmutableMap(), pumps: ImmutableMap(),
+    tracks: ImmutableMap(), history: ImmutableMap(), geohashes: ImmutableMap(), totals: ImmutableMap(), movedTo: ImmutableMap(), earlier: ImmutableMap(), names: ImmutableMap(), facilities: ImmutableMap(), pumps: ImmutableMap(),
     charging: ImmutableMap(), chargingHistory: ImmutableMap(), usedPasses: ImmutableSet(),
   };
 }

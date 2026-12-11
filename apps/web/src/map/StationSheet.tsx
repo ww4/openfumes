@@ -14,11 +14,13 @@ interface Props {
   onPledge: () => void;
   /** Asks for the station's name, when there is something to ask */
   children?: ReactNode;
+  /** For correcting what the station has */
+  facts?: ReactNode;
   onClose: () => void;
   now: () => number;
 }
 
-export function StationSheet({ station, onReport, onPledge, onClose, now, children }: Props) {
+export function StationSheet({ station, onReport, onPledge, onClose, now, children, facts }: Props) {
   const prices = station.prices.filter((p) => p.freshness !== 'expired');
   return (
     <section className="stack" aria-label={station.name}>
@@ -65,12 +67,12 @@ export function StationSheet({ station, onReport, onPledge, onClose, now, childr
         })}
       </dl>
 
-      <StationFacts station={station} />
       <button type="button" className="button" onClick={onReport}>Report prices</button>
       <div className="actions">
         <button type="button" className="button secondary" onClick={onPledge}>Pledge sats</button>
         <a className="button secondary" href={directionsUrl(station.lat, station.lon, station.name)}>Directions</a>
       </div>
+      <StationFacts station={station}>{facts}</StationFacts>
       {children}
     </section>
   );

@@ -1,4 +1,4 @@
-import { buildChargeReportTemplate, buildReportTemplate, buildStationNameTemplate, type ChargeCost, type ChargerId, type NameEvidence, type PriceLine, type Speed, type StationId } from '@openfumes/protocol';
+import { buildChargeReportTemplate, buildFacilitiesTemplate, buildReportTemplate, buildStationNameTemplate, type ChargeCost, type ChargerId, type Facilities, type NameEvidence, type PriceLine, type Speed, type StationId } from '@openfumes/protocol';
 import { MAX_OBSERVED_AGE_S } from '@openfumes/scoring';
 import { get, update } from 'idb-keyval';
 import { finalizeEvent, type Event } from 'nostr-tools/pure';
@@ -33,6 +33,17 @@ export interface NameDraft {
   evidence: NameEvidence;
 }
 
+/** What someone saw at a station, waiting to be sent */
+export interface FacilitiesDraft {
+  localId: string;
+  stationId: StationId;
+  lat: number;
+  lon: number;
+  observedAt: number;
+  facilities: Facilities;
+  forOsm: boolean;
+}
+
 /** A charging price waiting to be sent */
 export interface ChargeDraft {
   localId: string;
@@ -45,7 +56,7 @@ export interface ChargeDraft {
   cost: ChargeCost;
 }
 
-export type Draft = ReportDraft | NameDraft | ChargeDraft;
+export type Draft = ReportDraft | NameDraft | FacilitiesDraft | ChargeDraft;
 
 const KEY = 'outbox';
 
@@ -81,6 +92,7 @@ export function flush(
 
 function toTemplate(draft: Draft, createdAt: number) {
   if ('cost' in draft) return buildChargeReportTemplate({ ...draft, createdAt });
+  if ('facilities' in draft) return buildFacilitiesTemplate({ ...draft, createdAt });
   if ('name' in draft) return buildStationNameTemplate({ ...draft, createdAt });
   const { stationId, lat, lon, observedAt, prices, stationName } = draft;
   return buildReportTemplate({ stationId, lat, lon, observedAt, prices, stationName, createdAt });

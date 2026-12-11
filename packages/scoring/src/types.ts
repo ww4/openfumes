@@ -16,6 +16,11 @@ export interface Station {
   clearanceIn?: number;
   /** Set when these are only some of the pumps of another station, which then stands for both */
   partOf?: StationId;
+  phone?: string;
+  /** Opening hours as OpenStreetMap writes them: https://wiki.openstreetmap.org/wiki/Key:opening_hours */
+  hours?: string;
+  /** Street and town, such as `100 Main Street, Springfield` */
+  address?: string;
 }
 
 /** One person's word for what a station is called. */

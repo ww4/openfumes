@@ -19,6 +19,10 @@ export interface Area {
 const PUMPS_APART_M = 100;
 const M_PER_DEGREE = 111_195;
 
+/** Opening hours that name a time. Others are `unknown`, or a note. */
+const HOURS = /^24\/7$|\d{1,2}:\d\d/;
+const ALWAYS = /^(24\/7|(Mo-Su )?00:00-24:00)$/;
+const SHOPS = new Set(['convenience', 'kiosk', 'general', 'supermarket', 'deli', 'food']);
 const YES = new Set(['yes', 'designated', 'only', 'customers', 'customer', 'permissive', 'separate']);
 
 /** What the tags say a place has. https://wiki.openstreetmap.org/wiki/Tag:amenity%3Dfuel */
@@ -36,9 +40,28 @@ export function readFacilities(tags: Tags): Facilities {
     trucks: fastDiesel || says('hgv'),
     diesel: fastDiesel || says('fuel:diesel'),
     def: says('fuel:adblue', 'fuel:DEF', 'fuel:def', 'fuel:adblue:canister'),
-    showers: says('shower'),
+    open24: HOURS.test(tags.opening_hours ?? '') ? ALWAYS.test(tags.opening_hours!) : undefined,
+    store: SHOPS.has(tags.shop ?? '') || says('shop'),
     toilets: says('toilets'),
+    showers: says('shower'),
+    air: says('compressed_air'),
+    carWash: says('car_wash'),
+    atm: says('atm'),
+    cards: says('payment:cards', 'payment:credit_cards', 'payment:debit_cards', 'payment:visa', 'payment:mastercard'),
+    cash: says('payment:cash'),
+    selfService: says('self_service'),
   });
+}
+
+/** How to reach a place, and when it is open. */
+export function readContact(tags: Tags): Pick<Station, 'phone' | 'hours' | 'address'> {
+  const phone = (tags.phone ?? tags['contact:phone'])?.split(/[;,]/)[0]!.trim();
+  const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
+  return {
+    ...(phone && /^\+?[\d\s().-]{10,20}$/.test(phone) && { phone }),
+    ...(HOURS.test(tags.opening_hours ?? '') && { hours: tags.opening_hours! }),
+    ...(tags['addr:street'] && tags['addr:city'] && { address: `${street}, ${tags['addr:city']}` }),
+  };
 }
 
 /** Read `maxheight` in inches, rounded down. A bare number is in metres. Null when it is missing or makes no sense. */
@@ -122,6 +145,7 @@ function describe(place: Place, neighbours: Place[]): Partial<Station> {
   const brand = area?.tags.brand;
   const nameless = isNameless(station) && brand !== undefined && neighbours.every((n) => isNameless(n.station));
   return {
+    ...readContact({ ...area?.tags, ...place.tags }),
     ...(nameless && { name: area?.tags.name || brand, brand }),
     ...(Object.keys(facilities).length > 0 && { facilities }),
     ...(truckPart && { truckPumps: { lat: truckPart.station.lat, lon: truckPart.station.lon } }),

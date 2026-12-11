@@ -1,4 +1,4 @@
-import { FUELS, type Fuel, type NameEvidence } from '@openfumes/protocol';
+import { FUELS, type Facilities, type Fuel, type NameEvidence } from '@openfumes/protocol';
 import { stockUp } from './anonymous/passes.js';
 import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -27,6 +27,7 @@ import { currentPosition, distanceM } from './position.js';
 import { Faq } from './help/Faq.js';
 import { copyBackupKey } from './profile/Account.js';
 import { Profile } from './profile/Profile.js';
+import { FacilitiesForm } from './report/FacilitiesForm.js';
 import { NameStation } from './report/NameStation.js';
 import { ReportForm } from './report/ReportForm.js';
 import { shareReport } from './report/share.js';
@@ -181,6 +182,11 @@ export function App() {
     <NameStation key={station.id} station={station} mine={mine} receiptName={receiptName} onName={(name, evidence) => nameStation(station, name, evidence)} />
   );
 
+  async function reportFacilities(station: StationView, facilities: Facilities) {
+    await enqueue({ localId: crypto.randomUUID(), stationId: station.id, lat: station.lat, lon: station.lon, observedAt: unixNow(), facilities, forOsm: true });
+    return identity ? send(identity) : { left: 1 };
+  }
+
   async function reportCharge({ id, name, lat, lon }: ChargerView, answer: ChargeAnswer) {
     await enqueue({ localId: crypto.randomUUID(), chargerId: id, chargerName: name, lat, lon, observedAt: unixNow(), ...answer });
     return identity ? send(identity) : { left: 1 };
@@ -311,6 +317,7 @@ export function App() {
             onReport={() => report(refreshed(open.station))}
             onPledge={() => setOpen({ kind: 'pledge', station: open.station })}
             onClose={() => setOpen(null)}
+            facts={<FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} onSend={(answers) => reportFacilities(open.station, answers)} />}
           >
             {askName(refreshed(open.station))}
           </StationSheet>

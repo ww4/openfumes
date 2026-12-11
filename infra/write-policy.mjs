@@ -5,8 +5,8 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-/** Reports, pledges, station names, charging prices and account moves, which anyone may send if the date is right */
-const DATED_KINDS = new Set([3660, 3662, 3664, 3665, 3666]);
+/** Reports, pledges, station names, facilities, charging prices and account moves, which anyone may send if the date is right */
+const DATED_KINDS = new Set([3660, 3662, 3664, 3665, 3666, 3667]);
 /** A promise to pay whoever the scorer says won */
 const PLEDGE = 3662;
 /** Says that a pledger is about to pay a claim (kind 3663), so that their other devices do not pay it too */

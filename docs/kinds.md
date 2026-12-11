@@ -11,7 +11,7 @@ Every Nostr event has a kind, a number that says what it is. Nobody hands these 
 | 3664 | Station name | 1577 |
 | 3665 | Account move | 1578 |
 | 3666 | Charging price report | 1579 |
-| 3667 | What a station has (planned) | |
+| 3667 | What a station has | |
 | 33660 | Station price | 31573 |
 
 3668, 3669 and 33661 to 33669 are kept for later, except 33667, which has a few events from a post scheduler.

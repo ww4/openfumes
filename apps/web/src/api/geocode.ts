@@ -32,7 +32,8 @@ export async function findPlaces(text: string, signal?: AbortSignal): Promise<Pl
  * The street and town a station is on, or null if unknown. Only about a quarter of stations have an address in
  * OpenStreetMap, so this asks the place search what is at its position. Answers are kept.
  */
-export async function findAddress({ id, lat, lon }: StationView): Promise<string | null> {
+export async function findAddress({ id, lat, lon, address: known }: StationView): Promise<string | null> {
+  if (known) return known;
   const key = `address ${id}`;
   const saved = await readCache<string | null>(key);
   if (saved) return saved.data;

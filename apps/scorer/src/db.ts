@@ -55,6 +55,16 @@ export function openDb(path: string): Db {
       points INTEGER NOT NULL,
       reason TEXT NOT NULL
     );
+    -- What drivers say stations have, each taken in after the move numbered after_move
+    CREATE TABLE IF NOT EXISTS facility_reports (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      pubkey TEXT NOT NULL,
+      station_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      after_move INTEGER NOT NULL,
+      json TEXT NOT NULL
+    );
     -- Reports of what charging costs, each scored after the move numbered after_move
     CREATE TABLE IF NOT EXISTS charge_reports (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,

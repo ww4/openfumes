@@ -82,16 +82,19 @@ test('warns about a pump that showed one price and charged another', () => {
 });
 
 test('says what a truck stop has, and the way to its truck pumps', () => {
-  show({ ...base, facilities: { trucks: true, def: true, showers: false }, truckPumps: { lat: 38.6, lon: -89.9 }, clearanceIn: 174 });
-  const facts = screen.getByRole('region', { name: 'What is here' });
-  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Semi trucks', 'DEF', 'No showers', 'Truck pump clearance 14′ 6″']);
+  show({ ...base, facilities: { trucks: true, def: true, showers: false }, facilitySuggestions: [{ facility: 'atm', has: true, by: 'x' }], truckPumps: { lat: 38.6, lon: -89.9 }, clearanceIn: 174, phone: '+1-502-555-0100', hours: 'Mo-Su 06:00-22:00' });
+  const facts = screen.getByRole('region', { name: 'At this station' });
+  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Semi trucks', 'DEF', 'No showers', 'ATMOne driver says']);
+  expect(facts.textContent).toContain('Truck pump clearance 14′ 6″');
+  expect(facts.textContent).toContain('Daily 6 AM to 10 PM');
+  expect(screen.getByRole('link', { name: '(502) 555-0100' }).getAttribute('href')).toBe('tel:+15025550100');
   expect(screen.getByRole('link', { name: 'Directions to the truck pumps' }).getAttribute('href')).toContain('38.6');
   expect(screen.getByRole('link', { name: 'OpenStreetMap' }).getAttribute('href')).toBe('https://www.openstreetmap.org/node/1');
 });
 
 test('says nothing about facilities when nothing is known', () => {
   show(base);
-  expect(screen.queryByRole('region', { name: 'What is here' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'At this station' })).toBeNull();
 });
 
 test('a station known to sell DEF has a line for its price', () => {

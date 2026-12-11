@@ -55,6 +55,9 @@ export const NAME_SUGGESTIONS_SHOWN = 3;
 /** How many pages are linked as evidence for a name */
 export const NAME_LINKS_SHOWN = 3;
 
+/** What a station has counts as known from drivers once this many people say the same */
+export const FACILITY_CONFIRM_PEOPLE = 2;
+
 /** Charging prices change far less often than gas prices, so they stay good for longer. */
 export const CHARGE_FRESH_S = 604_800; // 7 days
 export const CHARGE_AGING_S = 2_592_000; // 30 days
