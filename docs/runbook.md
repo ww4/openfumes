@@ -67,6 +67,23 @@ Run the import again and then `infra/release.sh`, which copies the new list. Sta
 
 Chargers come from another list: `pnpm --filter @openfumes/import-stations chargers`, then `infra/release.sh`. It is updated daily at the source, so refresh it more often than the stations.
 
+## Blocking someone
+
+On the NixOS server, as root:
+
+| Command | What it does |
+| --- | --- |
+| `openfumes-block` | Lists who and what is blocked |
+| `openfumes-block osm:node/123` | Shows the names drivers gave a station, with the event and the key of each |
+| `openfumes-block <npub or hex> [why]` | Blocks a person by their key, or a single event |
+| `openfumes-block --undo <npub or hex>` | Takes that back |
+
+Blocking a person covers every key they moved to or from. Their prices, names, pledges and points stop counting, the relay deletes their events and refuses new ones, and nobody is asked to pay them. A pledge they had won stays closed. The scorer keeps what they sent, so undoing it brings their reports back, but not their events on the relay.
+
+Elsewhere, put the keys and events in a file, one on each line, and set `BLOCKED_PATH` to it for the scorer and the relay. Restart both after a change.
+
+A new key costs nothing, so this stops a person who keeps one, not one who makes another.
+
 ## Pledges
 
 - **What the server stores:** pledges, which report won each one, and whether a valid zap receipt has arrived. All of it is public.

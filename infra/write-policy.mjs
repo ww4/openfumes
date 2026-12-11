@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decides which events the relay stores. strfry runs this as a plugin: one JSON request per line in, one decision out.
 // https://github.com/hoytech/strfry/blob/master/docs/plugins.md
-import { realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -21,8 +21,15 @@ const MAX_CLOCK_DIFFERENCE_S = 600;
 /** Events arriving over the network. The others, such as Import, are started by whoever runs the relay. */
 const LIVE_SOURCES = new Set(['IP4', 'IP6']);
 
-export function decide({ event, receivedAt, sourceType }, scorerPubkey) {
+/** The keys and events whoever runs the relay has shut out: one on each line, then whatever notes. */
+export function readBlocked(path) {
+  if (!path || !existsSync(path)) return new Set();
+  return new Set(readFileSync(path, 'utf8').split('\n').map((line) => line.trim().split(/\s/)[0]).filter((entry) => /^[0-9a-f]{64}$/.test(entry)));
+}
+
+export function decide({ event, receivedAt, sourceType }, scorerPubkey, blocked = new Set()) {
   const reject = (msg) => ({ id: event.id, action: 'reject', msg });
+  if (blocked.has(event.pubkey) || blocked.has(event.id)) return reject('blocked: this server does not take events from this account');
   if (DATED_KINDS.has(event.kind)) {
     const difference = Math.abs(event.created_at - receivedAt);
     if (LIVE_SOURCES.has(sourceType) && difference > MAX_CLOCK_DIFFERENCE_S) {
@@ -75,9 +82,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
     process.exit(1);
   }
   const isAllowed = limiter();
+  const blocked = readBlocked(process.env.BLOCKED_PATH);
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
-    const decision = decide(request, scorerPubkey);
+    const decision = decide(request, scorerPubkey, blocked);
     if (decision.action === 'accept' && !isAllowed(request)) {
       console.log(JSON.stringify({ id: request.event.id, action: 'reject', msg: 'rate-limited: too many events. Try again in 10 minutes' }));
     } else {

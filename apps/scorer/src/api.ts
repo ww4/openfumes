@@ -307,7 +307,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   api.get('/v1/station-names', () => scorer.confirmedNames());
 
   // Together these are everything needed to replay the scoring, besides the station list.
-  const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? ORDER BY seq LIMIT ?');
+  const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? AND id NOT IN (SELECT id FROM blocked) AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq LIMIT ?');
   function* reports() {
     // In pages, because an open query would block the scorer from storing reports while a slow client downloads.
     for (let after = 0; ; ) {

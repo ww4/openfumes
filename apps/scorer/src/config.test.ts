@@ -17,6 +17,7 @@ test('reads required values and fills in defaults', () => {
     dbPath: '../../data/scorer.sqlite',
     stationsPath: '../../data/stations.ndjson',
     chargersPath: '../../data/chargers.ndjson',
+    blockedPath: null,
     host: '127.0.0.1',
     port: 4180,
   });

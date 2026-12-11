@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { KIND_ZAP_RECEIPT } from '@openfumes/protocol';
 import { getPublicKey } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
+import { block, loadBlocked } from './blocked.js';
 import { loadConfig } from './config.js';
 import { openDb } from './db.js';
 import { Scorer } from './ingest.js';
@@ -60,6 +61,7 @@ const scorer = new Scorer({
   chargers,
   publish: makePublisher(config.relayUrls, secretKey),
 });
+block(db, loadBlocked(config.blockedPath), scorer.moves.all());
 scorer.replay();
 
 const newest = db

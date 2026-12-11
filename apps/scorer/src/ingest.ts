@@ -23,7 +23,7 @@ const MAX_CLOCK_DIFFERENCE_S = 600;
 /** How many events that could not be stored are kept to try again. A full disk is the likely reason, and a restart reads them from the relay anyway. */
 const MAX_FAILED = 1000;
 
-export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock' | 'failed';
+export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock' | 'failed' | 'blocked';
 
 export interface ScorerDeps {
   db: Db;
@@ -57,6 +57,7 @@ export class Scorer {
   readonly passes: PassBook;
   readonly #store: (event: Event, report: Report, result: ApplyResult) => PublishedClaim[];
   readonly #exists: (id: string) => boolean;
+  readonly #isBlocked: (event: Event) => boolean;
   #state: ScoringState = emptyState();
   /** `created_at` of the last price event published for each station since startup */
   readonly #publishedAt = new Map<StationId, number>();
@@ -88,6 +89,8 @@ export class Scorer {
     });
     const exists = db.prepare('SELECT 1 FROM reports WHERE id = ?');
     this.#exists = (id) => exists.get(id) !== undefined;
+    const blocked = db.prepare('SELECT 1 FROM blocked WHERE id IN (?, ?)');
+    this.#isBlocked = (event) => blocked.get(event.id, event.pubkey) !== undefined;
   }
 
   /**
@@ -98,12 +101,13 @@ export class Scorer {
   replay(): void {
     this.#state = emptyState();
     this.#skipped = 0;
-    const use = (what: string, { id }: Event, apply: () => ScoringState) => {
+    const use = (what: string, event: Event, apply: () => ScoringState) => {
+      if (this.#isBlocked(event)) return;
       try {
         this.#state = apply();
       } catch (error) {
         this.#skipped++;
-        console.error(`Left out stored ${what} ${id}:`, error);
+        console.error(`Left out stored ${what} ${event.id}:`, error);
       }
     };
     const moves = this.moves.all();
@@ -265,6 +269,7 @@ export class Scorer {
 
   /** Everything up to the stored result happens without awaiting, so reports are scored strictly one at a time. */
   #ingest(event: Event, live: boolean): Ingested {
+    if (this.#isBlocked(event)) return { outcome: 'blocked' };
     if (event.kind === KIND_DELETION) return { outcome: this.pledges.cancel(event, (key) => this.currentKey(key)) ? 'processed' : 'invalid' };
     if (event.kind === KIND_ZAP_RECEIPT) return { outcome: this.#keepReceipt(event) ? 'processed' : 'invalid' };
     if (this.#exists(event.id) || this.pledges.has(event.id) || this.names.has(event.id) || this.charges.has(event.id)) return { outcome: 'duplicate' };
@@ -323,6 +328,7 @@ export class Scorer {
     if (!parsed.ok) return false;
     const { from, to } = parsed.value;
     if ([from, to].includes(this.#deps.ctx.scorerPubkey)) return false;
+    if ([from, to].some((pubkey) => this.#isBlocked({ ...event, pubkey }))) return false;
     const next = applyMove(this.#state, from, to);
     if (!next) return false;
     if (!this.moves.keep(parsed.value, event)) return true;

@@ -155,6 +155,8 @@ export function openDb(path: string): Db {
       PRIMARY KEY (region, fuel, valid_from)
     );
   `);
+  // Filled at every start from the operator's list. See blocked.ts
+  db.exec('CREATE TEMP TABLE IF NOT EXISTS blocked (id TEXT PRIMARY KEY) WITHOUT ROWID');
   const columns = db.pragma('table_info(reports)') as { name: string }[];
   if (!columns.some((c) => c.name === 'anonymous')) db.exec('ALTER TABLE reports ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0');
   return db;

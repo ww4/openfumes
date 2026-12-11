@@ -49,6 +49,7 @@ let
   '';
   import' = tool "openfumes-import" [ pkgs.gnutar pkgs.sqlite pkgs.curl ] (settings + builtins.readFile ./import.sh);
   secret = tool "openfumes-secret" [ ] (settings + builtins.readFile ./secret.sh);
+  block = tool "openfumes-block" [ pkgs.sqlite pkgs.strfry pkgs.util-linux ] (settings + "strfry_config=${strfryConf}\n" + builtins.readFile ./block.sh);
   adminSetup = tool "openfumes-admin-setup" [ ] (settings + builtins.readFile ./admin-setup.sh);
 in
 {
@@ -105,8 +106,11 @@ in
     users.users = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" ] (name: { isSystemUser = true; group = name; });
     users.groups = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" ] (_: { });
 
-    systemd.tmpfiles.settings.openfumes.${secrets}.d = { mode = "0700"; user = "root"; group = "root"; };
-    environment.systemPackages = [ backup import' secret adminSetup ];
+    systemd.tmpfiles.settings.openfumes = {
+      ${secrets}.d = { mode = "0700"; user = "root"; group = "root"; };
+      "${state}/openfumes-blocked".d = { mode = "0755"; user = "root"; group = "root"; };
+    };
+    environment.systemPackages = [ backup import' secret block adminSetup ];
 
     services.nginx = {
       enable = true;
@@ -120,6 +124,7 @@ in
         after = [ "network.target" ];
         unitConfig.ConditionPathExists = "${secrets}/relay.env";
         path = [ pkgs.bash ]; # strfry starts its write policy with sh
+        environment.BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
         serviceConfig = hardened // {
           User = "openfumes-relay";
           ExecStart = relay;
@@ -143,6 +148,7 @@ in
           PROFILE_RELAY_URLS = "wss://purplepag.es,wss://relay.damus.io,wss://nos.lol";
           DB_PATH = "${state}/openfumes-scorer/scorer.sqlite";
           STATIONS_PATH = "${cfg.package}/data/stations.ndjson";
+          BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
           CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
           HOST = "127.0.0.1";
           PORT = "4180";

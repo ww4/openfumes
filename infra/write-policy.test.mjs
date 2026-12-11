@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { decide, limiter } from './write-policy.mjs';
+import { decide, limiter, readBlocked } from './write-policy.mjs';
 
 const SCORER = 'f'.repeat(64);
 const NOW = 1796850000;
@@ -26,6 +26,17 @@ test('only the scorer may publish points, claims and station prices', () => {
     assert.equal(action(request(kind)), 'reject');
     assert.equal(action(request(kind, { event: { pubkey: SCORER } })), 'accept');
   }
+});
+
+test('a blocked key or event is refused', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'blocked-')), 'blocked.txt');
+  writeFileSync(file, `# spam\n${'a'.repeat(64)}  made-up prices\n\nnonsense\n${'2'.repeat(64)}\n`);
+  const blocked = readBlocked(file);
+  assert.equal(blocked.size, 2);
+  assert.match(decide(request(1573), SCORER, blocked).msg, /^blocked: /);
+  assert.equal(decide(request(1573, { event: { pubkey: 'b'.repeat(64) } }), SCORER, blocked).action, 'accept');
+  assert.equal(decide(request(1577, { event: { pubkey: 'b'.repeat(64), id: '2'.repeat(64) } }), SCORER, blocked).action, 'reject');
+  assert.equal(readBlocked(undefined).size + readBlocked(`${file}.missing`).size, 0);
 });
 
 test('every other kind is refused, even from the scorer', () => {

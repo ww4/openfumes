@@ -98,6 +98,30 @@ pkgs.testers.runNixOSTest {
         machine.fail("journalctl | grep -F 203.0.113.7 | grep -v curl")
         machine.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
 
+    with subtest("a person can be blocked and unblocked"):
+        nak = "${pkgs.lib.getExe pkgs.nak}"
+        machine.succeed(f"{nak} key generate > /person")
+        person = machine.succeed(f"{nak} key public < /person").strip()
+        npub = machine.succeed(f"{nak} encode npub {person}").strip()
+        send = f"{nak} event --sec $(cat /person) -k 0 -c '{{}}' ws://127.0.0.1:7777 2>&1 || true"
+        stored = f"{nak} req -k 0 -a {person} ws://127.0.0.1:7777 2> /dev/null | grep -c {person} || true"
+        machine.succeed(send)
+        assert machine.succeed(stored).strip() == "1"
+        print(machine.succeed(f"openfumes-block {npub} made-up prices"))
+        machine.wait_for_open_port(7777)
+        assert machine.succeed(stored).strip() == "0"
+        assert "does not take events from this account" in machine.succeed(send)
+        assert "made-up prices" in machine.succeed("openfumes-block")
+        machine.fail(f"openfumes-block {person}")
+        machine.fail("openfumes-block npub1oops")
+        machine.fail("openfumes-block $(sed -n 's/^SCORER_PUBKEY=//p' /var/lib/openfumes-secrets/relay.env)")
+        machine.succeed("openfumes-block osm:node/1")
+        machine.succeed(f"openfumes-block --undo {npub}")
+        machine.wait_for_open_port(7777)
+        machine.succeed(send)
+        assert machine.succeed(stored).strip() == "1"
+        machine.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
+
     with subtest("testers are approved and removed in Cloudflare"):
         machine.wait_for_file("/run/login")
         machine.succeed("printf '%s\\n' ${pkgs.lib.fixedWidthString 32 "b" ""} ${team} ${audience} owner@example.com ${pkgs.lib.fixedWidthString 40 "t" ""} > /answers")

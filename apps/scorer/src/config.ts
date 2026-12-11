@@ -13,6 +13,8 @@ export interface Config {
   stationsPath: string;
   /** May be missing, which leaves electric chargers out */
   chargersPath: string;
+  /** A list of keys and events to ignore, if there is one */
+  blockedPath: string | null;
   host: string;
   port: number;
 }
@@ -39,6 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     dbPath: env.DB_PATH || '../../data/scorer.sqlite',
     stationsPath,
     chargersPath: env.CHARGERS_PATH || join(dirname(stationsPath), 'chargers.ndjson'),
+    blockedPath: env.BLOCKED_PATH || null,
     host: env.HOST || '127.0.0.1',
     port,
   };
