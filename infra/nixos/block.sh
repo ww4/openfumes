@@ -3,11 +3,23 @@
 #   openfumes-block osm:node/123         the names drivers gave a station, with the event and the key of each
 #   openfumes-block <npub or hex> [why]  block a key or an event
 #   openfumes-block --undo <npub or hex>
+#   openfumes-block --pause-copies       copy nothing more to public relays, until --resume-copies
 refuse() { echo "NOTHING CHANGED: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || refuse "run this as root"
 umask 022
 list=$state/openfumes-blocked/blocked.txt
 touch "$list"
+
+case ${1:-} in
+  --pause-copies)
+    touch "$state/openfumes-blocked/copies-paused"
+    echo "OK nothing more is copied to public relays. Undo it with: openfumes-block --resume-copies"
+    exit 0 ;;
+  --resume-copies)
+    rm -f "$state/openfumes-blocked/copies-paused"
+    echo "OK copying to public relays again. What waited goes out within ten minutes"
+    exit 0 ;;
+esac
 
 undo=
 if [ "${1:-}" = --undo ]; then undo=1; shift; fi

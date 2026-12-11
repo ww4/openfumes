@@ -1,8 +1,8 @@
-import { statfsSync } from 'node:fs';
+import { existsSync, statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { KIND_ZAP_RECEIPT } from '@openfumes/protocol';
-import { getPublicKey } from 'nostr-tools/pure';
+import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
 import { block, loadBlocked } from './blocked.js';
 import { loadConfig } from './config.js';
@@ -84,7 +84,11 @@ const unsubscribe = subscribe(config.relayUrls, newest === null ? 0 : newest - O
 // public relays in its payment request too, so the receipt is looked for there.
 const findReceipts = async (claimIds: string[]) =>
   (await Promise.all(chunks(claimIds, 50).map((ids) => profiles.querySync(profileRelays, { kinds: [KIND_ZAP_RECEIPT], '#e': ids, limit: 500 }, { maxWait: 10_000 })))).flat();
-const mirror = new Mirror(db, config.mirrorRelayUrls, now);
+const { mirrorPausePath } = config;
+const mirror = new Mirror({
+  db, relays: config.mirrorRelayUrls, now, sign: (template) => finalizeEvent(template, secretKey),
+  paused: () => mirrorPausePath !== null && existsSync(mirrorPausePath),
+});
 const logged = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error('Regular check:', error));
 setInterval(() => {
   logged(scorer.retryFailed());

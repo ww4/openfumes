@@ -12,6 +12,7 @@ test('reads required values and fills in defaults', () => {
     relayUrls: ['wss://one.example', 'wss://two.example'],
     profileRelayUrls: ['wss://purplepag.es', 'wss://relay.damus.io', 'wss://nos.lol'],
     mirrorRelayUrls: [],
+    mirrorPausePath: null,
     router: { osrmUrl: 'https://router.example' },
     eiaApiKey: null,
     eiaUrl: 'https://api.eia.gov/v2',
