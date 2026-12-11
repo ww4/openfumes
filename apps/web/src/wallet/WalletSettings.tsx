@@ -64,7 +64,7 @@ export function WalletSettings({ connected, onChange }: Props) {
         </>
       ) : (
         <>
-          <p>You only need this to pledge sats for a price. Connect a wallet that supports Nostr Wallet Connect, such as Alby Hub, and set a spending limit there.</p>
+          <p>You only need this to pledge sats for a price. Connect a wallet that supports Nostr Wallet Connect, such as Alby Hub, and set a spending limit there. <a href="#faq/wallet">Which wallets work</a></p>
           <button
             type="button"
             className="button secondary"

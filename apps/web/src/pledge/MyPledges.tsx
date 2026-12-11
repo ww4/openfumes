@@ -46,6 +46,7 @@ export function MyPledges({ identity, onWon }: { identity: Identity; onWon: (wai
               </li>
             ))}
           </ul>
+          {won.some((c) => c.status !== 'paid') && <p><a href="#faq/rewards">Why am I not paid yet?</a></p>}
         </>
       )}
       {open.length > 0 && (

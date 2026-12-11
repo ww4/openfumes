@@ -68,7 +68,10 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
       {standing && !standing.verified && standing.paid + standing.open > 0 && (
         <p className="muted">Pay {VERIFIED_MIN_PEOPLE} different people and your pledges earn a check mark that makes them stand out on the map.</p>
       )}
-      <button type="button" className="link start" onClick={() => setHelp(true)}>How your account works</button>
+      <p className="help-links">
+        <button type="button" className="link" onClick={() => setHelp(true)}>How your account works</button>
+        <a href="#faq">Questions and answers</a>
+      </p>
       <Account identity={identity} onIdentity={onIdentity} />
 
       <MyPledges key={version} identity={identity} onWon={onWon} />

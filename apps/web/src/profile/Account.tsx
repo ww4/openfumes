@@ -20,6 +20,7 @@ export function Account({ identity, onIdentity }: Props) {
       ) : (
         <p>Your account is kept by your signer app, which signs your reports. If it is off or offline, reports wait here until it answers.</p>
       )}
+      <p>Your backup key (nsec) is there too. OpenFumes can't read it, so save a copy from the {identity.source === 'nip07' ? 'extension' : 'app'}.</p>
       <details>
         <summary>Switch accounts</summary>
         <div className="stack">

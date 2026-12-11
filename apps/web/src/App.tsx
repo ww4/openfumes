@@ -23,6 +23,7 @@ import { PledgeForm } from './pledge/PledgeForm.js';
 import { publishPledge } from './pledge/pledges.js';
 import { useOwedClaims } from './pledge/useOwedClaims.js';
 import { currentPosition, distanceM } from './position.js';
+import { Faq } from './help/Faq.js';
 import { copyBackupKey } from './profile/Account.js';
 import { Profile } from './profile/Profile.js';
 import { NameStation } from './report/NameStation.js';
@@ -378,6 +379,7 @@ export function App() {
           </button>
         ))}
       </nav>
+      <Faq />
     </div>
   );
 }

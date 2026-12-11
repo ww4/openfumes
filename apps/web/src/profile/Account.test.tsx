@@ -29,14 +29,15 @@ test('an account kept elsewhere offers no backup key, since this browser has non
   const identity: Identity = { ...(await loadIdentity()), source: 'nip07', fresh: false };
   render(<Account identity={identity} onIdentity={() => {}} />);
   expect(screen.getByText(/kept by your Nostr extension/)).toBeTruthy();
+  expect(screen.getByText(/save a copy from the extension/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Copy backup key' })).toBeNull();
 });
 
-test('the explanation never shows a key and leads back', async () => {
+test('the explanation uses no jargon for keys and leads back', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
   const { container } = render(<AccountHelp onClose={onClose} />);
-  expect(container.textContent).toContain('reported on 3 different days');
+  expect(container.textContent).toContain('reporting on 3 different days');
   expect(container.textContent).not.toMatch(/nsec|npub|NIP/);
   await user.click(screen.getByRole('button', { name: 'Back to your account' }));
   expect(onClose).toHaveBeenCalled();
