@@ -55,7 +55,9 @@ tr -d '\n' < "$old/tunnel-token" > "$secrets/tunnel-token"
 grep -E '^(SCORER_SECRET_KEY|ORS_API_KEY|EIA_API_KEY)=.' "$old/scorer.env" > "$secrets/scorer.env.tmp"
 mv "$secrets/scorer.env.tmp" "$secrets/scorer.env"
 
-[ ! -f "$old/admin.env" ] || install -m 0600 "$old/admin.env" "$secrets/admin.env"
+for file in admin.env osm.env; do
+  [ ! -f "$old/$file" ] || install -m 0600 "$old/$file" "$secrets/$file"
+done
 
 systemctl start openfumes-relay openfumes-scorer openfumes-beta openfumes-admin
 health=

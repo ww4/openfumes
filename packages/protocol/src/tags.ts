@@ -87,3 +87,8 @@ function placeId(event: Event, list: 'osm' | 'afdc'): string {
   if (found.length !== 1) fail(`expected one i tag with an ${list} id, found ${found.length}`);
   return found[0]![1]!;
 }
+
+/** Whether the person agreed that what they say here may be added to OpenStreetMap. */
+export function agreesToOsm(event: Event): boolean {
+  return event.tags.some((t) => t[0] === 'contribute' && t[1] === 'osm');
+}

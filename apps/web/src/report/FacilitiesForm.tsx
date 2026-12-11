@@ -2,6 +2,7 @@ import { FACILITIES, type Facilities, type Facility } from '@openfumes/protocol'
 import type { StationView } from '@openfumes/scorer/views';
 import { useId, useState, type FormEvent } from 'react';
 import { FACILITY_LOOKS, FacilityIcon } from '../map/facilities.js';
+import { OsmConsent } from './OsmConsent.js';
 
 interface Props {
   station: StationView;
@@ -81,7 +82,7 @@ export function FacilitiesForm({ station, mine, onSend }: Props) {
         );
       })}
       <p className="muted">
-        Everyone can see your answers. By sending them you agree that we may add them to <a href="https://www.openstreetmap.org/about" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>, the free map of the world, under <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">its open license</a>.
+        Everyone can see your answers. <OsmConsent what="them" />
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">

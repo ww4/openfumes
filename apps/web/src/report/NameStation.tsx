@@ -3,6 +3,7 @@ import type { StationView } from '@openfumes/scorer/views';
 import { POINTS_NAME } from '@openfumes/scoring';
 import { useId, useState, type FormEvent } from 'react';
 import { Evidence } from './Evidence.js';
+import { OsmConsent } from './OsmConsent.js';
 
 interface Props {
   station: StationView;
@@ -60,6 +61,7 @@ export function NameStation({ station, mine: ownKeys, receiptName = null, onName
     <div className="suggestion">
       <p>Your receipt says <strong><bdi>{receiptName}</bdi></strong>.</p>
       <button type="button" className="button secondary" disabled={busy} onClick={() => void send(receiptName, { from: 'receipt' })}>Use this name</button>
+      <p className="muted"><OsmConsent what="it" /></p>
     </div>
   );
   const form = (
@@ -72,7 +74,7 @@ export function NameStation({ station, mine: ownKeys, receiptName = null, onName
         <label htmlFor={`${id}-page`}>Link to its page, if you are not there</label>
         <input id={`${id}-page`} type="text" inputMode="url" placeholder="https://" value={page} autoComplete="off" onChange={(e) => { setPage(e.target.value); setError(null); }} />
       </div>
-      <p className="muted">A Google Maps listing or the station's own website lets others check the name. Leave it empty if you can see the sign. Everyone can see the link. Names from signs may be offered to OpenStreetMap.</p>
+      <p className="muted">A Google Maps listing or the station's own website lets others check the name. Leave it empty if you can see the sign. Everyone can see the link. <OsmConsent what="it" /></p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button type="submit" className="button" disabled={busy}>Send name</button>
@@ -119,6 +121,7 @@ export function NameStation({ station, mine: ownKeys, receiptName = null, onName
                   )}
                 </div>
               ))}
+              {others.length > 0 && !fromReceipt && <p className="muted"><OsmConsent what="it" /></p>}
               {error && <p className="error" role="alert">{error}</p>}
               <button type="button" className={others.length > 0 || fromReceipt ? 'link' : 'button secondary'} onClick={() => setTyping(true)}>{others.length > 0 || fromReceipt ? 'It has another name' : 'Add its name'}</button>
             </>

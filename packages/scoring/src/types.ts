@@ -30,6 +30,7 @@ export interface NameVote {
   /** Votes with the same key are for the same name */
   key: string;
   evidence: NameEvidence;
+  forOsm: boolean;
   reportId: string;
 }
 

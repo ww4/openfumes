@@ -381,6 +381,7 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
 
 - `name`: required, up to 60 characters, in Unicode form NFKC without control characters, symbols or pictures, and not a web address. "Gas station" alone is not a name.
 - `evidence`: required. `sign` when the reporter saw the name at the station, `receipt` when it is printed on their receipt, or `link` and the `https` address of a page that shows it, such as the station's own website or a map listing. The app shows these links so that others can check a name without going there. Anyone can give any link, so it shows which site each one goes to. The scorer never opens them.
+- `contribute`: optional, as in [kind 3667](#kind-3667-what-a-driver-saw).
 - `i`, `k` and `g` are as in a price report. The date must be within 10 minutes of when the event arrives. The scorer ignores names for stations that have one in OpenStreetMap.
 
 **When a name shows, and when it counts.** A name shows in the app as soon as one driver gives it, marked as not confirmed, like a price does. While drivers disagree, the newest name shows. Each person has one vote per station, and a later one replaces it. A name counts as confirmed once two people give the same one. Two spellings are the same name when they match after ignoring capitals, accents, spaces, punctuation and a closing "gas station". The spelling most people used is shown. A different name takes over only when more people give it.
@@ -499,7 +500,7 @@ Each later phase gets its own plan, written when its trigger is met. None change
 | 4. Funding and entity | An LLC, a paid bulk API with uptime terms, a project-funded bounty pool held in multisig | An organisation asks to pay for data, or pooled funds are needed |
 | 5. AI operator | An agent handling disputes, support and fraud review, with prompts, policies and replay tests in the repository, and spending limits enforced in code | The workload is more than a few hours a week |
 | Other countries | Litres, other currencies, and official price feeds where governments publish them | Someone outside the US wants to run it there |
-| Station names | Reports of a station's name, sent back to OpenStreetMap. Reporting them is built; sending them is not. See below | Enough names are confirmed to make a batch worth reviewing |
+| Station names | Reports of a station's name, sent back to OpenStreetMap. Built. See below | Enough names are confirmed to make a batch worth reviewing |
 | EV charging | Charging stations and price reports from drivers are built. Pledges on chargers and prices by the time of day are not. See below | Started at the owner's request |
 | Any time | A draft NIP for the event kinds | A second client reads or writes the events |
 
@@ -514,7 +515,7 @@ Rules that carry forward from the design work:
 
 Of the 110,942 US stations imported on 2026-12-09, 20,863 have no name or brand in OpenStreetMap and show as "Gas station". This phase pays reporters to fill those in and gives the names back to OpenStreetMap.
 
-Reporting, confirming and showing names works as described in [Naming stations](#naming-stations), and does not depend on this. Offering them to OpenStreetMap is a courtesy for later, and is not built. `GET /v1/station-names` lists the names that drivers agree on. `seen` counts the people who saw the sign. Only names with `seen` above zero may be sent, and a name that rests on links alone may not: OpenStreetMap does not accept names taken from other maps, and links are only for checking. Once one is there, the next station import picks it up.
+Reporting, confirming and showing names works as described in [Naming stations](#naming-stations), and does not depend on this. `GET /v1/station-names` lists the names that drivers agree on. `seen` counts the people who saw the sign, and `forOsm` those who agreed that OpenStreetMap gets the name. Only names with `seen` above zero and `forOsm` of two or more may be sent: OpenStreetMap does not accept names taken from other maps, and links are only for checking. Sending names and [facilities](#what-a-station-has) is done by a person on the admin page, and [docs/osm.md](../osm.md) says how. Once one is there, the next station import picks it up.
 
 Pledges cannot be won by a name report yet.
 

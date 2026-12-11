@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>OpenFumes to OpenStreetMap</title>
+<link rel="stylesheet" href="admin.css">
+<script src="osm.js" type="module"></script>
+</head>
+<body>
+<header><h1>Changes for OpenStreetMap</h1><p><a href="/">Back to the beta page</a></p></header>
+<main>
+<p id="message" role="status">Asking OpenStreetMap what it has now…</p>
+<section id="ready" hidden>
+  <p>At least two drivers agree on each of these, and agreed that OpenStreetMap gets it. Look at each one, and open the station on the map when it seems odd. Choose the ones that are right.</p>
+  <h2>Waiting <span id="changes-count"></span></h2>
+  <ul id="changes"></ul>
+  <div class="row batch"><button id="send" disabled>Send</button><button id="decline" class="plain" disabled>Do not send</button></div>
+  <p class="quiet">Everyone can see what you send, under the project's OpenStreetMap account. Undoing it takes another edit there.</p>
+</section>
+<details><summary>Sent <span id="sent-count"></span></summary><ul id="sent"></ul></details>
+<details><summary>Not to be sent <span id="declined-count"></span></summary><ul id="declined"></ul></details>
+</main>
+</body>
+</html>

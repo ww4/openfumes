@@ -9,7 +9,7 @@ test('round trip', () => {
   expect(event.kind).toBe(3664);
   expect(parseStationName(event)).toEqual({
     ok: true,
-    value: { id: event.id, pubkey: getPublicKey(key), createdAt: 1796850000, stationId: 'osm:node/123', geohash: expect.stringMatching(/^.{6}$/), name: "Casey's", evidence: { from: 'sign' } },
+    value: { id: event.id, pubkey: getPublicKey(key), createdAt: 1796850000, stationId: 'osm:node/123', geohash: expect.stringMatching(/^.{6}$/), name: "Casey's", evidence: { from: 'sign' }, forOsm: false },
   });
 });
 
@@ -66,4 +66,8 @@ test.each([
   ['https://google.com@evil.example/', null], ['https://localhost/x', null], [`https://example.com/${'x'.repeat(500)}`, null],
 ])('%j gives the link %j', (text, expected) => {
   expect(cleanLink(text)).toBe(expected);
+});
+
+test('says whether the person agreed that OpenStreetMap gets the name', () => {
+  expect(parseStationName(finalizeEvent(buildStationNameTemplate({ ...input, forOsm: true }), key))).toMatchObject({ ok: true, value: { forOsm: true } });
 });

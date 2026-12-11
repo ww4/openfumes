@@ -176,7 +176,7 @@ export function App() {
   }
 
   async function nameStation(station: StationView, name: string, evidence: NameEvidence) {
-    await enqueue({ localId: crypto.randomUUID(), stationId: station.id, lat: station.lat, lon: station.lon, observedAt: unixNow(), name, evidence });
+    await enqueue({ localId: crypto.randomUUID(), stationId: station.id, lat: station.lat, lon: station.lon, observedAt: unixNow(), name, evidence, forOsm: true });
     return identity ? send(identity) : { left: 1 };
   }
   const askName = (station: StationView, receiptName: string | null = null) => (

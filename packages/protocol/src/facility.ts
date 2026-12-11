@@ -1,7 +1,7 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_FACILITIES } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, parseEvent, stationOf, stationTags } from './tags.js';
+import { agreesToOsm, fail, geohashTag, parseEvent, stationOf, stationTags } from './tags.js';
 import type { Result, StationId } from './types.js';
 
 /**
@@ -61,7 +61,6 @@ export function parseFacilities(event: Event): Result<FacilityReport> {
       facilities[facility] = answer === 'yes';
     }
     if (Object.keys(facilities).length === 0) fail('no facility');
-    const forOsm = event.tags.some((t) => t[0] === 'contribute' && t[1] === 'osm');
-    return { id: event.id, pubkey: event.pubkey, createdAt: event.created_at, stationId, geohash: geohashTag(event), facilities, forOsm };
+    return { id: event.id, pubkey: event.pubkey, createdAt: event.created_at, stationId, geohash: geohashTag(event), facilities, forOsm: agreesToOsm(event) };
   });
 }

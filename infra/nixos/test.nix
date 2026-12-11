@@ -202,10 +202,17 @@ pkgs.testers.runNixOSTest {
         assert "exit 0" in out and "OK fetched it again" in out, out
         machine.fail("grep -r AGE-SECRET-KEY /var/lib")
         machine.succeed("stat -c '%a %U' /var/lib/openfumes-secrets/offsite.env | grep '600 root'")
+        # What openfumes-osm-setup leaves behind, and what was decided about a change for OpenStreetMap
+        machine.succeed("umask 077; echo OSM_TOKEN=test > /var/lib/openfumes-secrets/osm.env; echo '{\"id\":\"osm:node/1 atm=yes\",\"outcome\":\"declined\"}' > /var/lib/openfumes-admin/osm.jsonl; chown openfumes-admin: /var/lib/openfumes-admin/osm.jsonl; systemctl restart openfumes-admin")
+        machine.wait_for_open_port(4191)
         machine.succeed(f"{with_ca} openfumes-offsite now")
         machine.fail("ls -d /var/lib/.openfumes-offsite-*")
         listed = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
         assert listed["copy"]["old"] is False, listed["copy"]
+        assert listed["osm"] is True, listed
+        changes = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/osm/list"))
+        assert changes["changes"] == [] and len(changes["declined"]) == 1, changes
+        machine.fail("curl -fsS http://127.0.0.1:4191/osm/list")
 
         ca, key = machine.succeed("cat /run/cf.crt"), machine.succeed("cat /key-saved").strip()
         spare.wait_for_unit("multi-user.target")
@@ -217,6 +224,7 @@ pkgs.testers.runNixOSTest {
         print(spare.execute(f"printf '{bucket}{key}\\n\\n' | {with_ca} openfumes-offsite restore 2>&1"))
         spare.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
         for command in ["cat /var/lib/openfumes-secrets/scorer.env", "cat /var/lib/openfumes-beta/requests.jsonl", "cat /var/lib/openfumes-secrets/admin.env",
+                        "cat /var/lib/openfumes-secrets/osm.env", "cat /var/lib/openfumes-admin/osm.jsonl",
                         "${pkgs.lib.getExe pkgs.sqlite} /var/lib/openfumes-scorer/scorer.sqlite 'select x from moved'"]:
             assert machine.succeed(command) == spare.succeed(command), command
         events = f"{nak} req -k 0 ws://127.0.0.1:7777 2> /dev/null | sort"

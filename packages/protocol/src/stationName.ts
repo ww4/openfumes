@@ -1,7 +1,7 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_STATION_NAME } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, one, parseEvent, stationOf, stationTags } from './tags.js';
+import { agreesToOsm, fail, geohashTag, one, parseEvent, stationOf, stationTags } from './tags.js';
 import type { Result, StationId } from './types.js';
 
 /** What a station with no name or brand in OpenStreetMap is called */
@@ -24,6 +24,8 @@ export interface NameReport {
   geohash: string;
   name: string;
   evidence: NameEvidence;
+  /** Whether they agreed that OpenStreetMap gets it */
+  forOsm: boolean;
 }
 
 /**
@@ -57,7 +59,7 @@ export function nameKey(name: string): string {
   return words === 'gas' || words === 'fuel' ? '' : words.replace(/ /g, '');
 }
 
-export function buildStationNameTemplate(input: { stationId: StationId; lat: number; lon: number; name: string; evidence: NameEvidence; createdAt: number }): EventTemplate {
+export function buildStationNameTemplate(input: { stationId: StationId; lat: number; lon: number; name: string; evidence: NameEvidence; forOsm?: boolean; createdAt: number }): EventTemplate {
   return {
     kind: KIND_STATION_NAME,
     created_at: input.createdAt,
@@ -67,6 +69,7 @@ export function buildStationNameTemplate(input: { stationId: StationId; lat: num
       ['g', stationGeohash(input.lat, input.lon)],
       ['name', input.name],
       input.evidence.from === 'link' ? ['evidence', 'link', input.evidence.url] : ['evidence', input.evidence.from],
+      ...(input.forOsm ? [['contribute', 'osm']] : []),
       ['client', 'openfumes'],
       ['alt', `The gas station here is called ${input.name}`],
     ],
@@ -78,7 +81,7 @@ export function parseStationName(event: Event): Result<NameReport> {
     const stationId = stationOf(event);
     const name = one(event, 'name');
     if (cleanStationName(name) !== name) fail('bad name');
-    return { id: event.id, pubkey: event.pubkey, createdAt: event.created_at, stationId, geohash: geohashTag(event), name, evidence: parseEvidence(event) };
+    return { id: event.id, pubkey: event.pubkey, createdAt: event.created_at, stationId, geohash: geohashTag(event), name, evidence: parseEvidence(event), forOsm: agreesToOsm(event) };
   });
 }
 

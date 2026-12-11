@@ -51,6 +51,7 @@ let
   offsite = tool "openfumes-offsite" [ backup import' pkgs.age pkgs.curl pkgs.findutils pkgs.gnutar pkgs.gzip pkgs.ncurses pkgs.sqlite ] (settings + builtins.readFile ./offsite.sh);
   secret = tool "openfumes-secret" [ ] (settings + builtins.readFile ./secret.sh);
   block = tool "openfumes-block" [ pkgs.sqlite pkgs.strfry pkgs.util-linux ] (settings + "strfry_config=${strfryConf}\n" + builtins.readFile ./block.sh);
+  osmSetup = tool "openfumes-osm-setup" [ ] (settings + builtins.readFile ./osm-setup.sh);
   adminSetup = tool "openfumes-admin-setup" [ ] (settings + builtins.readFile ./admin-setup.sh);
 in
 {
@@ -112,7 +113,7 @@ in
       "${state}/openfumes-offsite".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-blocked".d = { mode = "0755"; user = "root"; group = "root"; };
     };
-    environment.systemPackages = [ backup import' secret block offsite adminSetup ];
+    environment.systemPackages = [ backup import' secret block offsite adminSetup osmSetup ];
 
     services.nginx = {
       enable = true;
@@ -200,6 +201,9 @@ in
           ADMIN_URL = lib.mkIf (cfg.admin.url != null) cfg.admin.url;
           DECLINED_FILE = "${state}/openfumes-admin/declined.jsonl";
           APP_URL = cfg.appUrl;
+          SCORER_URL = "http://127.0.0.1:4180";
+          OSM_FILE = "${state}/openfumes-admin/osm.jsonl";
+          OSM_ABOUT = "https://wiki.openstreetmap.org/wiki/Organised_Editing/Activities/OpenFumes";
           ACCESS_GROUP = cfg.admin.group;
           VERSION = cfg.version;
         };
@@ -207,7 +211,7 @@ in
           User = "openfumes-admin";
           SupplementaryGroups = [ "openfumes-beta" ];
           ExecStart = "${node} --max-old-space-size=64 ${cfg.package}/infra/beta/admin.mjs";
-          EnvironmentFile = "${secrets}/admin.env";
+          EnvironmentFile = [ "${secrets}/admin.env" "-${secrets}/osm.env" ];
           StateDirectory = "openfumes-admin";
           StateDirectoryMode = "0700";
           MemoryMax = "128M";

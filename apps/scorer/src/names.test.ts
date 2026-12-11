@@ -10,7 +10,7 @@ const BLANK = 'osm:node/1';
 const unnamed = { ...station(BLANK), name: UNNAMED };
 
 const says = (key: Uint8Array, name: string, stationId = BLANK, at = NOW, evidence: NameEvidence = { from: 'sign' }): Event =>
-  JSON.parse(JSON.stringify(finalizeEvent(buildStationNameTemplate({ stationId, lat: 38.5267, lon: -89.8419, name, evidence, createdAt: at }), key)));
+  JSON.parse(JSON.stringify(finalizeEvent(buildStationNameTemplate({ stationId, lat: 38.5267, lon: -89.8419, name, evidence, forOsm: true, createdAt: at }), key)));
 
 function setup(db: Db = openDb(':memory:'), first = unnamed) {
   const ctx = context([first, station('osm:node/2')]);
@@ -31,7 +31,7 @@ test('a name shows at once as one driver\'s word, and counts once two agree', as
   expect(await s.get('/v1/station-names')).toEqual([]);
   await s.scorer.handleEvent(says(keys.b, 'corner fuel'));
   expect(await s.view()).toMatchObject({ name: 'Corner Fuel', nameSource: 'drivers', nameSuggestions: [] });
-  expect(await s.get('/v1/station-names')).toEqual([{ stationId: BLANK, name: 'Corner Fuel', people: 2, seen: 2 }]);
+  expect(await s.get('/v1/station-names')).toEqual([{ stationId: BLANK, name: 'Corner Fuel', people: 2, seen: 2, forOsm: 2, lat: 38.5267, lon: -89.8419 }]);
 
   const awards = s.published.map((t) => parsePoints(finalizeEvent(t, keys.c)));
   expect(awards.map((a) => a.ok && [a.value.pubkey, a.value.points, a.value.reason])).toEqual([[A, 15, 'station_name'], [B, 3, 'name_confirmation']]);

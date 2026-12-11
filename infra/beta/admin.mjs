@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
 import { DEFAULT_MESSAGE, problemIn } from './message.mjs';
 import { makeNotifier, readCopy } from './notify.mjs';
+import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
 
 const { env } = process;
 const need = (name) => env[name] || (() => { throw new Error(`${name} is not set`); })();
@@ -32,6 +33,14 @@ const notifier = makeNotifier({
   lists: { requests: () => read(REQUESTS), feedback: () => read(FEEDBACK) },
 });
 
+/** Only once openfumes-osm-setup has given it an account */
+const osm = env.OSM_TOKEN ? makeOsm({ token: env.OSM_TOKEN, scorer: need('SCORER_URL'), file: need('OSM_FILE'), about: need('OSM_ABOUT'), api: env.OSM_API }) : null;
+const osmActions = {
+  send: (ids, who) => osm.send(ids, who),
+  decline: (ids, who) => osm.decide(ids, 'declined', who),
+  reopen: (ids, who) => osm.decide(ids, 'reopened', who),
+};
+
 async function overview() {
   const approved = await testers.list();
   const has = new Set(approved.map((e) => e.toLowerCase()));
@@ -48,7 +57,7 @@ async function overview() {
     message: savedMessage(),
     emailProblem: notifier.problem(),
     copy: readCopy(env.OFFSITE_FILE),
-    appUrl: APP_URL, version: VERSION,
+    appUrl: APP_URL, version: VERSION, osm: osm !== null,
   };
 }
 
@@ -83,7 +92,8 @@ function saveMessage({ subject, body }) {
   renameSync(`${MESSAGE}.tmp`, MESSAGE);
 }
 
-const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/message.mjs', 'message.mjs', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css']]
+const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/message.mjs', 'message.mjs', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css'],
+  ['/osm', 'osm.html', 'text/html; charset=utf-8'], ['/osm.js', 'osm.page.js', 'text/javascript']]
   .map(([path, name, type]) => [path, { type, body: readFileSync(new URL(name, import.meta.url)) }]));
 
 createServer(async (req, res) => {
@@ -99,16 +109,25 @@ createServer(async (req, res) => {
     if (!who) return answer(403, { error: 'Log in through Cloudflare Access' });
     if (req.method === 'GET' && files[req.url]) return answer(200, files[req.url].body, files[req.url].type);
     if (req.method === 'GET' && req.url === '/list') return answer(200, await overview());
+    if (req.method === 'GET' && req.url === '/osm/list' && osm) return answer(200, await osm.overview());
+    const osmName = req.method === 'POST' && osm && req.url.startsWith('/osm/') ? req.url.slice('/osm/'.length) : '';
+    const osmAct = Object.hasOwn(osmActions, osmName) ? osmActions[osmName] : null;
     const act = req.method === 'POST' && Object.hasOwn(actions, req.url.slice(1)) ? actions[req.url.slice(1)] : null;
     const finish = req.method === 'POST' && (req.url === '/done' || req.url === '/reopen');
     const isMessage = req.method === 'POST' && req.url === '/message';
-    if (!act && !finish && !isMessage) return answer(404, { error: 'Not found' });
+    if (!act && !finish && !isMessage && !osmAct) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
-    for await (const chunk of req) if ((body += chunk).length > (isMessage ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
+    for await (const chunk of req) if ((body += chunk).length > (isMessage || osmAct ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
     let sent;
     try { sent = JSON.parse(body); } catch { /* refused below */ }
+    if (osmAct) {
+      const ids = sent?.ids;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH || !ids.every((id) => typeof id === 'string')) return answer(400, { error: `Choose between 1 and ${MAX_BATCH}` });
+      await osmAct([...new Set(ids)], who);
+      return answer(200, await osm.overview());
+    }
     if (isMessage) {
       const error = problemIn(sent ?? {});
       if (error) return answer(400, { error });
@@ -126,6 +145,7 @@ createServer(async (req, res) => {
     return answer(200, await overview());
   } catch (error) {
     if (!(error instanceof CloudflareError)) console.error(error);
+    if (error instanceof OsmError) return answer(502, { error: error.message });
     return answer(502, { error: error instanceof CloudflareError ? `Cloudflare: ${error.message}` : 'Something went wrong. See the log' });
   }
 }).listen(PORT, '127.0.0.1', () => {

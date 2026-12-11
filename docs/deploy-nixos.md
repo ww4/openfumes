@@ -51,6 +51,10 @@ To set it up:
 
 The page checks Cloudflare's signature on every request, so it cannot be reached around the login. The token can change every Access group in the account, so use an account where that is acceptable.
 
+## Changes for OpenStreetMap
+
+The admin page can also send what drivers agree on to OpenStreetMap, once it has an account there. [osm.md](osm.md) says how.
+
 ## Feedback from testers
 
 The app has a form under **You**. What people write is kept in `/var/lib/openfumes-beta/feedback.jsonl` and shows on the admin page. Nothing in the app says who wrote it, unless they give a way to reach them.

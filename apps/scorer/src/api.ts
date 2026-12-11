@@ -323,8 +323,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       .slice(0, 50),
   );
 
-  api.get('/v1/station-names', () => scorer.confirmedNames());
-  api.get('/v1/station-facilities', () => scorer.confirmedFacilities());
+  function withPlace<T extends { stationId: StationId }>(entry: T) {
+    const { lat, lon } = deps.stations.get(entry.stationId)!;
+    return { ...entry, lat, lon };
+  }
+  api.get('/v1/station-names', () => scorer.confirmedNames().map(withPlace));
+  api.get('/v1/station-facilities', () => scorer.confirmedFacilities().map(withPlace));
 
   // Together these are everything needed to replay the scoring, besides the station list.
   const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? AND id NOT IN (SELECT id FROM blocked) AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq LIMIT ?');

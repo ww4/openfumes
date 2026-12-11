@@ -1,0 +1,50 @@
+# Giving back to OpenStreetMap
+
+The station list comes from [OpenStreetMap](https://www.openstreetmap.org). When drivers agree on a station's name or on what it has, that can go back there, where everyone can use it. A person looks at every change first. Nothing is sent by itself.
+
+## What is offered
+
+The admin page lists a change when all of this is true:
+
+- At least two people said the same, and agreed that OpenStreetMap gets it. The app tells them before they send.
+- For a name, at least one of them saw it at the station. Names that rest on links or receipts alone are not offered.
+- OpenStreetMap does not say it already. The page asks it each time the list is opened, and again before sending.
+- Nobody chose **Do not send** for it before, and it was not sent before. If someone in OpenStreetMap undoes a change, it is not offered again.
+
+| In the app | Tag |
+| --- | --- |
+| Name | `name` |
+| Semi trucks | `hgv` |
+| Diesel, DEF | `fuel:diesel`, `fuel:adblue` |
+| Open 24 hours | `opening_hours=24/7`. A no is not sent, because it does not say the hours |
+| Store | `shop=convenience`. A no is not sent |
+| Restrooms, showers | `toilets`, `shower` |
+| Air, car wash, ATM | `compressed_air`, `car_wash`, `atm` |
+| Takes cards, takes cash | `payment:credit_cards`, `payment:cash` |
+| Self-service | `self_service` |
+
+Pay at the pump has no tag there, so it stays in OpenFumes.
+
+## Setting it up
+
+OpenStreetMap has [rules for organised editing](https://osmfoundation.org/wiki/Organised_Editing_Guidelines). They ask for a page about the activity, and a notice to the community at least two weeks before it starts. Drafts of both are in [osm-wiki-page.md](osm-wiki-page.md) and [osm-notice.md](osm-notice.md).
+
+1. Make an OpenStreetMap account for the project, such as `OpenFumes`. On its profile, say who runs it and link to the wiki page.
+2. Put the wiki page at `Organised Editing/Activities/OpenFumes`, and post the notice. Answer what people ask, and change the plan where they are right.
+3. After two weeks, logged in as the project's account, [register an application](https://www.openstreetmap.org/oauth2/applications/new). Name: `OpenFumes`. Redirect URI: `urn:ietf:wg:oauth:2.0:oob`. Permissions: **Read user preferences** and **Modify the map**. Keep the page with the client ID and secret open.
+4. On the server, run `openfumes-osm-setup` as root. It asks for both, shows an address to open, and asks for the code that OpenStreetMap shows there. The token goes to `/var/lib/openfumes-secrets/osm.env`, which only root can read.
+
+The admin page then has a link to **Changes for OpenStreetMap**.
+
+## Approving a batch
+
+Look at each change, choose the right ones and send them, at most 50 at once. Places far apart go into separate changesets. Each has `source=survey`, `#openfumes` and a link to the wiki page.
+
+Watch for two things:
+
+- **Semi trucks at a truck stop with two sets of pumps.** OpenStreetMap often has car pumps marked `hgv=no` beside truck pumps marked `hgv=yes`. Both are right. Do not send a change for the car pumps.
+- **Replies.** People comment on changesets. OpenStreetMap emails them to the project's account, and they deserve an answer.
+
+`/var/lib/openfumes-admin/osm.jsonl` has what was sent or declined, when and by whom.
+
+To stop, delete `/var/lib/openfumes-secrets/osm.env`, run `systemctl restart openfumes-admin`, and remove the application under the account's settings in OpenStreetMap.

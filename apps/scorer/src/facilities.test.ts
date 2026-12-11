@@ -28,7 +28,7 @@ test('two drivers can correct what OpenStreetMap says', async () => {
   expect(await s.view('&has=trucks')).toBeUndefined();
   await s.scorer.handleEvent(says(keys.b, { trucks: true, atm: true }));
   expect((await s.view('&has=trucks')).facilities).toEqual({ trucks: true, atm: true });
-  expect(await s.get('/v1/station-facilities')).toEqual([{ stationId: ID, facility: 'trucks', has: true, people: 2, forOsm: 2 }]);
+  expect(await s.get('/v1/station-facilities')).toEqual([{ stationId: ID, facility: 'trucks', has: true, people: 2, forOsm: 2, lat: 38.5267, lon: -89.8419 }]);
   expect(s.published).toEqual([]);
 });
 

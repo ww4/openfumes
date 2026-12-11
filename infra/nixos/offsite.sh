@@ -50,7 +50,7 @@ pack() {
   openfumes-backup > /dev/null
   copy=$(find "$state/openfumes-backup" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' | sort | tail -n 1)
   mkdir -p "$dir/etc/openfumes" "$dir/var/lib/openfumes-relay" "$dir/var/lib/openfumes-scorer"
-  for file in scorer.env relay.env tunnel-token admin.env; do
+  for file in scorer.env relay.env tunnel-token admin.env osm.env; do
     [ ! -f "$secrets/$file" ] || cp "$secrets/$file" "$dir/etc/openfumes/"
   done
   cp "$copy/events.jsonl.gz" "$dir/var/lib/openfumes-relay/"

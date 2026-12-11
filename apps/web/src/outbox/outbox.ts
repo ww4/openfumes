@@ -31,6 +31,8 @@ export interface NameDraft {
   observedAt: number;
   name: string;
   evidence: NameEvidence;
+  /** Missing in drafts from before the app asked */
+  forOsm?: boolean;
 }
 
 /** What someone saw at a station, waiting to be sent */

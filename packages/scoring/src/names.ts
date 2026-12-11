@@ -25,14 +25,14 @@ export function applyName(state: ScoringState, report: NameReport): { state: Sco
   const voter = person(report.pubkey);
   const before = state.names.get(report.stationId);
   const key = nameKey(report.name);
-  const vote: NameVote = { pubkey: voter, name: report.name, key, evidence: report.evidence, reportId: report.id };
+  const vote: NameVote = { pubkey: voter, name: report.name, key, evidence: report.evidence, forOsm: report.forOsm, reportId: report.id };
 
   const votes = before?.votes ?? [];
   const mine = votes.filter((v) => person(v.pubkey) === voter);
   // Correcting the spelling or the evidence keeps the person's place as the one who named it first.
   const same = mine.find((v) => v.key === key);
   const next = same
-    ? votes.flatMap((v) => (v === same ? { ...same, name: report.name, evidence: report.evidence } : mine.includes(v) ? [] : v))
+    ? votes.flatMap((v) => (v === same ? { ...same, name: report.name, evidence: report.evidence, forOsm: report.forOsm } : mine.includes(v) ? [] : v))
     : [...votes.filter((v) => !mine.includes(v)), vote];
 
   const supporters = (k: string) => next.filter((v) => v.key === k);
@@ -84,12 +84,15 @@ function linkOf({ evidence }: NameVote): string | null {
   return evidence.from === 'link' ? evidence.url : null;
 }
 
-/** Every station with a name that enough people agree on, and how many of them saw it on the sign. */
-export function confirmedNames(state: ScoringState): { stationId: StationId; name: string; people: number; seen: number }[] {
+/**
+ * Every station with a name that enough people agree on, how many of them saw it on the sign, and how many agreed that
+ * OpenStreetMap gets it.
+ */
+export function confirmedNames(state: ScoringState): { stationId: StationId; name: string; people: number; seen: number; forOsm: number }[] {
   return [...state.names].flatMap(([stationId, { confirmed, spelling, votes }]) => {
     if (confirmed === null || spelling === null) return [];
     const agree = votes.filter((v) => v.key === confirmed);
     const count = (some: NameVote[]) => new Set(some.map((v) => currentKey(state, v.pubkey))).size;
-    return [{ stationId, name: spelling, people: count(agree), seen: count(agree.filter((v) => v.evidence.from === 'sign')) }];
+    return [{ stationId, name: spelling, people: count(agree), seen: count(agree.filter((v) => v.evidence.from === 'sign')), forOsm: count(agree.filter((v) => v.forOsm)) }];
   });
 }

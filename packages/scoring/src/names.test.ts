@@ -5,7 +5,7 @@ const ID = 'osm:node/1';
 let n = 0;
 const SIGN: NameEvidence = { from: 'sign' };
 const link = (page: string): NameEvidence => ({ from: 'link', url: `https://example.com/${page}` });
-const says = (pubkey: string, name: string, evidence: NameEvidence = SIGN): NameReport => ({ id: `r${++n}`, pubkey, name, evidence, createdAt: n, stationId: ID, geohash: 'dngy5k' });
+const says = (pubkey: string, name: string, evidence: NameEvidence = SIGN): NameReport => ({ id: `r${++n}`, pubkey, name, evidence, forOsm: false, createdAt: n, stationId: ID, geohash: 'dngy5k' });
 
 function play(...reports: [string, string, NameEvidence?][]) {
   let state: ScoringState = emptyState();
@@ -29,7 +29,7 @@ test('a second person makes it count, and both are rewarded', () => {
   expect(naming).toEqual({ name: "Casey's", suggestions: [], links: [] });
   expect(awards).toEqual([['a', 15, 'station_name'], ['b', 3, 'name_confirmation']]);
   expect(totals(state).get('a')).toEqual({ points: 15, accepted: 1 });
-  expect(confirmedNames(state)).toEqual([{ stationId: ID, name: "Casey's", people: 2, seen: 2 }]);
+  expect(confirmedNames(state)).toEqual([{ stationId: ID, name: "Casey's", people: 2, seen: 2, forOsm: 0 }]);
 });
 
 test('the same person saying it twice is still one person', () => {
@@ -77,7 +77,7 @@ test('pages given as evidence are shown, and counted apart from people who saw t
   expect(play(['a', 'Shell', link('one')]).naming.suggestions[0]!.link).toBe('https://example.com/one');
   const { state, naming } = play(['a', 'Shell', link('one')], ['b', 'Shell', link('one')], ['c', 'Shell', link('two')], ['d', 'Shell'], ['e', 'BP', link('wrong')]);
   expect(naming.links).toEqual(['https://example.com/two', 'https://example.com/one']);
-  expect(confirmedNames(state)).toEqual([{ stationId: ID, name: 'Shell', people: 4, seen: 1 }]);
+  expect(confirmedNames(state)).toEqual([{ stationId: ID, name: 'Shell', people: 4, seen: 1, forOsm: 0 }]);
 });
 
 test('someone who later sees the sign can say so', () => {
