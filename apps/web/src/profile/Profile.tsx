@@ -8,6 +8,7 @@ import { MyPledges } from '../pledge/MyPledges.js';
 import { Person } from '../ui/Person.js';
 import { Verified } from '../ui/Verified.js';
 import { WalletSettings } from '../wallet/WalletSettings.js';
+import { Appearance } from './Appearance.js';
 import { EarlierKeys } from './EarlierKeys.js';
 import { Feedback } from './Feedback.js';
 import { Leaderboard } from './Leaderboard.js';
@@ -86,6 +87,7 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
         <KeyBackup onIdentity={onIdentity} />
       )}
 
+      <Appearance />
       <Feedback />
 
       <h2>About</h2>

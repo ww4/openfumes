@@ -1,6 +1,6 @@
 /* Blue is the colour of the highway signs that point to gas, food and lodging; Overpass is drawn from their lettering. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --ground: #ffffff;
   --ink: #17212b;
   --quiet: #55606c;
@@ -19,19 +19,19 @@
   --lift: 0 1px 2px rgb(16 33 56 / 0.18), 0 6px 18px rgb(16 33 56 / 0.16);
   --tabs: calc(3.5rem + env(safe-area-inset-bottom));
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #10151b;
-    --ink: #eef2f6;
-    --quiet: #a3adb8;
-    --line: #2e3843;
-    --link: #8ec2ff;
-    --aging: #ffb454;
-    --error: #ff9a91;
-    --wash: #17273a;
-    --best-wash: #2c2810;
-    --lift: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 18px rgb(0 0 0 / 0.45);
-  }
+/* theme.ts sets this, from the person's choice or their device. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #10151b;
+  --ink: #eef2f6;
+  --quiet: #a3adb8;
+  --line: #2e3843;
+  --link: #8ec2ff;
+  --aging: #ffb454;
+  --error: #ff9a91;
+  --wash: #17273a;
+  --best-wash: #2c2810;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 18px rgb(0 0 0 / 0.45);
 }
 
 * { box-sizing: border-box; }

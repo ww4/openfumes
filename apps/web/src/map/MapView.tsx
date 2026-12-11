@@ -1,10 +1,11 @@
 import type { LonLat } from '@openfumes/scorer/views';
 import type { FeatureCollection } from 'geojson';
-import { GeolocateControl, Map as MapLibre, NavigationControl, type ExpressionSpecification, type GeoJSONSource, type SymbolLayerSpecification } from 'maplibre-gl';
+import { GeolocateControl, Map as MapLibre, NavigationControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
 import type { Mark } from './marks.js';
+import { useDark } from '../theme.js';
 import { COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS, type CoinLook } from '../ui/coin.js';
 
 export type Bbox = [west: number, south: number, east: number, north: number];
@@ -93,6 +94,9 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
+  const dark = useDark();
+  /** Where the last map was looking, for the one that replaces it when the theme changes */
+  const view = useRef<{ center: LngLat; zoom: number } | null>(null);
   // What the map shows and calls, readable from event handlers set up once.
   const latest = useRef({ marks, line, selectedId, onSelect, onMove });
   latest.current = { marks, line, selectedId, onSelect, onMove };
@@ -108,11 +112,10 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   }
 
   useEffect(() => {
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
     const m = new MapLibre({
       container: container.current!,
       style: dark ? config.mapStyleDarkUrl : config.mapStyleUrl,
-      bounds: COUNTRY,
+      ...(view.current ?? { bounds: COUNTRY }),
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,
@@ -209,9 +212,10 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
     }
     return () => {
       ready.current = false;
+      view.current = { center: m.getCenter(), zoom: m.getZoom() };
       m.remove();
     };
-  }, []);
+  }, [dark]);
 
   useEffect(draw, [marks, line, selectedId]);
 

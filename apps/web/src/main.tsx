@@ -3,6 +3,7 @@ import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import './styles.css';
+import { followDevice } from './theme.js';
 
 /** The last resort when a screen fails. Queued reports are in browser storage, so reloading loses nothing. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -22,6 +23,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
+followDevice();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

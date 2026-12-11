@@ -10,6 +10,7 @@ interface Props {
 
 /** Let the person pick a wallet in Alby's connect window, and keep the connection it gives. */
 async function chooseWallet(onSaved: () => void): Promise<void> {
+  Object.assign(globalThis, { bcDarkMode: 'class' }); // its window then follows the app's theme instead of the device
   const wallet = await import('@getalby/bitcoin-connect');
   wallet.init({
     appName: 'OpenFumes',
