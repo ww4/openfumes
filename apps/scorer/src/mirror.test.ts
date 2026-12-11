@@ -94,7 +94,8 @@ test('what people with a history send is copied ten minutes after it arrived, on
   const foreign = finalizeEvent({ kind: 3660, created_at: NOW, content: '', tags: [['sticker', '1'], ['t', 'openfumes']] }, keys.c);
   for (const e of [forged, foreign]) r.stored.set(e.id, e);
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  expect(ids(await gather(SCORER, [r.url, 'ws://127.0.0.1:1']))).toEqual([report.id, pledge.id].sort());
+  await expect(gather(SCORER, [r.url, 'ws://127.0.0.1:1'])).rejects.toThrow(/Not every relay answered/);
+  expect(ids(await gather(SCORER, [r.url, 'ws://127.0.0.1:1'], { allRelays: false }))).toEqual([report.id, pledge.id].sort());
   expect(await gather(getPublicKey(keys.c), [r.url])).toEqual([]);
   await expect(gather(SCORER, ['ws://127.0.0.1:1'])).rejects.toThrow(/No relay answered/);
   log.mockRestore();
@@ -170,11 +171,27 @@ test('blocking someone after they were copied takes them out of the lists, so a 
   expect(listed(r.stored)).toEqual([bad.id, good.id].sort());
   block(s.db, [bad.pubkey], []);
   s.setTime(NOW + SOON + 1); // a replacement has a later time even in the same second as the list it replaces
-  expect(s.mirror.state()[0]).toMatchObject({ listsWaiting: 1 });
   await s.mirror.run();
   expect(listed(r.stored)).toEqual([good.id]);
+  expect(s.mirror.state()[0]).toMatchObject({ listsWaiting: 0 });
   expect(ids(r.stored)).toEqual([bad.id, good.id].sort()); // only its author could delete it there
   expect(ids(await gather(SCORER, [r.url]))).toEqual([good.id]);
+});
+
+test('a list whose only event was cancelled after copying is published again, empty', async () => {
+  const r = await relay();
+  const s = setup([r.url]);
+  const pledge = pledgeEvent(keys.a);
+  await s.scorer.handleEvent(pledge);
+  await s.mirror.run();
+  s.setTime(NOW + SOON);
+  await s.mirror.run();
+  expect(listed(r.stored)).toEqual([pledge.id]);
+  await s.scorer.handleEvent(finalizeEvent({ kind: 5, created_at: NOW + SOON, content: '', tags: [['e', pledge.id]] }, keys.a));
+  s.setTime(NOW + SOON + 1);
+  await s.mirror.run();
+  expect(listed(r.stored)).toEqual([]);
+  expect(await gather(SCORER, [r.url])).toEqual([]);
 });
 
 test('a relay that does not want an event is not asked again, and one that is busy is', async () => {

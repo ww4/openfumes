@@ -67,6 +67,8 @@ node --import tsx src/gather.ts <scorer's public key> wss://nostr.mom wss://rela
 strfry --config=strfry.conf import < events.jsonl
 ```
 
+It stops when a relay does not answer, because that one may hold the newest form of a list. `--some-relays` goes on with those that do.
+
 Then start the scorer with no database. Prices, names and points come back, except for what had not been copied yet. Whether pledges were paid, and pledges cancelled after they were copied, do not. With another scorer key, open pledges are left out, because they name the old one.
 
 ## Changing the scorer's key

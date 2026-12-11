@@ -14,7 +14,7 @@ const PARSERS: Record<number, (event: Event) => { ok: boolean }> = {
 };
 
 /** Every event of ours on these relays that the scorer vouches for, oldest first and each once. Each must also read as ours. */
-export async function gather(scorer: string, urls: string[]): Promise<Event[]> {
+export async function gather(scorer: string, urls: string[], { allRelays = true } = {}): Promise<Event[]> {
   const events = new Map<string, Event>();
   /** The newest form of each of the scorer's lists, from whichever relay has it */
   const lists = new Map<string, Event>();
@@ -42,14 +42,19 @@ export async function gather(scorer: string, urls: string[]): Promise<Event[]> {
     }
   }));
   if (!answered.includes(true)) throw new Error('No relay answered');
+  // A relay that did not answer may have the newest form of a list, without someone who was blocked since.
+  if (allRelays && answered.includes(false)) throw new Error('Not every relay answered. Try again, or pass --some-relays to go on with those that did');
   const vouched = new Set([...lists.values()].flatMap((list) => list.tags.flatMap(([name, id]) => (name === 'e' && id ? [id] : []))));
   return [...events.values()].filter((e) => vouched.has(e.id)).sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [scorer = '', ...urls] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const some = args.includes('--some-relays');
+  const [scorer = '', ...urls] = args.filter((a) => a !== '--some-relays');
   if (!/^[0-9a-f]{64}$/.test(scorer)) throw new Error('Give the public key of the old server\'s scorer first, as 64 hex digits');
-  const events = await gather(scorer, urls);
+  if (some) console.error('Going on with the relays that answer. A list there may be older, and name someone who was blocked since');
+  const events = await gather(scorer, urls, { allRelays: !some });
   for (const event of events) console.log(JSON.stringify(event));
   console.error(`${events.length} events`);
   process.exit(0);

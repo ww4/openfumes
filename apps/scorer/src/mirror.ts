@@ -52,6 +52,8 @@ const NOT_BLOCKED = 't.id NOT IN (SELECT id FROM blocked) AND t.pubkey NOT IN (S
 export class Mirror {
   readonly #deps: MirrorDeps;
   #running = false;
+  /** The lists as the last run saw them */
+  #latest = new Map<string, { ids: string[]; hash: string }>();
 
   constructor(deps: MirrorDeps) {
     this.#deps = deps;
@@ -103,7 +105,7 @@ export class Mirror {
     const counts = db.prepare(`
       SELECT count(*) FILTER (WHERE m.id IS NULL) AS waiting, count(m.refusal) AS refused, count(*) FILTER (WHERE m.id IS NOT NULL AND m.refusal IS NULL) AS copied
       FROM to_mirror t JOIN mirror_queue q ON q.id = t.id AND q.list IS NOT NULL AND ${NOT_BLOCKED} LEFT JOIN mirrored m ON m.relay = ? AND m.id = t.id`);
-    const lists = this.#lists();
+    const lists = this.#latest;
     const sent = db.prepare('SELECT list, hash FROM mirror_lists WHERE relay = ?');
     return this.#deps.relays.map((relay) => {
       const has = new Map((sent.all(relay) as { list: string; hash: string | null }[]).map((r) => [r.list, r.hash]));
@@ -128,10 +130,11 @@ export class Mirror {
     })();
   }
 
-  /** Every list with what it names now, leaving out what has been blocked since */
+  /** Every list with what it names now, leaving out what has since been blocked or cancelled. Kept for the health page. */
   #lists(): Map<string, { ids: string[]; hash: string }> {
+    // From the queue, so that a list whose events have all gone is still published again, empty.
     const rows = this.#deps.db
-      .prepare(`SELECT q.list, q.id, ${NOT_BLOCKED} AS counts FROM mirror_queue q JOIN to_mirror t ON t.id = q.id WHERE q.list IS NOT NULL ORDER BY q.list, q.id`)
+      .prepare(`SELECT q.list, q.id, coalesce(t.id IS NOT NULL AND ${NOT_BLOCKED}, 0) AS counts FROM mirror_queue q LEFT JOIN to_mirror t ON t.id = q.id WHERE q.list IS NOT NULL ORDER BY q.list, q.id`)
       .all() as { list: string; id: string; counts: number }[];
     const lists = new Map<string, { ids: string[]; hash: string }>();
     for (const { list, id, counts } of rows) {
@@ -140,6 +143,7 @@ export class Mirror {
       lists.set(list, found);
     }
     for (const found of lists.values()) found.hash = createHash('sha256').update(found.ids.join(',')).digest('hex');
+    this.#latest = lists;
     return lists;
   }
 
