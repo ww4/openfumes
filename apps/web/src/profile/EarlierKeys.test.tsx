@@ -17,19 +17,19 @@ async function setup() {
   const now = await importNsec(nsecEncode(generateSecretKey()));
   const onMoved = vi.fn();
   render(<EarlierKeys identity={now} onMoved={onMoved} />);
-  await screen.findByText('You have 30 points, 1 unpaid win on an earlier key');
+  await screen.findByText('You have 30 points, 1 unpaid win on an earlier account');
   return { old, now, onMoved, user: userEvent.setup() };
 }
 
 test('moves only after a warning that it cannot be undone', async () => {
   const { old, now, onMoved, user } = await setup();
-  await user.click(screen.getByRole('button', { name: 'Move to this key' }));
+  await user.click(screen.getByRole('button', { name: 'Move to this account' }));
   expect(move.moveAccount).not.toHaveBeenCalled();
   expect(screen.getByText(/cannot be undone/)).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(move.moveAccount).not.toHaveBeenCalled();
 
-  await user.click(screen.getByRole('button', { name: 'Move to this key' }));
+  await user.click(screen.getByRole('button', { name: 'Move to this account' }));
   await user.click(screen.getByRole('button', { name: 'Move it' }));
   const [from, to] = move.moveAccount.mock.calls[0]!;
   expect([from.pubkey, to.pubkey]).toEqual([old.pubkey, now.pubkey]);
@@ -41,7 +41,7 @@ test('a move that fails can be tried again', async () => {
   const { user, onMoved } = await setup();
   move.moveAccount.mockRejectedValue(new Error('no relay'));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  await user.click(screen.getByRole('button', { name: 'Move to this key' }));
+  await user.click(screen.getByRole('button', { name: 'Move to this account' }));
   await user.click(screen.getByRole('button', { name: 'Move it' }));
   expect(await screen.findByText(/safe to try again/)).toBeTruthy();
   expect(onMoved).not.toHaveBeenCalled();

@@ -40,7 +40,7 @@ export function WalletSettings({ connected, onChange }: Props) {
 
   return (
     <div className="stack" id="wallet">
-      <h2>Your wallet</h2>
+      <h2>Paying others</h2>
       {connected ? (
         <>
           <p>A wallet is connected for paying your pledges. The connection stays in this browser.</p>
@@ -64,7 +64,7 @@ export function WalletSettings({ connected, onChange }: Props) {
         </>
       ) : (
         <>
-          <p>Connect a Lightning wallet that supports Nostr Wallet Connect, such as Alby Hub, to pay people who report prices you pledged for. Set a spending limit in the wallet when you connect.</p>
+          <p>You only need this to pledge sats for a price. Connect a wallet that supports Nostr Wallet Connect, such as Alby Hub, and set a spending limit there.</p>
           <button
             type="button"
             className="button secondary"

@@ -61,7 +61,7 @@ export function SignerApp({ onIdentity }: { onIdentity: (identity: Identity) => 
     return (
       <>
         <button type="button" className="button secondary" onClick={() => void start()}>Use a signer app</button>
-        <p className="muted">For people who keep their Nostr key in an app such as Amber. The key stays there.</p>
+        <p className="muted">An app on your phone that keeps your Nostr account, such as Amber.</p>
       </>
     );
   }

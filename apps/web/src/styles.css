@@ -130,6 +130,9 @@ a { color: var(--link); }
 .error { color: var(--error); }
 .notice { padding: 0.625rem 0.75rem; background: var(--wash); border-radius: 10px; }
 .result { font-size: 1.25rem; font-weight: 600; }
+details > summary { width: fit-content; padding: 0.5rem 0; color: var(--link); font-weight: 600; cursor: pointer; }
+details[open] > summary { margin-bottom: 0.5rem; }
+.link.start { justify-self: start; }
 .links { display: grid; gap: 0.5rem; }
 /* Scanners need the light edge around the code, also in dark mode. */
 .qr { width: min(100%, 18rem); justify-self: center; border-radius: 10px; image-rendering: pixelated; }

@@ -28,7 +28,7 @@ export function EarlierKeys({ identity, onMoved }: { identity: Identity; onMoved
   if (earlier.length === 0 && !moved) return null;
   return (
     <>
-      {moved && <p role="status" className="notice">Moved. Everything from your earlier key is on this one now.</p>}
+      {moved && <p role="status" className="notice">Moved. Everything from your earlier account is on this one now.</p>}
       {earlier.map((e) => (
         <MoveCard
           key={e.identity.pubkey}
@@ -73,20 +73,20 @@ function MoveCard({ earlier: { identity: from, holdings }, to, onMoved }: { earl
   }
 
   return (
-    <section className="claim" aria-label="Earlier key">
-      <p><strong>You have {describe(holdings)} on an earlier key</strong></p>
+    <section className="claim" aria-label="Earlier account">
+      <p><strong>You have {describe(holdings)} on an earlier account</strong></p>
       <p className="muted">{shortKey(from.pubkey)}</p>
       {step === 'offer' && (
         <>
           {failed && <p className="error" role="alert">The move did not finish. It is safe to try again.</p>}
-          <button type="button" className="button" onClick={() => setStep('confirm')}>Move to this key</button>
+          <button type="button" className="button" onClick={() => setStep('confirm')}>Move to this account</button>
         </>
       )}
       {step !== 'offer' && (
         <>
           <p>
-            Everything goes to the key you are using now, and anything people owe you is paid to the Lightning address on it.
-            From then on both keys count as you. <strong>This cannot be undone, and anyone can see that the two keys belong together.</strong>
+            Everything goes to the account you are using now, and anything people owe you is paid to the Lightning address on it.
+            From then on both accounts count as you. <strong>This cannot be undone, and anyone can see that the two accounts belong together.</strong>
           </p>
           <div className="actions">
             <button type="button" className="button" disabled={step === 'moving'} onClick={() => void move()}>{step === 'moving' ? 'Moving…' : 'Move it'}</button>

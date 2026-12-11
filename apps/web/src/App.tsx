@@ -23,7 +23,8 @@ import { PledgeForm } from './pledge/PledgeForm.js';
 import { publishPledge } from './pledge/pledges.js';
 import { useOwedClaims } from './pledge/useOwedClaims.js';
 import { currentPosition, distanceM } from './position.js';
-import { copyBackupKey, Profile } from './profile/Profile.js';
+import { copyBackupKey } from './profile/Account.js';
+import { Profile } from './profile/Profile.js';
 import { NameStation } from './report/NameStation.js';
 import { ReportForm } from './report/ReportForm.js';
 import { shareReport } from './report/share.js';
@@ -385,7 +386,7 @@ function BackupPrompt({ onDone }: { onDone: () => void }) {
   const [message, setMessage] = useState<string | null>(null);
   return (
     <div className="prompt" role="status">
-      <p>{message ?? 'You earned your first points. They belong to a key in this browser, so save a backup of it.'}</p>
+      <p>{message ?? 'You earned your first points. They belong to an account that is saved only in this browser, so keep a backup key.'}</p>
       {message ? (
         <button type="button" className="link" onClick={onDone}>Done</button>
       ) : (

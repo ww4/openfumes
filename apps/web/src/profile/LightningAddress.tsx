@@ -58,7 +58,7 @@ export function LightningAddress({ identity, owed }: Props) {
           onChange={(e) => { setText(e.target.value); setState('ready'); }}
         />
       </div>
-      <p className="muted">Pledges you win are paid here. It is saved in your public Nostr profile.</p>
+      <p className="muted">Pledges you win are paid here. You get an address from a wallet app. It is public, like your reports.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {state === 'saved' && <p role="status">Saved.</p>}
       <button type="submit" className="button secondary" disabled={state === 'saving' || !text.trim() || text.trim() === saved}>Save address</button>

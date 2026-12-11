@@ -69,7 +69,7 @@ export function Anonymously({ identity, checked, onChange, now }: Props) {
   }
   return (
     <div className="stack">
-      {wanted && <p className="warning" role="status">You have no anonymous reports left, so this one would be sent under your key.</p>}
+      {wanted && <p className="warning" role="status">You have no anonymous reports left, so this one would be sent from your account.</p>}
       {days !== null && days < PASS_MIN_DAYS && (
         <p className="muted">After reporting on {PASS_MIN_DAYS} different days, you can report anonymously. You have {days}.</p>
       )}
