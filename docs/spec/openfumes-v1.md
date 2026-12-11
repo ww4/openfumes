@@ -379,6 +379,27 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
 
 **Replaying.** Names and prices do not affect each other. `GET /v1/export/names.ndjson` gives each name report with the number of account moves before it. A name that has since reached OpenStreetMap still counts for points.
 
+## Truck stops
+
+The station list also has what OpenStreetMap says about room for semi trucks, DEF, showers, restrooms and the height of the roof. `GET /v1/stations` gives these as `facilities` and `clearanceIn`, and `has=trucks` asks only for stations that trucks can use. What nobody has tagged is left out, which is not the same as `false`.
+
+| Here | Tags in OpenStreetMap |
+| --- | --- |
+| `trucks` | [`hgv`](https://wiki.openstreetmap.org/wiki/Key:hgv) is `yes`, `designated` or `only`, or `fuel:HGV_diesel=yes` |
+| `diesel` | `fuel:diesel`, `fuel:HGV_diesel=yes` |
+| `def` | `fuel:adblue`, `fuel:DEF` |
+| `showers`, `toilets` | `shower`, `toilets` |
+| `clearanceIn` | `maxheight`, in inches |
+
+**One truck stop, several stations.** Most truck stops are drawn as two stations: the car pumps, which have the name and `hgv=no`, and the truck pumps, which often have no name. Often a `highway=services` area is drawn around both. The import joins them:
+
+- A station without a name, or with the same one as the other, is part of another station in the same area. Where no area is drawn around both, they must be within 100 m, with at least one of them for trucks.
+- The named one stands for both. It has everything that either has, and what the area is tagged with. `truckPumps` says where the truck pumps are when they are apart.
+- The other has `partOf`. It is left out of the API unless someone reported a price or pledged sats at it, and it can still be reported on by its id.
+- Car pumps marked `hgv=no` count as being for trucks only when their own truck stop has truck pumps. A station of another brand in the same area does not.
+
+In the extract of 2026-12-11, 2,681 of 110,966 stations are part of another, and 2,895 are for trucks. Not every truck stop is tagged: 70 of 648 Love's and 30 of 481 Pilots are not marked as having room for trucks. A brand alone is not taken as proof, because the chains also run stations that trucks cannot use.
+
 ## Charging prices
 
 What charging costs at a public charger is reported in an event of kind 1579, one for each price the reporter saw.

@@ -3,8 +3,7 @@ import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { STATE_REGION } from './regions.js';
-import { groupByState, mergeStations, readGeojson, toStations } from './transform.js';
+import { buildStations } from './transform.js';
 
 // Builds data/stations.ndjson from an OpenStreetMap extract that covers the United States.
 // Needs curl, md5sum and osmium, and about 25 GB of free disk while it runs.
@@ -42,23 +41,16 @@ await mkdir(dataDir, { recursive: true });
 const downloaded = await access(pbf).then(() => true, () => false);
 if (!downloaded) await download();
 
-console.log('Filtering stations and state borders');
-await run('osmium', ['tags-filter', '-O', '-o', filtered, pbf, 'nwr/amenity=fuel', 'r/ISO3166-2=US-*']);
+console.log('Filtering stations, service areas and state borders');
+await run('osmium', ['tags-filter', '-O', '-o', filtered, pbf, 'nwr/amenity=fuel', 'nwr/highway=services', 'r/ISO3166-2=US-*']);
 await run('osmium', [
   'export', '-O', '-f', 'geojsonseq', '-x', 'print_record_separator=false', '-a', 'type,id', '-o', geojson, filtered,
 ]);
-const byState = groupByState(readGeojson((await readFile(geojson, 'utf8')).split('\n')));
-
-const lists = Object.entries(STATE_REGION).sort().map(([state, region]) => {
-  const stations = toStations({ elements: byState.get(state) }, region);
-  console.log(`${state} ${region} ${stations.length}`);
-  if (stations.length === 0) throw new Error(`No stations found for ${state}`);
-  return stations;
-});
-const stations = mergeStations(lists);
+const stations = buildStations((await readFile(geojson, 'utf8')).split('\n'), console.log);
 if (stations.length < MIN_STATIONS) throw new Error(`Only ${stations.length} stations found, expected ${MIN_STATIONS}`);
 
 await writeFile(`${output}.tmp`, stations.map((s) => JSON.stringify(s) + '\n').join(''));
 await rename(`${output}.tmp`, output);
 await Promise.all([pbf, filtered, geojson].map((f) => rm(f)));
-console.log(`Wrote ${stations.length} stations to ${output}`);
+const trucks = stations.filter((s) => s.facilities?.trucks && !s.partOf).length;
+console.log(`Wrote ${stations.length} stations to ${output}, ${trucks} of them for trucks`);

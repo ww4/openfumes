@@ -1,4 +1,4 @@
-import type { Fuel, Plug } from '@openfumes/protocol';
+import type { Facility, Fuel, Plug } from '@openfumes/protocol';
 import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
@@ -73,8 +73,9 @@ function widen([west, south, east, north]: Bbox): string {
   return [down(west), down(south), up(east), up(north)].join(',');
 }
 
-export function getStations(bbox: Bbox): Promise<Cached<StationView[]>> {
-  return request(`/v1/stations?bbox=${widen(bbox)}`);
+/** Stations in a box, or only those that have everything in `has`. */
+export function getStations(bbox: Bbox, has: readonly Facility[] = []): Promise<Cached<StationView[]>> {
+  return request(`/v1/stations?bbox=${widen(bbox)}${has.length > 0 ? `&has=${has.join(',')}` : ''}`);
 }
 
 /** Which chargers a driver can use */
@@ -91,8 +92,8 @@ export function getChargerRoute(from: LonLat, to: LonLat, { plug, fast }: Charge
   return request('/v1/route/chargers', { from, to, fast, ...(plug && { plug }) });
 }
 
-export function getRoute(from: LonLat, to: LonLat, fuel: Fuel): Promise<Cached<RouteView>> {
-  return request('/v1/route', { from, to, fuel });
+export function getRoute(from: LonLat, to: LonLat, fuel: Fuel, has: readonly Facility[] = []): Promise<Cached<RouteView>> {
+  return request('/v1/route', { from, to, fuel, ...(has.length > 0 && { has }) });
 }
 
 /** The key of this server's scorer, which a pledge has to name. */

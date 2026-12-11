@@ -1,4 +1,4 @@
-import type { AwardReason, ChargeCost, ChargePoints, Charger, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
+import type { AwardReason, ChargeCost, ChargePoints, Charger, Facilities, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
 import type { Freshness, Rejection } from '@openfumes/scoring';
 
 // What the HTTP API returns. Types only, so the web app can share them.
@@ -46,6 +46,12 @@ export interface StationView {
   brand: string | null;
   lat: number;
   lon: number;
+  /** What the place has, as far as anyone knows. Left out when nothing is known. */
+  facilities?: Facilities;
+  /** Where trucks fill up, when that is apart from the pumps for cars */
+  truckPumps?: { lat: number; lon: number };
+  /** How high a vehicle can be to fit under the roof over the pumps, in inches */
+  clearanceIn?: number;
   prices: PriceView[];
   /** Pumps that lately showed one price and charged another */
   pumps: PumpMismatch[];

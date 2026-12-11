@@ -80,3 +80,16 @@ test('warns about a pump that showed one price and charged another', () => {
   expect(screen.getByText(/Check the pump/).textContent).toMatch(/showed \$3\.899.* for Regular but charged \$3\.099.*one driver says/);
   expect(screen.getByText(/From a receipt/)).toBeTruthy();
 });
+
+test('says what a truck stop has, and the way to its truck pumps', () => {
+  show({ ...base, facilities: { trucks: true, def: true, showers: false }, truckPumps: { lat: 38.6, lon: -89.9 }, clearanceIn: 174 });
+  const facts = screen.getByRole('region', { name: 'What is here' });
+  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Semi trucks', 'DEF', 'No showers', 'Truck pump clearance 14′ 6″']);
+  expect(screen.getByRole('link', { name: 'Directions to the truck pumps' }).getAttribute('href')).toContain('38.6');
+  expect(screen.getByRole('link', { name: 'OpenStreetMap' }).getAttribute('href')).toBe('https://www.openstreetmap.org/node/1');
+});
+
+test('says nothing about facilities when nothing is known', () => {
+  show(base);
+  expect(screen.queryByRole('region', { name: 'What is here' })).toBeNull();
+});

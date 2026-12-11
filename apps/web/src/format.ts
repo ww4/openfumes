@@ -43,3 +43,8 @@ export function formatDuration(seconds: number): string {
 }
 
 export const unixNow = () => Math.floor(Date.now() / 1000);
+
+/** A height in inches, the way signs on bridges and canopies show it. */
+export function formatClearance(inches: number): string {
+  return `${Math.floor(inches / 12)}′ ${inches % 12}″`;
+}

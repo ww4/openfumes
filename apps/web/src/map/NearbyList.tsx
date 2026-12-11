@@ -7,6 +7,7 @@ import { direction } from '../position.js';
 import { bestPrice } from '../prices.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { StationRow } from '../ui/StationRow.js';
+import { hasOf, TruckFilter } from './TruckFilter.js';
 
 const MAX_ROWS = 50;
 type Sort = 'distance' | 'price';
@@ -17,6 +18,9 @@ interface Props {
   /** Whether that is the device's position, rather than the middle of the map */
   isDevice: boolean;
   fuel: Fuel;
+  /** Whether to list only stations that semis can use */
+  trucks: boolean;
+  onTrucks: (trucks: boolean) => void;
   /** Changes when prices may have */
   version: number;
   onSelect: (station: StationView) => void;
@@ -24,19 +28,19 @@ interface Props {
 }
 
 /** Stations around a point, nearest or cheapest first. */
-export function NearbyList({ here, isDevice, fuel, version, onSelect, onReport }: Props) {
+export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, onSelect, onReport }: Props) {
   const [found, setFound] = useState<Awaited<ReturnType<typeof nearestStations>> | 'failed' | null>(null);
   const [sort, setSort] = useState<Sort>(() => (loadSetting('sort') === 'price' ? 'price' : 'distance'));
   const [lon, lat] = here;
 
   useEffect(() => {
     let current = true;
-    nearestStations([lon, lat]).then(
+    nearestStations([lon, lat], hasOf(trucks)).then(
       (result) => { if (current) setFound(result); },
       () => { if (current) setFound('failed'); },
     );
     return () => { current = false; };
-  }, [lon, lat, version]);
+  }, [lon, lat, trucks, version]);
 
   if (found === null) return <p role="status">Finding stations…</p>;
   if (found === 'failed') return <p>The server did not answer, and no stations here are saved on this device.</p>;
@@ -59,8 +63,9 @@ export function NearbyList({ here, isDevice, fuel, version, onSelect, onReport }
           </select>
         </label>
       </header>
+      <TruckFilter trucks={trucks} onChange={onTrucks} />
       {found.fromCache && <p className="notice">Showing saved prices from {formatAge(found.fetchedAt, unixNow())}.</p>}
-      {rows.length === 0 && <p>No stations within about 25 miles.</p>}
+      {rows.length === 0 && <p>{trucks ? 'No truck stops found within about 25 miles.' : 'No stations within about 25 miles.'}</p>}
       <ol className="rows">
         {rows.map(({ station, awayM }) => (
           <StationRow

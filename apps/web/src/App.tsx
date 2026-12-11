@@ -13,6 +13,7 @@ import { formatAge, FUEL_NAMES, unixNow } from './format.js';
 import { loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
 import type { Bbox } from './map/MapView.js';
 import { chargerMark, stationMark } from './map/marks.js';
+import { hasOf } from './map/TruckFilter.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
@@ -62,6 +63,8 @@ export function App() {
   /** Whether chargers are shown instead of gas stations */
   const [electric, setElectric] = useState(() => loadSetting('fuel') === ELECTRIC);
   const [filter, setFilter] = useState(loadChargerFilter);
+  /** Whether only stations that semis can use are shown */
+  const [trucks, setTrucks] = useState(() => loadSetting('trucks') === 'yes');
   const [chargers, setChargers] = useState<ChargerView[]>([]);
   const [open, setOpen] = useState<Open>(null);
   const page = useYouPage();
@@ -93,7 +96,7 @@ export function App() {
     view.current = bbox;
     setMiddle([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]);
     const mine = ++request.current;
-    const what = electric ? 'chargers' : 'stations';
+    const what = electric ? 'chargers' : trucks ? 'truck stops' : 'stations';
     const load = async <T,>(answer: Promise<Cached<T[]>>, set: (found: T[]) => void) => {
       const show = (found: T[] | null, note: string | null) => {
         if (mine !== request.current) return;
@@ -103,14 +106,14 @@ export function App() {
       try {
         const { data, fromCache, fetchedAt } = await answer;
         if (fromCache) show(data, `Showing saved prices from ${formatAge(fetchedAt, unixNow())}`);
-        else show(data, data.length === 0 ? `No ${what} here` : null);
+        else show(data, data.length === 0 ? `No ${what} found here` : null);
       } catch (error) {
         if (error instanceof ApiError) show([], error.message === 'Zoom in' ? `Zoom in to see ${what}` : error.message);
         else show(null, 'The server is not answering. Prices may be out of date.');
       }
     };
-    await (electric ? load(getChargers(bbox, filter), setChargers) : load(getStations(bbox), setNearby));
-  }, [electric, filter]);
+    await (electric ? load(getChargers(bbox, filter), setChargers) : load(getStations(bbox, hasOf(trucks)), setNearby));
+  }, [electric, filter, trucks]);
   // The map has not moved, but what it should show has changed.
   useEffect(() => { if (view.current) void loadStations(view.current); }, [loadStations]);
 
@@ -198,6 +201,10 @@ export function App() {
     setOpen(null);
     setListing(false);
   };
+  const chooseTrucks = (on: boolean) => {
+    setTrucks(on);
+    saveSetting('trucks', on ? 'yes' : 'no');
+  };
   const report = (station: StationView) => setOpen({ kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
   // Prices reload after a report is sent, so show the newest copy of the open station.
@@ -259,6 +266,9 @@ export function App() {
             onMove={loadStations}
           />
         </Suspense>
+        {!electric && (
+          <button type="button" className="trucks-only" aria-pressed={trucks} onClick={() => chooseTrucks(!trucks)}>Semi trucks</button>
+        )}
         {loginEnded && (
           <div className="map-note" role="alert">
             <p>Your login has ended. Reports you have not sent are saved.</p>
@@ -341,7 +351,7 @@ export function App() {
 
         {/* Kept while hidden, so opening a station does not lose the route. */}
         <div hidden={tab !== 'route' || open !== null}>
-          <RouteView fuel={fuel} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
+          <RouteView fuel={fuel} trucks={trucks} onTrucks={chooseTrucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
         </div>
         {tab === 'profile' && !open && identity && (
           <Profile
@@ -368,7 +378,7 @@ export function App() {
           <ChargerList here={here} isDevice={isDevice} filter={filter} onFilter={setFilter} onSelect={showCharger} />
         )}
         {tab === 'map' && !open && here && !electric && (
-          <NearbyList here={here} isDevice={isDevice} fuel={fuel} version={version} onSelect={showStation} onReport={report} />
+          <NearbyList here={here} isDevice={isDevice} fuel={fuel} trucks={trucks} onTrucks={chooseTrucks} version={version} onSelect={showStation} onReport={report} />
         )}
       </aside>
 

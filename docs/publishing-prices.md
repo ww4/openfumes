@@ -27,7 +27,7 @@ Stations are identified by their OpenStreetMap id, such as `osm:node/123456789`.
 curl 'https://app.openfumes.org/v1/stations?bbox=-89.803,38.497,-89.797,38.503'
 ```
 
-Each result has `id`, `name`, `lat` and `lon`, along with current prices and open rewards (`potSats`). Web pages on any domain may call the API. The box can be up to 3 degrees wide, and an answer has at most 500 stations.
+Each result has `id`, `name`, `lat` and `lon`, along with current prices and open rewards (`potSats`). Web pages on any domain may call the API. The box can be up to 3 degrees wide, and an answer has at most 500 stations. Add `&has=trucks` for stations that semi trucks can use.
 
 Let the driver check the station when there are several nearby. A price at the wrong station misleads people, and nobody can take it back.
 

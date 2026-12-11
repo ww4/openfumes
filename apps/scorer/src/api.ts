@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
-import { FUELS, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Fuel, type StationId } from '@openfumes/protocol';
+import { FACILITIES, FUELS, isFacility, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
 import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -75,7 +75,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   type Pots = ReturnType<typeof scorer.pledges.pots>;
   function view(station: Station, pots: Pots): StationView {
-    const { id, brand, lat, lon, region } = station;
+    const { id, brand, lat, lon, region, facilities, truckPumps, clearanceIn } = station;
     const { name, source, suggestions, links } = scorer.naming(id);
     const time = now();
     const state = scorer.station(id);
@@ -90,7 +90,17 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       if (mills !== null) estimate[fuel] = mills;
     }
     const pot = pots.get(id);
-    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0 };
+    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...(facilities && { facilities }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }), prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0 };
+  }
+
+  /**
+   * The stations in a box that have everything asked for. Pumps that belong to another station are left out, so that a
+   * truck stop is on the map once, unless someone has reported a price or pledged sats at exactly those.
+   */
+  function stationsIn(box: Bbox, has: Facility[], pots: Pots): Station[] {
+    return index.within(box).filter(
+      (s) => has.every((f) => s.facilities?.[f]) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)),
+    );
   }
 
   const counts = db.prepare('SELECT count(*) AS reports, max(created_at) AS lastReportAt FROM reports');
@@ -107,37 +117,39 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: RULES_VERSION }));
 
-  api.get<{ Querystring: { bbox?: string } }>('/v1/stations', (req, reply) => {
+  api.get<{ Querystring: { bbox?: string; has?: string } }>('/v1/stations', (req, reply) => {
     const box = parseBbox(req.query.bbox);
     if (typeof box === 'string') return reply.code(400).send({ message: box });
-    const found = index.within(box);
+    const has = req.query.has ? req.query.has.split(',') : [];
+    if (!has.every(isFacility)) return reply.code(400).send({ message: `has must be one or more of ${FACILITIES.join(', ')}` });
+    const pots = scorer.pledges.pots(now());
+    const found = stationsIn(box, has, pots);
     if (found.length > MAX_STATIONS) {
       // Keep the ones with reports, then the ones nearest the middle.
       const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
       const rank = new Map(found.map((s) => [s, scorer.station(s.id) ? -1 : Math.hypot(s.lon - x, s.lat - y)]));
       found.sort((a, b) => rank.get(a)! - rank.get(b)!);
     }
-    const pots = scorer.pledges.pots(now());
     return reply.send(found.slice(0, MAX_STATIONS).map((s) => view(s, pots)));
   });
 
-  api.post<{ Body: { from: LonLat; to: LonLat; fuel: Fuel } }>(
+  api.post<{ Body: { from: LonLat; to: LonLat; fuel: Fuel; has?: Facility[] } }>(
     '/v1/route',
     {
       schema: {
         body: {
           type: 'object',
           required: ['from', 'to', 'fuel'],
-          properties: { from: lonLat, to: lonLat, fuel: { enum: FUELS } },
+          properties: { from: lonLat, to: lonLat, fuel: { enum: FUELS }, has: { type: 'array', items: { enum: FACILITIES }, maxItems: FACILITIES.length } },
         },
       },
     },
     async (req, reply): Promise<RouteView | FastifyReply> => {
-      const { from, to, fuel } = req.body;
+      const { from, to, fuel, has = [] } = req.body;
       const route = await findRoute(from, to, reply);
       if (!route) return reply;
-      const nearby = index.within(corridorBox(route.line, CORRIDOR_M));
       const pots = scorer.pledges.pots(now());
+      const nearby = stationsIn(corridorBox(route.line, CORRIDOR_M), has, pots);
       const stations: RouteStation[] = stationsAlongRoute(route.line, nearby, CORRIDOR_M).map(
         ({ station, alongM, offsetM }) => ({ ...view(station, pots), alongM, offsetM, cheapest: false }),
       );

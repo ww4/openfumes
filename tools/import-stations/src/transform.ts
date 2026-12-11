@@ -1,7 +1,9 @@
 import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon';
 import type { MultiPolygon, Polygon } from 'geojson';
-import { UNNAMED } from '@openfumes/protocol';
+import { UNNAMED, type StationId } from '@openfumes/protocol';
 import type { Station } from '@openfumes/scoring';
+import { STATE_REGION } from './regions.js';
+import { joinSites, type Area, type Tags } from './sites.js';
 
 export interface Element {
   type: 'node' | 'way' | 'relation';
@@ -39,12 +41,29 @@ interface Osm {
   elements: Element[];
   /** Border of each state, by state code */
   borders: Map<string, MultiPolygon | Polygon>;
+  /** The grounds of truck stops and service plazas */
+  areas: Area[];
 }
 
-/** Read the lines of `osmium export -f geojsonseq -a type,id`: stations in the shape Overpass returns, and state borders. */
+/** Every station in the US, sorted by id, from the lines that osmium exported. */
+export function buildStations(lines: string[], log: (line: string) => void = () => {}): Station[] {
+  const osm = readGeojson(lines);
+  const byState = groupByState(osm);
+  const lists = Object.entries(STATE_REGION).sort().map(([state, region]) => {
+    const stations = toStations({ elements: byState.get(state) }, region);
+    log(`${state} ${region} ${stations.length}`);
+    if (stations.length === 0) throw new Error(`No stations found for ${state}`);
+    return stations;
+  });
+  const tagsOf = new Map(osm.elements.map(({ type, id, tags = {} }): [StationId, Tags] => [`osm:${type}/${id}`, tags]));
+  return joinSites(mergeStations(lists), tagsOf, osm.areas);
+}
+
+/** Read the lines of `osmium export -f geojsonseq -a type,id`: stations in the shape Overpass returns, state borders, and service areas. */
 export function readGeojson(lines: string[]): Osm {
   const elements = new Map<string, Element>();
   const borders: Osm['borders'] = new Map();
+  const areas: Area[] = [];
   for (const line of lines) {
     if (!line) continue;
     const { geometry, properties } = JSON.parse(line) as {
@@ -56,14 +75,16 @@ export function readGeojson(lines: string[]): Osm {
       const at = bboxCentre(geometry.coordinates);
       elements.set(`${type}/${id}`, type === 'node' ? { type, id, ...at, tags } : { type, id, center: at, tags });
     }
+    const isArea = geometry.type === 'Polygon' || geometry.type === 'MultiPolygon';
+    if (tags.highway === 'services' && isArea) areas.push({ geometry, box: bbox(geometry.coordinates), tags });
     const state = tags.admin_level === '4' ? /^US-([A-Z]{2})$/.exec(tags['ISO3166-2'] ?? '')?.[1] : undefined;
-    if (state && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')) borders.set(state, geometry);
+    if (state && isArea) borders.set(state, geometry);
   }
-  return { elements: [...elements.values()], borders };
+  return { elements: [...elements.values()], borders, areas };
 }
 
 /** Split the stations by the state they are in. Stations outside every border are dropped. */
-export function groupByState({ elements, borders }: Osm): Map<string, Element[]> {
+export function groupByState({ elements, borders }: Pick<Osm, 'elements' | 'borders'>): Map<string, Element[]> {
   const states = [...borders].map(([state, geometry]) => ({ state, geometry, box: bbox(geometry.coordinates) }));
   const groups = new Map<string, Element[]>(states.map(({ state }) => [state, []]));
   for (const element of elements) {

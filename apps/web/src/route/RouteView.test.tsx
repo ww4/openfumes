@@ -20,11 +20,11 @@ function server(route: () => Response | Promise<Response>, geocode: () => Respon
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/v1/route') ? route() : geocode())));
 }
 const view = (props: Partial<Parameters<typeof RouteView>[0]> = {}) => (
-  <RouteView fuel="regular" charging={null} onFilter={() => {}} onSelect={() => {}} onSelectCharger={() => {}} onReport={() => {}} onResult={() => {}} {...props} />
+  <RouteView fuel="regular" trucks={false} onTrucks={() => {}} charging={null} onFilter={() => {}} onSelect={() => {}} onSelectCharger={() => {}} onReport={() => {}} onResult={() => {}} {...props} />
 );
-async function search() {
+async function search(props: Parameters<typeof view>[0] = {}) {
   const user = userEvent.setup();
-  render(view());
+  render(view(props));
   await user.type(screen.getByLabelText('From'), 'Springfield');
   await user.type(screen.getByLabelText('To'), 'Lexington');
   await user.click(screen.getByRole('button', { name: 'Find gas' }));
@@ -135,4 +135,12 @@ test('names the route planner when it asks for that', async () => {
   server(() => Response.json({ ...result([]), credit: '© planner.example' }));
   await search();
   expect(await screen.findByText('Route: © planner.example')).toBeTruthy();
+});
+
+test('for trucks, asks only for stations they can use and says the route is planned for cars', async () => {
+  server(() => Response.json(result([stop(1)])));
+  await search({ trucks: true });
+  expect(await screen.findByText(/does not avoid low bridges/)).toBeTruthy();
+  const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/v1/route'))!;
+  expect(JSON.parse(String(init!.body))).toMatchObject({ has: ['trucks'] });
 });

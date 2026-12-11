@@ -29,7 +29,7 @@ pnpm e2e         # a report, a pledge and a restart against a real relay, on thi
 pnpm --filter @openfumes/import-stations start
 ```
 
-This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside US state borders, and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract.
+This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside US state borders, works out [which are for trucks](docs/spec/openfumes-v1.md#truck-stops), and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract.
 
 ### Charger list
 
@@ -51,8 +51,8 @@ pnpm --filter @openfumes/scorer start
 | Route | Returns |
 | --- | --- |
 | `GET /v1/health` | Number of stored reports and the time of the last one |
-| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates |
-| `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it |
+| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. `has=trucks,def` keeps those known to have each of `trucks`, `diesel`, `def`, `showers`, `toilets` |
+| `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it. `has`, a list, narrows it the same way |
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
 | `POST /v1/route/chargers` with `from` and `to` | A driving route and the chargers within 2 km of it. `plug` and `fast` narrow it |
 | `GET /v1/reporters/:pubkey` | Points, accepted reports and the newest awards, for prices and for station names |

@@ -1,4 +1,4 @@
-import type { Fuel, NameEvidence, StationId } from '@openfumes/protocol';
+import type { Facilities, Fuel, NameEvidence, StationId } from '@openfumes/protocol';
 
 export interface Station {
   id: StationId;
@@ -8,6 +8,14 @@ export interface Station {
   lon: number;
   /** EIA petroleum district, such as `PADD2` */
   region: string;
+  /** What OpenStreetMap says the place has, counting its truck pumps and the rest of the truck stop */
+  facilities?: Facilities;
+  /** Where trucks fill up, when that is apart from the pumps for cars */
+  truckPumps?: { lat: number; lon: number };
+  /** How high a vehicle can be to fit under the roof, in inches. Over the truck pumps when those are apart. */
+  clearanceIn?: number;
+  /** Set when these are only some of the pumps of another station, which then stands for both */
+  partOf?: StationId;
 }
 
 /** One person's word for what a station is called. */

@@ -5,6 +5,7 @@ import { EXTRA_FUELS, formatAge, FUEL_NAMES } from '../format.js';
 import { PotDetails } from '../pledge/PotDetails.js';
 import { directionsUrl } from '../position.js';
 import { Address } from '../ui/Address.js';
+import { StationFacts } from './StationFacts.js';
 import { NoPrice, Price } from '../ui/Price.js';
 
 interface Props {
@@ -64,6 +65,7 @@ export function StationSheet({ station, onReport, onPledge, onClose, now, childr
         })}
       </dl>
 
+      <StationFacts station={station} />
       <button type="button" className="button" onClick={onReport}>Report prices</button>
       <div className="actions">
         <button type="button" className="button secondary" onClick={onPledge}>Pledge sats</button>

@@ -8,8 +8,8 @@ import { finalizeEvent, generateSecretKey, type Event, type EventTemplate } from
 export const NOW = 1796850000;
 export const SCORER_PUBKEY = 'f'.repeat(64);
 
-export const station = (id: StationId, lat = 38.5267, lon = -89.8419): Station => ({
-  id, name: `Station ${id}`, brand: null, lat, lon, region: 'PADD2',
+export const station = (id: StationId, lat = 38.5267, lon = -89.8419, more: Partial<Station> = {}): Station => ({
+  id, name: `Station ${id}`, brand: null, lat, lon, region: 'PADD2', ...more,
 });
 
 const REFERENCE: Partial<Record<Fuel, number>> = { regular: 3000, midgrade: 3400, premium: 3800, diesel: 4000 };

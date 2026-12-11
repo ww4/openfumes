@@ -2,6 +2,7 @@ export * from './charger.js';
 export * from './chargeReport.js';
 export * from './claim.js';
 export * from './describe.js';
+export * from './facility.js';
 export * from './kinds.js';
 export * from './money.js';
 export * from './move.js';

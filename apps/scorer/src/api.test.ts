@@ -4,7 +4,7 @@ import { openDb } from './db.js';
 import { Scorer } from './ingest.js';
 import { osrmRouter, RouterBusy } from './router.js';
 import { context, keys, noRouter, NOW, recorder, reference, reportEvent, SCORER_PUBKEY, station } from './testing.js';
-import type { RouteStation, StationView } from './views.js';
+import type { RouteStation, RouteView, StationView } from './views.js';
 
 const stations = [
   station('osm:node/1', 38.5, -89.9),
@@ -14,9 +14,8 @@ const stations = [
 ];
 const line = [[-90, 38.5], [-89, 38.5]];
 
-function setup(fetchFn?: typeof fetch) {
+function setup(fetchFn?: typeof fetch, ctx = context(stations)) {
   const db = openDb(':memory:');
-  const ctx = context(stations);
   let time = NOW;
   const scorer = new Scorer({ db, ctx, publish: recorder().publish, now: () => time });
   const api = buildApi({
@@ -253,4 +252,30 @@ test('health says when the disk is nearly full', async () => {
   const res = await api.inject('/v1/health');
   expect(res.statusCode).toBe(503);
   expect(res.json()).toMatchObject({ ok: false, problem: 'The disk is nearly full' });
+});
+
+test('finds the stations that have what a driver needs', async () => {
+  const ctx = context([
+    station('osm:node/1', 38.5, -89.9, { facilities: { trucks: true, def: true } }),
+    station('osm:node/2', 38.5, -89.7, { facilities: { trucks: true, showers: false }, truckPumps: { lat: 38.501, lon: -89.7 }, clearanceIn: 174 }),
+    station('osm:node/3', 38.5, -89.5, { facilities: { trucks: false } }),
+    station('osm:node/4', 38.5, -89.3),
+  ]);
+  const { api } = setup(undefined, ctx);
+  const ids = async (has: string) => (await api.inject(`${BOX}&has=${has}`)).json<StationView[]>().map((v) => v.id).sort();
+  expect(await ids('trucks')).toEqual(['osm:node/1', 'osm:node/2']);
+  expect(await ids('trucks,def')).toEqual(['osm:node/1']);
+  expect((await api.inject(`${BOX}&has=helipad`)).statusCode).toBe(400);
+  const along = (await api.inject(route({ has: ['trucks'] }))).json<RouteView>();
+  expect(along.stations.map((s) => s.id)).toEqual(['osm:node/1', 'osm:node/2']);
+  expect(along.stations[1]).toMatchObject({ facilities: { trucks: true, showers: false }, truckPumps: { lat: 38.501 }, clearanceIn: 174 });
+});
+
+test('pumps that belong to another station appear only when someone has reported on exactly those', async () => {
+  const ctx = context([station('osm:node/1', 38.5, -89.9), station('osm:node/2', 38.5, -89.901, { partOf: 'osm:node/1' })]);
+  const { api, scorer } = setup(undefined, ctx);
+  const ids = async () => (await api.inject(BOX)).json<StationView[]>().map((v) => v.id).sort();
+  expect(await ids()).toEqual(['osm:node/1']);
+  await scorer.handleEvent(reportEvent(keys.a, { stationId: 'osm:node/2' }));
+  expect(await ids()).toEqual(['osm:node/1', 'osm:node/2']);
 });

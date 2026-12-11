@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, getChargerRoute, getRoute, type Cached, type ChargerFilter } from '../api/client.js';
 import { findPlaces, type Place } from '../api/geocode.js';
 import { ChargerFilters } from '../charge/ChargerFilters.js';
+import { hasOf, TruckFilter } from '../map/TruckFilter.js';
 import { ChargerRow } from '../charge/ChargerRow.js';
 import { formatAge, formatDuration, formatMiles, unixNow } from '../format.js';
 import { currentPosition } from '../position.js';
@@ -13,6 +14,9 @@ import { PlaceField, type PlaceValue } from './PlaceField.js';
 
 interface Props {
   fuel: Fuel;
+  /** Whether to show only stations that semis can use */
+  trucks: boolean;
+  onTrucks: (trucks: boolean) => void;
   /** Set when looking for chargers instead of gas */
   charging: ChargerFilter | null;
   onFilter: (filter: ChargerFilter) => void;
@@ -33,7 +37,7 @@ async function locate({ text, place }: PlaceValue): Promise<Place> {
   return first;
 }
 
-export function RouteView({ fuel, charging, onFilter, onSelect, onSelectCharger, onReport, onResult }: Props) {
+export function RouteView({ fuel, trucks, onTrucks, charging, onFilter, onSelect, onSelectCharger, onReport, onResult }: Props) {
   const [from, setFrom] = useState(EMPTY);
   const [to, setTo] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -77,7 +81,7 @@ export function RouteView({ fuel, charging, onFilter, onSelect, onSelectCharger,
     if (!trip) return;
     const mine = ++latest.current;
     setBusy(true);
-    (charging ? getChargerRoute(trip.from, trip.to, charging) : getRoute(trip.from, trip.to, fuel)).then(
+    (charging ? getChargerRoute(trip.from, trip.to, charging) : getRoute(trip.from, trip.to, fuel, hasOf(trucks))).then(
       (found) => {
         if (mine !== latest.current) return;
         setBusy(false);
@@ -86,7 +90,7 @@ export function RouteView({ fuel, charging, onFilter, onSelect, onSelectCharger,
       },
       (problem: unknown) => { if (mine === latest.current) fail(problem); },
     );
-  }, [trip, fuel, charging]);
+  }, [trip, fuel, trucks, charging]);
 
   async function useMyLocation() {
     setError(null);
@@ -111,7 +115,7 @@ export function RouteView({ fuel, charging, onFilter, onSelect, onSelectCharger,
         <PlaceField label="To" value={to} onChange={setTo} />
         <button type="submit" className="button" disabled={busy}>{charging ? 'Find chargers' : 'Find gas'}</button>
       </form>
-      {charging && <ChargerFilters filter={charging} onChange={onFilter} />}
+      {charging ? <ChargerFilters filter={charging} onChange={onFilter} /> : <TruckFilter trucks={trucks} onChange={onTrucks} />}
 
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -120,6 +124,7 @@ export function RouteView({ fuel, charging, onFilter, onSelect, onSelectCharger,
           <p ref={answer} className="trip">
             <strong>{formatMiles(result.data.distanceM)}</strong>, about {formatDuration(result.data.durationS)}
           </p>
+          {trucks && !charging && <p className="notice">This route is planned for cars. It does not avoid low bridges, weight limits or roads closed to trucks.</p>}
           {result.data.credit && <p className="muted">Route: {result.data.credit}</p>}
           {result.fromCache && <p className="notice">Showing saved prices from {formatAge(result.fetchedAt, unixNow())}.</p>}
           {chargers ? (
@@ -133,7 +138,7 @@ export function RouteView({ fuel, charging, onFilter, onSelect, onSelectCharger,
               </ol>
             </>
           ) : stations.length === 0 ? (
-            <p>No stations within 1.2 miles of this route.</p>
+            <p>{trucks ? 'No truck stops found within 1.2 miles of this route.' : 'No stations within 1.2 miles of this route.'}</p>
           ) : (
             <>
               <label className="check">

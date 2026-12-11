@@ -1,3 +1,4 @@
+import type { Facility } from '@openfumes/protocol';
 import type { ChargerView, LonLat, StationView } from '@openfumes/scorer/views';
 import { distanceM } from '../position.js';
 import { getChargers, getStations, type Bbox, type Cached, type ChargerFilter } from './client.js';
@@ -13,8 +14,8 @@ const NEAR_DEGREES = 0.1;
 const FAR_DEGREES = 0.4;
 
 /** The stations around a point, nearest first: within a few miles, or about 25 miles where there are not many. */
-export async function nearestStations(here: LonLat): Promise<{ stations: NearbyStation[]; fetchedAt: number; fromCache: boolean }> {
-  const { sites, ...rest } = await nearest(here, getStations);
+export async function nearestStations(here: LonLat, has: readonly Facility[] = []): Promise<{ stations: NearbyStation[]; fetchedAt: number; fromCache: boolean }> {
+  const { sites, ...rest } = await nearest(here, (bbox) => getStations(bbox, has));
   return { stations: sites.map(({ site, awayM }) => ({ station: site, awayM })), ...rest };
 }
 
