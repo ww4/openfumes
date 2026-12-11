@@ -16,7 +16,8 @@ const PARSERS: Record<number, (event: Event) => { ok: boolean }> = {
 /** Every event of ours on these relays that the scorer vouches for, oldest first and each once. Each must also read as ours. */
 export async function gather(scorer: string, urls: string[]): Promise<Event[]> {
   const events = new Map<string, Event>();
-  const vouched = new Set<string>();
+  /** The newest form of each of the scorer's lists, from whichever relay has it */
+  const lists = new Map<string, Event>();
   const answered = await Promise.all(urls.map(async (url) => {
     try {
       const relay = await Relay.connect(url);
@@ -24,7 +25,9 @@ export async function gather(scorer: string, urls: string[]): Promise<Event[]> {
         // nostr-tools checks each signature, and that the event matches what was asked for
         for (const list of await fetchAll(relay, { kinds: [KIND_COPIED], authors: [scorer] })) {
           if (list.pubkey !== scorer || list.kind !== KIND_COPIED) continue; // whatever the relay sends
-          for (const [name, id] of list.tags) if (name === 'e' && id) vouched.add(id);
+          const d = list.tags.find((t) => t[0] === 'd')?.[1] ?? '';
+          const known = lists.get(d);
+          if (!known || list.created_at > known.created_at) lists.set(d, list);
         }
         for (const kind of Object.keys(PARSERS).map(Number)) {
           for (const event of await fetchAll(relay, { kinds: [kind], '#t': [TOPIC] })) if (PARSERS[kind]!(event).ok) events.set(event.id, event);
@@ -39,6 +42,7 @@ export async function gather(scorer: string, urls: string[]): Promise<Event[]> {
     }
   }));
   if (!answered.includes(true)) throw new Error('No relay answered');
+  const vouched = new Set([...lists.values()].flatMap((list) => list.tags.flatMap(([name, id]) => (name === 'e' && id ? [id] : []))));
   return [...events.values()].filter((e) => vouched.has(e.id)).sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
 }
 

@@ -15,7 +15,7 @@ const CLAIM = '3663';
 /** Profiles, deletions and zap receipts, which anyone may send */
 const OPEN_KINDS = new Set([0, 5, 9735]);
 /** Points, claims and station prices */
-const SCORER_KINDS = new Set([3661, 3663, 33660, 3668]);
+const SCORER_KINDS = new Set([3661, 3663, 33660, 33668]);
 /** What these events were numbered until December 2026. Only a restored backup may still bring them in. */
 const OLD_KINDS = new Set([1573, 1574, 1575, 1576, 1577, 1578, 1579, 31573]);
 const OUT_OF_DATE = 'invalid: this app is out of date. Close it, open it again and retry';

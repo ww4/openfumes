@@ -13,7 +13,7 @@ import { Mirror } from './mirror.js';
 import { context, keys, NOW, pledgeEvent, recorder, reportEvent, station } from './testing.js';
 
 const DAY = 86_400;
-const WEEK = 7 * DAY;
+const SOON = 600;
 const scorerKey = generateSecretKey();
 const SCORER = getPublicKey(scorerKey);
 const servers: WebSocketServer[] = [];
@@ -30,7 +30,14 @@ async function relay(answer: (event: Event) => string | null = () => null) {
     if (type === 'EVENT') {
       const event = first as Event;
       const reason = answer(event);
-      if (reason === null) stored.set(event.id, event);
+      if (reason === null) {
+        // A newer addressable event takes the place of the one with the same kind, author and d tag.
+        const d = (e: Event) => e.tags.find((t) => t[0] === 'd')?.[1];
+        const older = event.kind >= 30000 && event.kind < 40000 ? [...stored.values()].find((e) => e.kind === event.kind && e.pubkey === event.pubkey && d(e) === d(event)) : undefined;
+        if (older && older.created_at >= event.created_at) return ws.send(JSON.stringify(['OK', event.id, false, 'duplicate: have a newer one']));
+        if (older) stored.delete(older.id);
+        stored.set(event.id, event);
+      }
       ws.send(JSON.stringify(['OK', event.id, reason === null, reason ?? '']));
     } else if (type === 'REQ') {
       for (const f of filters) {
@@ -45,13 +52,13 @@ async function relay(answer: (event: Event) => string | null = () => null) {
   return { url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}`, stored };
 }
 
-function setup(relays: string[], { started = true } = {}) {
+function setup(relays: string[], { started = true, established = [keys.a, keys.b].map(getPublicKey) } = {}) {
   const db = openDb(':memory:');
   let time = NOW;
   let paused = false;
   const now = () => time;
   const scorer = new Scorer({ db, ctx: context([station('osm:node/1'), station('osm:node/2')]), publish: recorder().publish, now });
-  const make = () => new Mirror({ db, relays, now, sign: (t: EventTemplate) => finalizeEvent(t, scorerKey), paused: () => paused });
+  const make = () => new Mirror({ db, relays, now, sign: (t: EventTemplate) => finalizeEvent(t, scorerKey), paused: () => paused, isEstablished: (k) => established.includes(k) });
   let mirror = started ? make() : (null as unknown as Mirror);
   return {
     db, scorer, get mirror() { return mirror; }, start: () => { mirror = make(); },
@@ -59,26 +66,26 @@ function setup(relays: string[], { started = true } = {}) {
   };
 }
 const ids = (events: Map<string, Event> | Event[]) => [...events.values()].filter((e) => e.kind !== KIND_COPIED).map((e) => e.id).sort();
+const listed = (stored: Map<string, Event>) => [...stored.values()].filter((e) => e.kind === KIND_COPIED).flatMap((e) => e.tags.filter((t) => t[0] === 'e').map((t) => t[1])).sort();
 
-test('what people sent is copied a week after it arrived, once, with a signed list, and can be gathered again', async () => {
+test('what people with a history send is copied ten minutes after it arrived, once, with a signed list, and can be gathered again', async () => {
   const r = await relay();
   const s = setup([r.url]);
   const [report, pledge] = [reportEvent(keys.a), pledgeEvent(keys.b)];
   await s.scorer.handleEvent(report);
   await s.scorer.handleEvent(pledge);
-  await s.scorer.handleEvent(reportEvent(keys.c, { mills: 28_990 })); // no price in it was accepted
+  await s.scorer.handleEvent(reportEvent(keys.b, { mills: 28_990, stationId: 'osm:node/2' })); // no price in it was accepted
   await s.mirror.run();
-  s.setTime(NOW + WEEK - 1);
+  s.setTime(NOW + SOON - 1);
   await s.mirror.run();
   expect(r.stored.size).toBe(0);
-  s.setTime(NOW + WEEK);
-  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 0, refused: 0, waiting: 2, unlisted: 0 }]);
+  s.setTime(NOW + SOON);
   await s.mirror.run();
   expect(ids(r.stored)).toEqual([report.id, pledge.id].sort());
   const [list] = [...r.stored.values()].filter((e) => e.kind === KIND_COPIED);
-  expect(list).toMatchObject({ pubkey: SCORER });
-  expect(list!.tags.filter((t) => t[0] === 'e').map((t) => t[1]).sort()).toEqual([report.id, pledge.id].sort());
-  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 2, refused: 0, waiting: 0, unlisted: 0 }]);
+  expect(list).toMatchObject({ pubkey: SCORER, tags: expect.arrayContaining([['d', expect.stringMatching(/^\d{4}-\d\d-\d\d:0$/)], ['t', 'openfumes']]) });
+  expect(listed(r.stored)).toEqual([report.id, pledge.id].sort());
+  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 2, refused: 0, waiting: 0, listsWaiting: 0 }]);
   await s.mirror.run();
   expect(r.stored.size).toBe(3);
 
@@ -93,14 +100,16 @@ test('what people sent is copied a week after it arrived, once, with a signed li
   log.mockRestore();
 });
 
-test('the week counts from when an event arrived, not from the date its author gave it', async () => {
+test('a new key waits a day, counted from when its event arrived', async () => {
   const r = await relay();
   const s = setup([r.url]);
-  s.setTime(NOW + 30 * DAY); // back after a long time away
-  await s.scorer.handleBacklog([reportEvent(keys.a)]);
+  s.setTime(NOW + 30 * DAY); // back after a long time away, with an old report from someone new
+  await s.scorer.handleBacklog([reportEvent(keys.c)]);
   await s.mirror.run();
-  expect(s.mirror.state()[0]).toMatchObject({ waiting: 0 });
-  s.setTime(NOW + 37 * DAY);
+  s.setTime(NOW + 31 * DAY - 1);
+  await s.mirror.run();
+  expect(r.stored.size).toBe(0);
+  s.setTime(NOW + 31 * DAY);
   await s.mirror.run();
   expect(r.stored.size).toBe(2);
 });
@@ -113,7 +122,7 @@ test('nothing that was here before copying was turned on goes out', async () => 
   const later = reportEvent(keys.b, { stationId: 'osm:node/2' });
   await s.scorer.handleEvent(later);
   await s.mirror.run();
-  s.setTime(NOW + WEEK);
+  s.setTime(NOW + DAY);
   await s.mirror.run();
   expect(ids(r.stored)).toEqual([later.id]);
 });
@@ -129,7 +138,7 @@ test('cancelled pledges, and the moves of blocked people, are not copied', async
   for (const e of halves) await s.scorer.handleEvent(e);
   block(s.db, [C], []);
   await s.mirror.run();
-  s.setTime(NOW + WEEK);
+  s.setTime(NOW + DAY);
   await s.mirror.run();
   expect(ids(r.stored)).toEqual([kept.id, halves[1]!.id].sort());
 });
@@ -141,13 +150,31 @@ test('what was blocked in time is not copied, and nothing goes while copying is 
   for (const event of [bad, good]) await s.scorer.handleEvent(event);
   block(s.db, [bad.pubkey], []);
   await s.mirror.run();
-  s.setTime(NOW + WEEK);
+  s.setTime(NOW + SOON);
   s.pause(true);
   await s.mirror.run();
   expect(r.stored.size).toBe(0);
   s.pause(false);
   await s.mirror.run();
   expect(ids(r.stored)).toEqual([good.id]);
+});
+
+test('blocking someone after they were copied takes them out of the lists, so a rebuild leaves them out', async () => {
+  const r = await relay();
+  const s = setup([r.url]);
+  const [bad, good] = [reportEvent(keys.a), reportEvent(keys.b, { stationId: 'osm:node/2' })];
+  for (const event of [bad, good]) await s.scorer.handleEvent(event);
+  await s.mirror.run();
+  s.setTime(NOW + SOON);
+  await s.mirror.run();
+  expect(listed(r.stored)).toEqual([bad.id, good.id].sort());
+  block(s.db, [bad.pubkey], []);
+  s.setTime(NOW + SOON + 1); // a replacement has a later time even in the same second as the list it replaces
+  expect(s.mirror.state()[0]).toMatchObject({ listsWaiting: 1 });
+  await s.mirror.run();
+  expect(listed(r.stored)).toEqual([good.id]);
+  expect(ids(r.stored)).toEqual([bad.id, good.id].sort()); // only its author could delete it there
+  expect(ids(await gather(SCORER, [r.url]))).toEqual([good.id]);
 });
 
 test('a relay that does not want an event is not asked again, and one that is busy is', async () => {
@@ -158,14 +185,13 @@ test('a relay that does not want an event is not asked again, and one that is bu
   const s = setup([picky.url, limited.url, 'ws://127.0.0.1:1', noLists.url]);
   await s.scorer.handleEvent(reportEvent(keys.a));
   await s.mirror.run();
-  s.setTime(NOW + WEEK);
+  s.setTime(NOW + SOON);
   const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
   await s.mirror.run();
-  expect(s.mirror.state().map(({ copied, refused, waiting, unlisted }) => [copied, refused, waiting, unlisted])).toEqual([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 1]]);
-  expect(picky.stored.size).toBe(0);
+  expect(s.mirror.state().map(({ copied, refused, waiting, listsWaiting }) => [copied, refused, waiting, listsWaiting])).toEqual([[0, 1, 0, 0], [0, 0, 1, 1], [0, 0, 1, 1], [1, 0, 0, 1]]);
   busy = false;
   await s.mirror.run();
-  expect(s.mirror.state()[1]).toMatchObject({ copied: 1, waiting: 0 });
+  expect(s.mirror.state()[1]).toMatchObject({ copied: 1, waiting: 0, listsWaiting: 0 });
   log.mockRestore();
 });
 
@@ -175,7 +201,7 @@ test('a copy or a list that a relay has lost is sent again', async () => {
   const report = reportEvent(keys.a);
   await s.scorer.handleEvent(report);
   await s.mirror.run();
-  s.setTime(NOW + WEEK);
+  s.setTime(NOW + SOON);
   await s.mirror.run();
   await s.mirror.check();
   expect(r.stored.size).toBe(2);
@@ -183,7 +209,7 @@ test('a copy or a list that a relay has lost is sent again', async () => {
   for (const [id, e] of r.stored) if (e.kind === KIND_COPIED) r.stored.delete(id);
   await s.mirror.check();
   await s.mirror.run();
-  expect([...r.stored.values()].map((e) => e.kind).sort()).toEqual([3660, KIND_COPIED]);
+  expect([...r.stored.values()].map((e) => e.kind).sort((x, y) => x - y)).toEqual([3660, KIND_COPIED]);
   r.stored.clear();
   await s.mirror.check();
   expect(s.mirror.state()[0]).toMatchObject({ copied: 0, waiting: 1 });
@@ -203,7 +229,7 @@ test('what stations have is copied, and events with the old numbers are not', as
   s.db.prepare("INSERT INTO line_results (report_id, fuel, payment, accepted) VALUES (?, 'regular', 'credit', 1)").run(old.id);
   expect(old.kind).toBe(1573);
   await s.mirror.run();
-  s.setTime(NOW + WEEK);
+  s.setTime(NOW + SOON);
   await s.mirror.run();
   expect(ids(r.stored)).toEqual([answer.id]);
   expect(ids(await gather(SCORER, [r.url]))).toEqual([answer.id]);

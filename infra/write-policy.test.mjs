@@ -22,7 +22,7 @@ test('anyone may send reports, names, pledges, deletions, profiles and zap recei
 });
 
 test('only the scorer may publish points, claims and station prices', () => {
-  for (const kind of [3661, 3663, 3668, 33660]) {
+  for (const kind of [3661, 3663, 33660, 33668]) {
     assert.equal(action(request(kind)), 'reject');
     assert.equal(action(request(kind, { event: { pubkey: SCORER } })), 'accept');
   }
@@ -47,7 +47,7 @@ test('the numbers used until December 2026 are refused with a hint, except from 
 });
 
 test('every other kind is refused, even from the scorer', () => {
-  for (const kind of [1, 4, 1580, 3669, 9734, 30023]) {
+  for (const kind of [1, 4, 1580, 3668, 3669, 9734, 30023]) {
     assert.equal(action(request(kind)), 'reject');
     assert.equal(action(request(kind, { event: { pubkey: SCORER } })), 'reject');
   }

@@ -55,7 +55,9 @@ Then put the copy at `DB_PATH` and start both servers. The scorer picks up anyth
 
 With `MIRROR_RELAY_URLS`, or `services.openfumes.mirrorRelays` on NixOS, the scorer copies what people sent to public relays: accepted reports, station names, what stations have, charging prices, pledges that were not cancelled, and account moves. Nothing from before copying was turned on goes out, and nothing with the kind numbers used before December 2026.
 
-Each event waits a week after it reached the server, so that something bad can be blocked first, because a copy cannot be taken back. `openfumes-block --pause-copies` stops all copying until `openfumes-block --resume-copies`. After each copy the scorer publishes a list of what it copied, signed with its key (kind 3668). Once a day it looks for some of the copies and lists, and sends again what a relay has lost. `/v1/health` counts them under `mirrors`. `unlisted` above zero means that a relay keeps the copies but not the lists, so a rebuild from it would leave them out.
+Events from people who had prices accepted on three days over a week go out after 10 minutes. Those from new keys, where spam comes from, wait a day, so that they can be blocked first. `openfumes-block --pause-copies` stops all copying until `openfumes-block --resume-copies`.
+
+The scorer also publishes lists of what it accepted, signed with its key (kind 33668). They can be replaced, and when someone is blocked, the lists are published again without their events. Nobody but an event's author can delete it from a public relay, so the events stay there, but a rebuild leaves them out. Once a day the scorer looks for some of the copies and lists, and sends again what a relay has lost. `/v1/health` counts them under `mirrors`. `listsWaiting` above zero for long means that a relay does not take the lists, so a rebuild from it alone would miss events.
 
 These relays promise nothing, so this does not replace a backup. It is for when everything else is gone, and for anyone who wants to carry on without us. To start a new server from them, with the relay running and its database empty, give the old scorer's public key (`/v1/scorer` says it), so that only what that scorer accepted comes back:
 
@@ -65,7 +67,7 @@ node --import tsx src/gather.ts <scorer's public key> wss://nostr.mom wss://rela
 strfry --config=strfry.conf import < events.jsonl
 ```
 
-Then start the scorer with no database. Prices, names and points come back, except for the last week. Whether pledges were paid, pledges cancelled after they were copied, and blocks made after something was copied do not. With another scorer key, open pledges are left out, because they name the old one.
+Then start the scorer with no database. Prices, names and points come back, except for what had not been copied yet. Whether pledges were paid, and pledges cancelled after they were copied, do not. With another scorer key, open pledges are left out, because they name the old one.
 
 ## Changing the scorer's key
 

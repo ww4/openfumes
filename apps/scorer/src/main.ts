@@ -86,7 +86,7 @@ const findReceipts = async (claimIds: string[]) =>
   (await Promise.all(chunks(claimIds, 50).map((ids) => profiles.querySync(profileRelays, { kinds: [KIND_ZAP_RECEIPT], '#e': ids, limit: 500 }, { maxWait: 10_000 })))).flat();
 const { mirrorPausePath } = config;
 const mirror = new Mirror({
-  db, relays: config.mirrorRelayUrls, now, sign: (template) => finalizeEvent(template, secretKey),
+  db, relays: config.mirrorRelayUrls, now, sign: (template) => finalizeEvent(template, secretKey), isEstablished: (pubkey) => scorer.pledges.isEstablished(pubkey),
   paused: () => mirrorPausePath !== null && existsSync(mirrorPausePath),
 });
 const logged = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error('Regular check:', error));

@@ -12,8 +12,8 @@ export const KIND_MOVE = 3665;
 export const KIND_CHARGE_REPORT = 3666;
 /** What a station has, such as showers or room for trucks */
 export const KIND_FACILITIES = 3667;
-/** The scorer's word that it accepted these events and copied them to the relay it sends this to */
-export const KIND_COPIED = 3668;
+/** The scorer's word that it accepted these events. Addressable, so that a newer list replaces one with the same d tag. */
+export const KIND_COPIED = 33668;
 /** Defined by NIP-09 and NIP-57 */
 export const KIND_DELETION = 5;
 export const KIND_ZAP_REQUEST = 9734;

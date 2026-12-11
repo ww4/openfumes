@@ -89,7 +89,7 @@ in
       type = lib.types.listOf (lib.types.strMatching "wss://[a-z0-9./-]+");
       default = [ ];
       example = [ "wss://relay.example" ];
-      description = "Public relays that get a copy of every accepted report, name and pledge a week after it arrived. A copy cannot be taken back.";
+      description = "Public relays that get a copy of every accepted report, name and pledge soon after it arrived. A copy cannot be taken back.";
     };
     admin.group = lib.mkOption {
       type = lib.types.str;
