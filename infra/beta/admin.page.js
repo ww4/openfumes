@@ -116,7 +116,7 @@ function fillFeedback(id, list) {
   if (list.length === 0) $(id).append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
 }
 
-function show({ waiting, approved, declined, feedback, message, emailProblem, appUrl, version }) {
+function show({ waiting, approved, declined, feedback, message, emailProblem, appUrl, version, copy }) {
   const newest = (list) => [...list].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   fillFeedback('feedback', newest(feedback.filter((f) => !f.done)));
   fillFeedback('done', newest(feedback.filter((f) => f.done)));
@@ -126,6 +126,8 @@ function show({ waiting, approved, declined, feedback, message, emailProblem, ap
   showMessage(message, approved.at(-1) ?? waiting[0] ?? { email: 'someone@example.com', area: '', at: null }, appUrl);
   fill('approved', approved, (person) => [invitation(message, person, appUrl), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
   fill('declined', newest(declined), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Back to waiting', 'restore', { email }, `${email} is waiting again.`, true)]);
+  $('copy').textContent = copy?.at ? `Last backup copy ${when(copy.at)}` : 'No backup copy outside the server yet';
+  $('copy-problem').hidden = !copy?.old;
   $('version').textContent = version;
 }
 

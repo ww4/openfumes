@@ -5,6 +5,7 @@
 let
   team = "example-team";
   audience = "a" + pkgs.lib.fixedWidthString 63 "0" "";
+  r2 = "${pkgs.lib.fixedWidthString 32 "a" ""}.r2.cloudflarestorage.com";
   cloudflare = pkgs.writeText "cloudflare.mjs" (builtins.readFile ./test-cloudflare.mjs);
 in
 pkgs.testers.runNixOSTest {
@@ -14,14 +15,15 @@ pkgs.testers.runNixOSTest {
     virtualisation.memorySize = 2048;
     services.openfumes = { enable = true; publicUrl = "https://openfumes.example"; };
     # There is no Cloudflare here, so the stand-in has its names.
-    networking.hosts."127.0.0.1" = [ "${team}.cloudflareaccess.com" "api.cloudflare.com" ];
+    networking.hosts."127.0.0.1" = [ "${team}.cloudflareaccess.com" "api.cloudflare.com" r2 ];
+    networking.firewall.allowedTCPPorts = [ 443 ];
     systemd.services = {
       cloudflare = {
         wantedBy = [ "multi-user.target" ];
         path = [ pkgs.openssl pkgs.nodejs_22 ];
         script = ''
           cd /run
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:${team}.cloudflareaccess.com,DNS:api.cloudflare.com" -keyout cf.key -out cf.crt
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:${team}.cloudflareaccess.com,DNS:api.cloudflare.com,DNS:${r2}" -keyout cf.key -out cf.crt
           chmod 644 cf.crt
           AUD=${audience} TEAM=${team} exec node ${cloudflare}
         '';
@@ -31,7 +33,16 @@ pkgs.testers.runNixOSTest {
       openfumes-tunnel.serviceConfig = { ExecStart = pkgs.lib.mkForce "${pkgs.bash}/bin/bash -c '[ \"$(<\${CREDENTIALS_DIRECTORY}/token)\" = eyJtest ] && ${config.systemd.package}/bin/systemd-notify --ready && sleep infinity'"; NotifyAccess = "all"; };
     };
   };
+  # A new and empty server, to restore the copy onto
+  nodes.spare = { nodes, ... }: {
+    imports = [ self.nixosModules.default ];
+    virtualisation.memorySize = 2048;
+    services.openfumes = { enable = true; publicUrl = "https://openfumes.example"; };
+    networking.hosts.${nodes.machine.networking.primaryIPAddress} = [ r2 ];
+    systemd.services.openfumes-tunnel.serviceConfig.ExecStart = pkgs.lib.mkForce "${pkgs.bash}/bin/false";
+  };
   testScript = ''
+    start_all()
     import json
 
     def post(path, email):
@@ -171,6 +182,46 @@ pkgs.testers.runNixOSTest {
         seen = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
         assert seen["emailProblem"] is None and [f["message"] for f in seen["feedback"]] == ["The map is slow"], seen
         machine.succeed("stat -c %a /var/lib/openfumes-beta/feedback.jsonl | grep 640")
+
+    with subtest("an encrypted copy goes out, and a new server can be made from it"):
+        bucket = "https://${r2}\\ncopies\\n" + "1" * 32 + "\\n" + "2" * 64 + "\\n"
+        with_ca = "CURL_CA_BUNDLE=/run/cf.crt"
+        machine.fail("openfumes-offsite now")
+        # What a person does: read the key from the screen, and paste it back
+        machine.succeed(f"""
+          mkfifo /in; ({with_ca} openfumes-offsite setup < /in && echo "exit 0" || echo "exit 1") > /out 2>&1 &
+          exec 3> /in
+          printf '{bucket}' >&3
+          until grep -q AGE-SECRET-KEY /out; do sleep 0.2; done
+          grep -o 'AGE-SECRET-KEY-[0-9A-Z-]*' /out > /key-saved
+          cat /key-saved >&3
+          exec 3>&-
+          until grep -q '^exit' /out; do sleep 0.2; done
+        """, timeout=120)
+        out = machine.succeed("grep -v AGE-SECRET /out")
+        assert "exit 0" in out and "OK fetched it again" in out, out
+        machine.fail("grep -r AGE-SECRET-KEY /var/lib")
+        machine.succeed("stat -c '%a %U' /var/lib/openfumes-secrets/offsite.env | grep '600 root'")
+        machine.succeed(f"{with_ca} openfumes-offsite now")
+        machine.fail("ls -d /var/lib/.openfumes-offsite-*")
+        listed = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
+        assert listed["copy"]["old"] is False, listed["copy"]
+
+        ca, key = machine.succeed("cat /run/cf.crt"), machine.succeed("cat /key-saved").strip()
+        spare.wait_for_unit("multi-user.target")
+        spare.succeed(f"cat > /run/cf.crt <<'END'\n{ca}\nEND")
+        wrong = key[:-1] + ("Q" if key[-1] != "Q" else "P")
+        spare.fail(f"printf '{bucket}{wrong}\\n\\n' | {with_ca} openfumes-offsite restore")
+        spare.fail("test -e /var/lib/openfumes-secrets/scorer.env")
+        # The tunnel cannot start here, so the import says so at its end.
+        print(spare.execute(f"printf '{bucket}{key}\\n\\n' | {with_ca} openfumes-offsite restore 2>&1"))
+        spare.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
+        for command in ["cat /var/lib/openfumes-secrets/scorer.env", "cat /var/lib/openfumes-beta/requests.jsonl", "cat /var/lib/openfumes-secrets/admin.env",
+                        "${pkgs.lib.getExe pkgs.sqlite} /var/lib/openfumes-scorer/scorer.sqlite 'select x from moved'"]:
+            assert machine.succeed(command) == spare.succeed(command), command
+        events = f"{nak} req -k 0 ws://127.0.0.1:7777 2> /dev/null | sort"
+        assert person in machine.succeed(events) and machine.succeed(events) == spare.succeed(events)
+        spare.succeed("systemctl is-active openfumes-relay openfumes-scorer openfumes-beta openfumes-admin")
 
     with subtest("it makes its nightly copy, and all of it comes back after a restart"):
         machine.succeed("systemctl start openfumes-backup && ls /var/lib/openfumes-backup/*/events.jsonl.gz")

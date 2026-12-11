@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } f
 import { createServer } from 'node:http';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
 import { DEFAULT_MESSAGE, problemIn } from './message.mjs';
-import { makeNotifier } from './notify.mjs';
+import { makeNotifier, readCopy } from './notify.mjs';
 
 const { env } = process;
 const need = (name) => env[name] || (() => { throw new Error(`${name} is not set`); })();
@@ -28,7 +28,7 @@ const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '').spli
 
 const notifier = makeNotifier({
   account: need('CF_ACCOUNT_ID'), token: need('CF_API_TOKEN'), from: need('NOTIFY_FROM'), to: env.NOTIFY_TO, api: env.CF_API,
-  file: need('NOTIFIED_FILE'), page: env.ADMIN_URL,
+  file: need('NOTIFIED_FILE'), page: env.ADMIN_URL, copy: () => readCopy(env.OFFSITE_FILE),
   lists: { requests: () => read(REQUESTS), feedback: () => read(FEEDBACK) },
 });
 
@@ -47,6 +47,7 @@ async function overview() {
     feedback: withDone(read(FEEDBACK)),
     message: savedMessage(),
     emailProblem: notifier.problem(),
+    copy: readCopy(env.OFFSITE_FILE),
     appUrl: APP_URL, version: VERSION,
   };
 }

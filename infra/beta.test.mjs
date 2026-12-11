@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createSign, generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeLoginCheck } from './beta/access.mjs';
 import { DEFAULT_MESSAGE, fillIn, mailLink, problemIn } from './beta/message.mjs';
-import { makeNotifier } from './beta/notify.mjs';
+import { makeNotifier, readCopy } from './beta/notify.mjs';
 
 const NOW = 1796850000;
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -91,6 +91,30 @@ test('without an address it sends nothing and says so', async () => {
   await it.check();
   assert.equal(state.mails.length, 0);
   assert.match(it.problem(), /No address/);
+});
+
+test('a backup copy that did not go out is emailed once a day', async () => {
+  let now = Date.parse('2026-12-11T12:00:00Z');
+  const file = join(mkdtempSync(join(tmpdir(), 'openfumes-copy-')), 'last.json');
+  const { state, make } = notifier({ copy: () => readCopy(file, now), now: () => now });
+  const it = make();
+  await it.checkCopy(); // never set up
+  writeFileSync(file, '{"at":"2026-12-11T08:10:00Z"}');
+  await it.checkCopy();
+  now += 24 * 3_600_000; // the next one is a few hours late
+  await it.checkCopy();
+  assert.equal(state.mails.length, 0);
+  now += 6 * 3_600_000;
+  await it.checkCopy();
+  await it.checkCopy();
+  assert.equal(state.mails.length, 1);
+  assert.match(state.mails[0].text, /2026-12-11T08:10:00Z/);
+  now += 24 * 3_600_000;
+  await it.checkCopy();
+  assert.equal(state.mails.length, 2);
+  writeFileSync(file, 'damaged');
+  assert.deepEqual(readCopy(file, now), { at: null, old: true });
+  assert.equal(readCopy(undefined), null);
 });
 
 const APP = 'https://app.example.org';

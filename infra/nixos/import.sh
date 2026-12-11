@@ -14,9 +14,11 @@ tar -C "$work" --no-same-owner -x || refuse "the archive did not arrive whole"
 
 old=$work/etc/openfumes
 data=$work/var/lib
-for file in "$old/scorer.env" "$old/relay.env" "$old/tunnel-token" "$data/openfumes-relay/data.mdb" "$data/openfumes-scorer/scorer.sqlite"; do
+for file in "$old/scorer.env" "$old/relay.env" "$old/tunnel-token" "$data/openfumes-scorer/scorer.sqlite"; do
   [ -s "$file" ] || refuse "${file#"$work"/} is missing"
 done
+# A copy from openfumes-offsite has the relay's events as text.
+[ -s "$data/openfumes-relay/data.mdb" ] || [ -s "$data/openfumes-relay/events.jsonl.gz" ] || refuse "the relay has no events"
 grep -qE '^SCORER_SECRET_KEY=[0-9a-f]{64}$' "$old/scorer.env" || refuse "scorer.env has no key"
 grep -qE '^SCORER_PUBKEY=[0-9a-f]{64}$' "$old/relay.env" || refuse "relay.env has no key"
 sqlite3 "$data/openfumes-scorer/scorer.sqlite" 'PRAGMA wal_checkpoint(TRUNCATE)' > /dev/null
@@ -33,9 +35,18 @@ place() { # what it is, the user it belongs to
 [ ! -d "$data/private/openfumes-beta" ] || mv "$data/private/openfumes-beta" "$data/openfumes-beta.real"
 [ ! -d "$data/openfumes-beta.real" ] || { rm -rf "$data/openfumes-beta"; mv "$data/openfumes-beta.real" "$data/openfumes-beta"; }
 place openfumes-relay openfumes-relay
+if [ -f "$state/openfumes-relay/events.jsonl.gz" ]; then
+  mv "$state/openfumes-relay/events.jsonl.gz" "$work/"
+  # Not checked against the write policy, which was done when they first came in
+  zcat "$work/events.jsonl.gz" | strfry --config="$strfry_config" import 2> "$work/strfry.log" || { tail -n 5 "$work/strfry.log" >&2; refuse "the relay did not take the events"; }
+  chown -R openfumes-relay:openfumes-relay "$state/openfumes-relay"
+fi
 place openfumes-scorer openfumes-scorer
 place openfumes-beta openfumes-beta
 place openfumes-backup root
+place openfumes-admin openfumes-admin
+place openfumes-blocked root
+[ ! -d "$state/openfumes-blocked" ] || chmod -R u=rwX,go=rX "$state/openfumes-blocked"
 [ ! -f "$state/openfumes-beta/requests.jsonl" ] || chmod 0640 "$state/openfumes-beta/requests.jsonl"
 
 # Only the keys. Where things are is this system's business.
@@ -44,7 +55,9 @@ tr -d '\n' < "$old/tunnel-token" > "$secrets/tunnel-token"
 grep -E '^(SCORER_SECRET_KEY|ORS_API_KEY|EIA_API_KEY)=.' "$old/scorer.env" > "$secrets/scorer.env.tmp"
 mv "$secrets/scorer.env.tmp" "$secrets/scorer.env"
 
-systemctl start openfumes-relay openfumes-scorer openfumes-beta
+[ ! -f "$old/admin.env" ] || install -m 0600 "$old/admin.env" "$secrets/admin.env"
+
+systemctl start openfumes-relay openfumes-scorer openfumes-beta openfumes-admin
 health=
 for _ in $(seq 90); do
   health=$(curl -fsS http://127.0.0.1:8080/v1/health 2> /dev/null) && break

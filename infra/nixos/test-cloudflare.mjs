@@ -11,8 +11,25 @@ const login = (aud) => {
   return `${text}.${createSign('RSA-SHA256').update(text).sign(privateKey, 'base64url')}`;
 };
 let groups = [];
+// A bucket, for the copies outside the server
+const bucket = new Map();
 createServer({ key: readFileSync('cf.key'), cert: readFileSync('cf.crt') }, async (req, res) => {
   const answer = (value) => res.end(JSON.stringify(value));
+  if (req.headers.host.endsWith('.r2.cloudflarestorage.com')) {
+    const { pathname, searchParams } = new URL(req.url, 'https://x');
+    const name = pathname.replace('/copies/', '');
+    if (!req.headers.authorization?.startsWith(`AWS4-HMAC-SHA256 Credential=${'1'.repeat(32)}/`)) return res.writeHead(403).end('<Error><Code>AccessDenied</Code></Error>');
+    if (req.method === 'PUT') {
+      const parts = [];
+      for await (const part of req) parts.push(part);
+      bucket.set(name, Buffer.concat(parts));
+      return res.end();
+    }
+    if (searchParams.has('list-type')) return res.end(`<R>${[...bucket.keys()].map((key) => `<Contents><Key>${key}</Key></Contents>`).join('')}</R>`);
+    const stored = bucket.get(name);
+    if (!stored) return res.writeHead(404).end();
+    return res.writeHead(200, { 'content-length': stored.length }).end(req.method === 'HEAD' ? undefined : stored);
+  }
   if (req.url === '/cdn-cgi/access/certs') return answer({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k', alg: 'RS256', use: 'sig' }] });
   if (req.headers.authorization !== `Bearer ${'t'.repeat(40)}`) return answer({ success: false, errors: [{ message: 'Authentication error' }] });
   let body = '';
@@ -25,7 +42,7 @@ createServer({ key: readFileSync('cf.key'), cert: readFileSync('cf.crt') }, asyn
   if (req.method === 'PUT') groups = groups.map((g) => (req.url.endsWith(`/${g.id}`) ? { id: g.id, ...JSON.parse(body) } : g));
   writeFileSync('group.json', JSON.stringify(groups));
   answer({ success: true, result: req.method === 'GET' ? groups : groups[0] });
-}).listen(443, '127.0.0.1', () => {
+}).listen(443, '0.0.0.0', () => {
   writeFileSync('login-elsewhere', login('another application'));
   writeFileSync('login', login(AUD));
 });

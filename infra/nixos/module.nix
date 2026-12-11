@@ -47,7 +47,8 @@ let
     export STRFRY=strfry STRFRY_CONFIG=${strfryConf}
     ${builtins.readFile ../deploy/backup.sh}
   '';
-  import' = tool "openfumes-import" [ pkgs.gnutar pkgs.sqlite pkgs.curl ] (settings + builtins.readFile ./import.sh);
+  import' = tool "openfumes-import" [ pkgs.gnutar pkgs.sqlite pkgs.curl pkgs.strfry pkgs.gzip ] (settings + "strfry_config=${strfryConf}\n" + builtins.readFile ./import.sh);
+  offsite = tool "openfumes-offsite" [ backup import' pkgs.age pkgs.curl pkgs.findutils pkgs.gnutar pkgs.gzip pkgs.ncurses pkgs.sqlite ] (settings + builtins.readFile ./offsite.sh);
   secret = tool "openfumes-secret" [ ] (settings + builtins.readFile ./secret.sh);
   block = tool "openfumes-block" [ pkgs.sqlite pkgs.strfry pkgs.util-linux ] (settings + "strfry_config=${strfryConf}\n" + builtins.readFile ./block.sh);
   adminSetup = tool "openfumes-admin-setup" [ ] (settings + builtins.readFile ./admin-setup.sh);
@@ -108,9 +109,10 @@ in
 
     systemd.tmpfiles.settings.openfumes = {
       ${secrets}.d = { mode = "0700"; user = "root"; group = "root"; };
+      "${state}/openfumes-offsite".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-blocked".d = { mode = "0755"; user = "root"; group = "root"; };
     };
-    environment.systemPackages = [ backup import' secret block adminSetup ];
+    environment.systemPackages = [ backup import' secret block offsite adminSetup ];
 
     services.nginx = {
       enable = true;
@@ -192,6 +194,7 @@ in
           FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl";
           DONE_FILE = "${state}/openfumes-admin/done.jsonl";
           MESSAGE_FILE = "${state}/openfumes-admin/message.json";
+          OFFSITE_FILE = "${state}/openfumes-offsite/last.json";
           NOTIFIED_FILE = "${state}/openfumes-admin/notified.json";
           NOTIFY_FROM = cfg.admin.from;
           ADMIN_URL = lib.mkIf (cfg.admin.url != null) cfg.admin.url;
@@ -239,6 +242,18 @@ in
           UMask = "0077";
         };
       };
+    };
+    # Does nothing until `openfumes-offsite setup` has connected it.
+    systemd.services.openfumes-offsite = {
+      description = "Send an encrypted copy of OpenFumes to Cloudflare R2";
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      unitConfig.ConditionPathExists = "${secrets}/offsite.env";
+      serviceConfig = { Type = "oneshot"; ExecStart = "${lib.getExe offsite} now"; };
+    };
+    systemd.timers.openfumes-offsite = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnCalendar = "*-*-* 03:10"; RandomizedDelaySec = "20min"; Persistent = true; };
     };
     systemd.timers.openfumes-backup = {
       wantedBy = [ "timers.target" ];

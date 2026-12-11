@@ -13,6 +13,7 @@
 <main>
 <p id="message" role="status" hidden></p>
 <p id="email-problem" class="bad" hidden></p>
+<p id="copy-problem" class="bad" hidden>The nightly copy at Cloudflare did not go out. <code>journalctl -u openfumes-offsite -n 30</code> on the server says why.</p>
 <section><h2>Feedback <span id="feedback-count"></span></h2><ul id="feedback"></ul>
   <details><summary>Done <span id="done-count"></span></summary><ul id="done"></ul></details></section>
 <section><h2>Waiting <span id="waiting-count"></span></h2><ul id="waiting"></ul></section>
@@ -41,6 +42,6 @@
 </section>
 <details><summary>Declined <span id="declined-count"></span></summary><ul id="declined"></ul></details>
 </main>
-<footer class="quiet">Running version <span id="version"></span></footer>
+<footer class="quiet"><span id="copy"></span><br>Running version <span id="version"></span></footer>
 </body>
 </html>

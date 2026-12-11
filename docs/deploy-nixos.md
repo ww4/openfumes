@@ -62,6 +62,19 @@ New feedback and new requests for access also come by email, at most one a minut
 
 If emails do not go out, the admin page says why. Nothing is lost, and they are tried again every minute.
 
+## A copy outside the server
+
+Every night the server can send a copy of everything that is needed to start again to a bucket in Cloudflare R2: reports, pledges, points, beta requests, feedback and keys. It encrypts the copy first, with [age](https://github.com/FiloSottile/age), and does not have the key that opens it.
+
+1. In Cloudflare, under R2, make a bucket. Leave public access off.
+2. In the bucket's settings, add an [object lifecycle rule](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) that deletes objects after 90 days, and a [bucket lock rule](https://developers.cloudflare.com/r2/buckets/bucket-locks/) that keeps them for 30. With the lock, someone who breaks into the server cannot delete the copies.
+3. Make an [R2 API token](https://developers.cloudflare.com/r2/api/tokens/) with **Object Read & Write** for that bucket only.
+4. In the container, run `openfumes-offsite setup` and answer its questions. It shows the key once, to save in a password manager. Then it sends a copy, fetches it again and opens it with the key you saved.
+
+The admin page shows when the last copy went out. When a night was missed, it says so and sends an email.
+
+**Restoring.** Install a new container, stop before the import, and run `openfumes-offsite restore` in it. It asks for the bucket and the key, and takes over the copy you pick. Stop the old server first if it still runs, so that only one tunnel does.
+
 ## When something is wrong
 
 In the container, which `pct enter` on the node opens:
@@ -72,4 +85,4 @@ In the container, which `pct enter` on the node opens:
 | Why an update did not arrive | `journalctl -u comin -n 50` |
 | One service | `journalctl -u openfumes-scorer -n 50` |
 
-Every night the container copies its data to `/var/lib/openfumes-backup`. [deploy-proxmox.md](deploy-proxmox.md#backups) says what that covers and how to keep a second copy.
+Every night the container copies its data to `/var/lib/openfumes-backup`. [deploy-proxmox.md](deploy-proxmox.md#backups) says what that covers.
