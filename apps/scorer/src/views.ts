@@ -1,5 +1,5 @@
 import type { AwardReason, ChargeCost, ChargePoints, Charger, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
-import type { Freshness } from '@openfumes/scoring';
+import type { Freshness, Rejection } from '@openfumes/scoring';
 
 // What the HTTP API returns. Types only, so the web app can share them.
 
@@ -107,6 +107,19 @@ export interface ReporterView {
   chargeAwards: Omit<ChargePoints, 'pubkey'>[];
   /** For naming stations, newest first */
   nameAwards: Omit<NameAward, 'pubkey'>[];
+}
+
+/** One report a person made, of gas prices or of what charging costs */
+export interface PastReport {
+  id: string;
+  observedAt: number;
+  /** The name of the station or charger */
+  place: string;
+  /** Everything it has earned so far */
+  points: number;
+  /** Gas prices, each with the reason it did not count if there is one */
+  prices: { fuel: Fuel; payment: Payment; mills: number; rejected: Rejection | null }[];
+  charge: { speed: Speed; cost: ChargeCost } | null;
 }
 
 /** One place on the leaderboard */

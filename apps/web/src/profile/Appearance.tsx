@@ -8,7 +8,7 @@ export function Appearance() {
   const [theme, setTheme] = useState(loadTheme);
   return (
     <>
-      <h2 id="appearance">Appearance</h2>
+      <h3 id="appearance">Appearance</h3>
       <fieldset className="choices" aria-labelledby="appearance">
         {THEMES.map((t) => (
           <label key={t} className="check">

@@ -43,7 +43,7 @@ export function LightningAddress({ identity, owed }: Props) {
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <h2>Getting paid</h2>
+      <h3>Getting paid</h3>
       {owed && !saved && state !== 'loading' && <p className="notice">You won sats. Add a Lightning address so you can be paid.</p>}
       <div className="field">
         <label htmlFor="lightning-address">Lightning address</label>

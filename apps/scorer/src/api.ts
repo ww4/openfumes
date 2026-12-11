@@ -5,13 +5,14 @@ import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION,
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Db } from './db.js';
+import { pastReports } from './history.js';
 import type { Scorer } from './ingest.js';
 import { PassRefused } from './passes.js';
 import type { NameLookup } from './people.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
@@ -209,6 +210,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       };
     },
   );
+
+  const history = pastReports(db, {
+    station: (id) => scorer.naming(id).name ?? deps.stations.get(id)?.name ?? null,
+    charger: (id) => deps.chargers?.get(id)?.name ?? null,
+  });
+  api.get<{ Params: { pubkey: string } }>('/v1/reporters/:pubkey/reports', pubkeyParam, (req): PastReport[] => history(req.params.pubkey));
 
   api.get<{ Querystring: { station?: string; pledger?: string } }>('/v1/pledges', (req, reply): PledgeView[] | object => {
     const { station, pledger } = req.query;

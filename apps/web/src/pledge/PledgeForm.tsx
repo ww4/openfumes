@@ -36,7 +36,7 @@ export function PledgeForm({ fuel: selectedFuel, onSubmit, onClose }: Props) {
     } catch (problem) {
       setStep('form');
       if (problem instanceof NotPublished && problem.refusal) setFailure(`The server refused the pledge: ${problem.refusal}.`);
-      else if (problem instanceof NotPublished) setFailure('The server did not answer. Look under "Your open pledges" in the You tab before you try again, in case it arrived.');
+      else if (problem instanceof NotPublished) setFailure('The server did not answer. Look at your open pledges, under Payment in the You tab, before you try again, in case it arrived.');
       else setFailure('The pledge could not be signed, so nothing was pledged. If you use a Nostr extension, check that it is unlocked and on the right account.');
     }
   }

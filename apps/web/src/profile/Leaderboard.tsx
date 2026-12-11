@@ -19,7 +19,7 @@ export function Leaderboard({ pubkey }: { pubkey: string }) {
   const rows = leaders.map((leader, i) => ({ ...leader, place: i + 1 })).filter((_, i) => i < SHOWN || i === mine);
   return (
     <>
-      <h2>Top reporters</h2>
+      <h3>Top reporters</h3>
       <ol className="leaders">
         {rows.map((row) => (
           <li key={row.pubkey} aria-current={row.pubkey === pubkey ? 'true' : undefined}>

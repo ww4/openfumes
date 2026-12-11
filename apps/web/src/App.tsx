@@ -33,6 +33,7 @@ import { ScanSign } from './report/ScanSign.js';
 import { RouteView } from './route/RouteView.js';
 import type { Scanned } from './scan/understand.js';
 import { loadSetting, saveSetting } from './settings.js';
+import { closeYouPage, useYouPage } from './address.js';
 import { Address } from './ui/Address.js';
 import { hasConnection } from './wallet/nwc.js';
 
@@ -63,6 +64,8 @@ export function App() {
   const [filter, setFilter] = useState(loadChargerFilter);
   const [chargers, setChargers] = useState<ChargerView[]>([]);
   const [open, setOpen] = useState<Open>(null);
+  const page = useYouPage();
+  useEffect(() => { if (page !== null) { setTab('profile'); setOpen(null); } }, [page]);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [mine, setMine] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => { if (identity) void ownKeys().then(setMine); }, [identity]);
@@ -82,7 +85,7 @@ export function App() {
   const view = useRef<Bbox | null>(null);
   const panel = useRef<HTMLElement>(null);
   // Otherwise a form opened from far down a page starts halfway.
-  const shown = open === null ? tab : open.kind === 'pick' ? 'pick' : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
+  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' ? 'pick' : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
   useLayoutEffect(() => { panel.current?.scrollTo?.(0, 0); }, [shown]);
   const request = useRef(0);
 
@@ -190,6 +193,7 @@ export function App() {
   }
 
   const choose = (next: Tab) => {
+    closeYouPage();
     setTab(next);
     setOpen(null);
     setListing(false);
@@ -355,7 +359,7 @@ export function App() {
                 walletConnected={walletConnected}
                 onPay={() => pay(claim)}
                 onResolve={(wasPaid) => resolve(claim, wasPaid)}
-                onConnect={() => document.getElementById('wallet')?.scrollIntoView()}
+                onConnect={() => { location.hash = '#you/payment'; }}
               />
             ))}
           </Profile>

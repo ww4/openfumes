@@ -50,7 +50,7 @@ test('defaults to 7 days and the fuel chosen in the app', async () => {
 
 test.each<[string, Error, RegExp]>([
   ['the server refuses it', new NotPublished('too many events'), /refused the pledge: too many events/],
-  ['the server does not answer', new NotPublished(null), /did not answer.*Your open pledges/],
+  ['the server does not answer', new NotPublished(null), /did not answer.*your open pledges/],
   ['it could not be signed', new Error('declined'), /could not be signed/],
 ])('says when %s, and keeps what was typed', async (_name, problem, message) => {
   const { onSubmit, user } = setup();

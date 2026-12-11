@@ -31,7 +31,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'How do I back up my account?',
         answer: (
           <>
-            <p>In the You tab, choose <strong>Copy backup key</strong> and save it in a password manager. It starts with nsec1. Anyone who has it can use your account, so keep it private.</p>
+            <p>Open <a href="#you/account">Account</a> in the You tab, choose <strong>Copy backup key</strong> and save it in a password manager. It starts with nsec1. Anyone who has it can use your account, so keep it private.</p>
             <p>If you don't see that button, a Nostr extension or a signer app holds your key. OpenFumes can't read it there, so make the backup in that extension or app.</p>
           </>
         ),
@@ -41,7 +41,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'What if I lose my phone or clear my browser?',
         answer: (
           <>
-            <p>With your backup key, you get everything back. Open the You tab, choose <strong>Restore from a backup key</strong> and paste it.</p>
+            <p>With your backup key, you get everything back. Open <a href="#you/account">Account</a> in the You tab, choose <strong>Restore from a backup key</strong> and paste it.</p>
             <p>Without it, the account can't be recovered. There is no copy on our side.</p>
           </>
         ),
@@ -179,10 +179,10 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'Why don\'t I see my reward?',
         answer: (
           <>
-            <p>Look for <strong>Pledges you won</strong> in the You tab.</p>
+            <p>Your rewards are under <a href="#you/history">History</a> in the You tab.</p>
             <p><strong>If it isn't there,</strong> someone else may have reported first, or the pledge was for another fuel. Anonymous reports and your own pledges don't count.</p>
             <p><strong>If it says it is waiting,</strong> the person who pledged hasn't paid yet. They can only pay while they have OpenFumes open, and they may want to check the price first. After {CLAIM_PAY_WINDOW_S / DAY_S} days it counts against their record, but they can still pay.</p>
-            <p><strong>Check your Lightning address</strong> in the You tab. Nobody can pay you without one, and you can add it after you win. It has to be from a wallet that accepts payments from Nostr. Strike and Alby Hub do. Cash App doesn't. Strike doesn't accept less than 100 sats.</p>
+            <p><strong>Check your Lightning address</strong> under <a href="#you/payment">Payment</a>. Nobody can pay you without one, and you can add it after you win. It has to be from a wallet that accepts payments from Nostr. Strike and Alby Hub do. Cash App doesn't. Strike doesn't accept less than 100 sats.</p>
           </>
         ),
       },
@@ -206,7 +206,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         answer: (
           <>
             <p>One that supports Nostr Wallet Connect, such as <Out href={LINKS.albyHub}>Alby Hub</Out>. Here are <Out href={LINKS.walletConnect}>more wallets that do</Out>.</p>
-            <p>The connection stays in your browser. It lets OpenFumes pay from your wallet, so set a spending limit when you connect. By default it pays without asking when a second person reported the same price, or the reporter has at least {AUTOPAY_MIN_POINTS} points. You can change that in the You tab.</p>
+            <p>The connection stays in your browser. It lets OpenFumes pay from your wallet, so set a spending limit when you connect. By default it pays without asking when a second person reported the same price, or the reporter has at least {AUTOPAY_MIN_POINTS} points. You can change that under <a href="#you/payment">Payment</a>.</p>
           </>
         ),
       },
@@ -225,7 +225,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'Can I use the Nostr account I already have?',
         answer: (
           <>
-            <p>Yes. In the You tab, open <strong>Already use Nostr?</strong>. You can use a browser extension, or a signer app such as <Out href={LINKS.signer}>Amber</Out> for Android. Your key stays there.</p>
+            <p>Yes. Under <a href="#you/account">Account</a>, open <strong>Already use Nostr?</strong>. You can use a browser extension, or a signer app such as <Out href={LINKS.signer}>Amber</Out> for Android. Your key stays there.</p>
             <p>Your reports are then public under that account.</p>
           </>
         ),

@@ -1,5 +1,5 @@
 import type { Fuel, Plug } from '@openfumes/protocol';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
 import { readCache, writeCache } from './cache.js';
@@ -119,6 +119,11 @@ export function getLeaders(): Promise<Cached<LeaderView[]>> {
 
 export function getPledger(pubkey: string): Promise<Cached<PledgerRecord>> {
   return request(`/v1/pledgers/${pubkey}`);
+}
+
+/** What a person last reported, newest first. */
+export function getPastReports(pubkey: string): Promise<Cached<PastReport[]>> {
+  return request(`/v1/reporters/${pubkey}/reports`);
 }
 
 export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {

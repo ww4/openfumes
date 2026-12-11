@@ -1,20 +1,14 @@
 import { PASS_MIN_DAYS } from '@openfumes/scoring';
-import { useEffect, useRef } from 'react';
 import { LINKS } from '../help/links.js';
 import { Out } from '../ui/Out.js';
 
 /** What an account here is. The longer answers are in the FAQ. */
-export function AccountHelp({ onClose }: { onClose: () => void }) {
-  const top = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const panel = top.current?.closest('.panel');
-    if (panel) panel.scrollTop = 0;
-  }, []);
+export function AccountHelp() {
   return (
-    <section className="stack" ref={top}>
+    <section className="stack">
       <header className="sheet-header">
         <h2>How your account works</h2>
-        <button type="button" className="link" onClick={onClose}>Back</button>
+        <a className="back" href="#you/account">Back</a>
       </header>
 
       <h3>No sign-up</h3>
@@ -33,14 +27,14 @@ export function AccountHelp({ onClose }: { onClose: () => void }) {
       <p>After reporting on {PASS_MIN_DAYS} different days, you can send reports that don't show your account. They earn no points or rewards. <a href="#faq/anonymous">How anonymous reports work</a></p>
 
       <h3>Rewards</h3>
-      <p>Some stations have a reward for reporting a price, paid in bitcoin. To receive one, add a Lightning address. <a href="#faq/lightning">Where to get one</a></p>
+      <p>Some stations have a reward for reporting a price, paid in bitcoin. To receive one, <a href="#you/payment">add a Lightning address</a>. <a href="#faq/lightning">Where to get one</a></p>
       <p>To offer a reward yourself, connect a wallet. It is separate from your account. <a href="#faq/wallet">Which wallets work</a></p>
 
       <h3>Nostr</h3>
       <p>OpenFumes is built on Nostr, an open network that many apps share. You don't need to know Nostr to use OpenFumes, but <Out href={LINKS.nostr}>here is where to learn more</Out>. If you already have a Nostr account, <a href="#faq/nostr-account">you can use it here</a>.</p>
 
       <a className="button secondary" href="#faq">All questions and answers</a>
-      <button type="button" className="button" onClick={onClose}>Back to your account</button>
+      <a className="button" href="#you/account">Back to your account</a>
     </section>
   );
 }

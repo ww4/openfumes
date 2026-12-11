@@ -36,7 +36,7 @@ export function Feedback() {
 
   return (
     <>
-      <h2>Feedback</h2>
+      <h3>Feedback</h3>
       {config.feedback && state === 'sent' && (
         <>
           <p role="status" className="notice">Sent. Thank you!</p>

@@ -33,12 +33,8 @@ test('an account kept elsewhere offers no backup key, since this browser has non
   expect(screen.queryByRole('button', { name: 'Copy backup key' })).toBeNull();
 });
 
-test('the explanation uses no jargon for keys and leads back', async () => {
-  const user = userEvent.setup();
-  const onClose = vi.fn();
-  const { container } = render(<AccountHelp onClose={onClose} />);
+test('the explanation uses no jargon for keys', () => {
+  const { container } = render(<AccountHelp />);
   expect(container.textContent).toContain('reporting on 3 different days');
   expect(container.textContent).not.toMatch(/nsec|npub|NIP/);
-  await user.click(screen.getByRole('button', { name: 'Back to your account' }));
-  expect(onClose).toHaveBeenCalled();
 });

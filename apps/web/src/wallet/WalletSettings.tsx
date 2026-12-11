@@ -39,8 +39,8 @@ export function WalletSettings({ connected, onChange }: Props) {
   };
 
   return (
-    <div className="stack" id="wallet">
-      <h2>Paying others</h2>
+    <div className="stack">
+      <h3>Paying others</h3>
       {connected ? (
         <>
           <p>A wallet is connected for paying your pledges. The connection stays in this browser.</p>

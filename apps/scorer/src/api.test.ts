@@ -183,6 +183,26 @@ describe('reporters', () => {
   });
 });
 
+test('a person can look back at what they reported, with what did not count', async () => {
+  const { api, scorer, setTime } = setup();
+  setTime(NOW - 7200);
+  await scorer.handleEvent(reportEvent(keys.a, { at: NOW - 7200 }));
+  await scorer.handleEvent(reportEvent(keys.b, { at: NOW - 7100 }));
+  setTime(NOW);
+  await scorer.handleEvent(reportEvent(keys.a, { stationId: 'osm:node/2', prices: [{ fuel: 'regular', mills: 2999, payment: 'cash' }, { fuel: 'diesel', mills: 9000, payment: 'credit' }] }));
+  const past = async (key: Uint8Array) => (await api.inject(`/v1/reporters/${getPublicKey(key)}/reports`)).json();
+  expect(await past(keys.a)).toEqual([
+    {
+      id: expect.any(String), observedAt: NOW, place: 'Station osm:node/2', points: 30, charge: null,
+      prices: [{ fuel: 'regular', payment: 'cash', mills: 2999, rejected: null }, { fuel: 'diesel', payment: 'credit', mills: 9000, rejected: 'out_of_band' }],
+    },
+    // 30 for the price, and 5 when someone else confirmed it
+    { id: expect.any(String), observedAt: NOW - 7200, place: 'Station osm:node/1', points: 35, charge: null, prices: [{ fuel: 'regular', payment: 'credit', mills: 2899, rejected: null }] },
+  ]);
+  expect(await past(keys.c)).toEqual([]);
+  expect((await api.inject('/v1/reporters/npub1x/reports')).statusCode).toBe(400);
+});
+
 test('names are looked up only for people who take part', async () => {
   const db = openDb(':memory:');
   const ctx = context(stations);
