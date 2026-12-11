@@ -51,6 +51,20 @@ Then put the copy at `DB_PATH` and start both servers. The scorer picks up anyth
 
 **Without a copy of the scorer's database**, start it with none. It reads every event from the relay and scores them in order of their dates. Reports made within ten minutes of each other at one station can then score differently than they did live. `/v1/export/reports.ndjson` has the original order, so a saved copy of it is better than the relay alone.
 
+### Copies on public relays
+
+With `MIRROR_RELAY_URLS`, or `services.openfumes.mirrorRelays` on NixOS, the scorer copies what people sent to public relays: accepted reports, station names, what stations have, charging prices, pledges and account moves. Events from before December 2026, with the old kind numbers, are not copied, because another app used those numbers on the same relays. It waits a day, so that something bad can be blocked first, because a copy cannot be taken back. Once a day it looks for some of the copies and sends again what a relay has lost. `/v1/health` counts them under `mirrors`.
+
+These relays promise nothing, so this does not replace a backup. It is for when everything else is gone, and for anyone who wants to carry on without us. To start a new server from them, with the relay running and its database empty:
+
+```sh
+cd apps/scorer
+node --import tsx src/gather.ts wss://nostr.mom wss://relay.nostr.net wss://nos.lol wss://offchain.pub > events.jsonl
+strfry --config=strfry.conf import < events.jsonl
+```
+
+Then start the scorer with no database. Prices, names and points come back, except for the last day. Whether pledges were paid, and pledges that were cancelled, do not. With another scorer key, open pledges are left out, because they name the old one.
+
 ## Changing the scorer's key
 
 Do this only if the secret key has leaked or is lost. Points, claims and station prices are signed with it. Other apps that trust the old key have to be told about the new one. Keep the scorer's database: one rebuilt under a new key gives every claim a new id, and payments already made no longer match. Pledges name the scorer's key. Those that the database already has stay open, and new ones name the new key.

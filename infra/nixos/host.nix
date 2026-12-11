@@ -9,6 +9,8 @@
     enable = true;
     publicUrl = "https://openfumes.org";
     appUrl = "https://app.openfumes.org";
+    # So that the prices outlive this server. The first two were seen to keep kinds like ours for months.
+    mirrorRelays = [ "wss://nostr.mom" "wss://relay.nostr.net" "wss://nos.lol" "wss://offchain.pub" ];
     admin.url = "https://admin.openfumes.org";
   };
 

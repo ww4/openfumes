@@ -4,7 +4,7 @@ import { describePrice } from './describe.js';
 import { KIND_REPORT } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
 import { passTag, readPass, type Pass } from './pass.js';
-import { fail, geohashTag, integer, one, parseEvent, stationOf, stationTags } from './tags.js';
+import { fail, geohashTag, integer, one, parseEvent, stationOf, stationTags, topicTag } from './tags.js';
 import { isFuel, PRICE_EVIDENCE, type Fuel, type PriceEvidence, type PriceLine, type Report, type Result, type StationId } from './types.js';
 
 export function stationGeohash(lat: number, lon: number): string {
@@ -43,6 +43,7 @@ export function buildReportTemplate(input: {
       ...input.prices.flatMap((p) => (p.evidence === 'receipt' && p.pumpMills !== undefined ? [['pump', p.fuel, formatMills(p.pumpMills)]] : [])),
       ...(input.pass ? [passTag(input.pass)] : []),
       ['client', 'openfumes'],
+      topicTag,
       ...(input.stationName ? [['alt', `Fuel prices at ${input.stationName}: ${input.prices.map(describePrice).join(', ')}`]] : []),
     ],
   };

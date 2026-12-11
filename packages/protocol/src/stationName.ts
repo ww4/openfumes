@@ -1,7 +1,7 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_STATION_NAME } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { agreesToOsm, fail, geohashTag, one, parseEvent, stationOf, stationTags } from './tags.js';
+import { agreesToOsm, fail, geohashTag, one, parseEvent, stationOf, stationTags, topicTag } from './tags.js';
 import type { Result, StationId } from './types.js';
 
 /** What a station with no name or brand in OpenStreetMap is called */
@@ -71,6 +71,7 @@ export function buildStationNameTemplate(input: { stationId: StationId; lat: num
       input.evidence.from === 'link' ? ['evidence', 'link', input.evidence.url] : ['evidence', input.evidence.from],
       ...(input.forOsm ? [['contribute', 'osm']] : []),
       ['client', 'openfumes'],
+      topicTag,
       ['alt', `The gas station here is called ${input.name}`],
     ],
   };

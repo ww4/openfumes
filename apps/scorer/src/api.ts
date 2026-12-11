@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Db } from './db.js';
 import { pastReports } from './history.js';
 import type { Scorer } from './ingest.js';
+import type { Mirror } from './mirror.js';
 import { PassRefused } from './passes.js';
 import type { NameLookup } from './people.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
@@ -28,6 +29,8 @@ export interface ApiDeps {
   chargers?: ReadonlyMap<ChargerId, Charger>;
   reference: ReferenceLookup;
   router: Router;
+  /** Copies what people sent to public relays */
+  mirror?: Mirror;
   /** The share of the disk that is free, from 0 to 1 */
   diskFree?: () => number;
   /** Unix seconds */
@@ -113,10 +116,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   api.get('/v1/health', (_req, reply) => {
     const ok = (deps.diskFree?.() ?? 1) >= MIN_DISK_FREE;
     const { skipped, failed } = scorer.problems;
+    const mirrors = deps.mirror?.state() ?? [];
     return reply.code(ok ? 200 : 503).send({
       ok, ...(!ok && { problem: 'The disk is nearly full' }), ...(counts.get() as object),
       // Only when there are any: stored events that were left out, and new ones that could not be stored. The log says why.
       ...(skipped > 0 && { skipped }), ...(failed > 0 && { failed }),
+      ...(mirrors.length > 0 && { mirrors }),
     });
   });
 

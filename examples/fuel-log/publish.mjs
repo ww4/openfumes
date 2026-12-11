@@ -42,6 +42,7 @@ export function priceReport({ station, fuel, price, evidence = 'none', observedA
       ['unit', 'gal'],
       evidence === 'none' ? ['evidence', 'none'] : ['evidence', evidence, fuel],
       ['client', 'example-fuel-log'],
+      ['t', 'openfumes'],
     ],
   };
 }

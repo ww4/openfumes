@@ -31,6 +31,7 @@ test('builds the tags the spec describes', () => {
     ['unit', 'gal'],
     ['evidence', 'none'],
     ['client', 'openfumes'],
+    ['t', 'openfumes'],
   ]);
 });
 

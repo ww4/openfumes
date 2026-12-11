@@ -47,7 +47,8 @@ Let the driver check the station when there are several nearby. A price at the w
     ["currency", "USD"],
     ["unit", "gal"],
     ["evidence", "receipt", "regular"],
-    ["client", "your-app"]
+    ["client", "your-app"],
+    ["t", "openfumes"]
   ]
 }
 ```
@@ -62,8 +63,9 @@ Let the driver check the station when there are several nearby. A price at the w
 | `currency`, `unit` | Always `USD` and `gal` |
 | `evidence` | `receipt`, `photo` (of the pump) or `sign`, then the fuels read from it. When the driver typed every price, `["evidence", "none"]` |
 | `client` | Your app's name. Optional, and the scorer does not read it |
+| `t` | Always `openfumes`. Optional, but without it your reports cannot be found again on public relays |
 
-Every tag but `client` is required. The relay stores a malformed report and the scorer ignores it, with no error, so test with the [local server](#try-it-on-your-own-machine).
+Every tag but `client` and `t` is required. The relay stores a malformed report and the scorer ignores it, with no error, so test with the [local server](#try-it-on-your-own-machine).
 
 **Use the price on the pump.** With a loyalty discount or fuel points, the price on the receipt is the driver's own. Publish the price before the discount, or nothing. Most pump prices end in 9 tenths of a cent, so `2.899` is right and `2.90` is a rounded total.
 
@@ -160,7 +162,8 @@ Some stations have no name in OpenStreetMap. Their `nameSource` in the station s
     ["g", "dnb5h8"],
     ["name", "Corner Fuel"],
     ["evidence", "receipt"],
-    ["client", "your-app"]
+    ["client", "your-app"],
+    ["t", "openfumes"]
   ]
 }
 ```

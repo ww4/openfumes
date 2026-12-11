@@ -11,6 +11,7 @@ import { Scorer } from './ingest.js';
 import { makeProviderLookup } from './lightning.js';
 import { SimplePool } from './nostr.js';
 import { makeNameLookup } from './people.js';
+import { Mirror } from './mirror.js';
 import { fetchPublicJson } from './publicHttp.js';
 import { makePublisher } from './publish.js';
 import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
@@ -83,12 +84,15 @@ const unsubscribe = subscribe(config.relayUrls, newest === null ? 0 : newest - O
 // public relays in its payment request too, so the receipt is looked for there.
 const findReceipts = async (claimIds: string[]) =>
   (await Promise.all(chunks(claimIds, 50).map((ids) => profiles.querySync(profileRelays, { kinds: [KIND_ZAP_RECEIPT], '#e': ids, limit: 500 }, { maxWait: 10_000 })))).flat();
+const mirror = new Mirror(db, config.mirrorRelayUrls, now);
 const logged = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error('Regular check:', error));
 setInterval(() => {
   logged(scorer.retryFailed());
   logged(scorer.collectReceipts(findReceipts));
   logged(scorer.checkReceipts());
+  logged(mirror.run());
 }, CHECK_MS).unref();
+setInterval(() => logged(mirror.check()), REFRESH_MS).unref();
 
 const router = rememberRoutes(
   'orsKey' in config.router ? orsRouter(config.router.orsUrl, config.router.orsKey) : osrmRouter(config.router.osrmUrl),
@@ -98,7 +102,7 @@ const diskFree = () => {
   const { bavail, blocks } = statfsSync(dirname(config.dbPath));
   return bavail / blocks;
 };
-const api = buildApi({ scorer, db, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }) });
+const api = buildApi({ scorer, db, mirror, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }) });
 const address = await api.listen({ host: config.host, port: config.port });
 console.log(`Scorer ${scorerPubkey} with ${stations.size} stations and ${chargers.size} chargers on ${address}`);
 

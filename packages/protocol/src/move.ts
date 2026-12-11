@@ -1,6 +1,6 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_MOVE } from './kinds.js';
-import { fail, hex64, parseEvent } from './tags.js';
+import { fail, hex64, parseEvent, topicTag } from './tags.js';
 import type { Result } from './types.js';
 
 /**
@@ -16,7 +16,7 @@ export interface MoveHalf {
 export function buildMoveTemplate({ from, to, signedBy }: MoveHalf, createdAt: number): EventTemplate {
   const other = signedBy === 'from' ? ['p', to, '', 'to'] : ['p', from, '', 'from'];
   const alt = signedBy === 'from' ? 'Moving my OpenFumes account to another key' : 'Taking over my OpenFumes account from another key';
-  return { kind: KIND_MOVE, created_at: createdAt, content: '', tags: [other, ['alt', alt]] };
+  return { kind: KIND_MOVE, created_at: createdAt, content: '', tags: [other, topicTag, ['alt', alt]] };
 }
 
 export function parseMove(event: Event): Result<MoveHalf> {

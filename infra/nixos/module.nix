@@ -85,6 +85,12 @@ in
       default = "/var/lib/openfumes-secrets";
       description = "Where the keys are. Only root can read it, and they are never in the Nix store.";
     };
+    mirrorRelays = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "wss://[a-z0-9./-]+");
+      default = [ ];
+      example = [ "wss://relay.example" ];
+      description = "Public relays that get a copy of every accepted report, name and pledge a day later. A copy cannot be taken back.";
+    };
     admin.group = lib.mkOption {
       type = lib.types.str;
       default = "OpenFumes testers";
@@ -148,6 +154,7 @@ in
         environment = {
           NODE_ENV = "production";
           RELAY_URLS = "ws://127.0.0.1:7777";
+          MIRROR_RELAY_URLS = lib.concatStringsSep "," cfg.mirrorRelays;
           PROFILE_RELAY_URLS = "wss://purplepag.es,wss://relay.damus.io,wss://nos.lol";
           DB_PATH = "${state}/openfumes-scorer/scorer.sqlite";
           STATIONS_PATH = "${cfg.package}/data/stations.ndjson";

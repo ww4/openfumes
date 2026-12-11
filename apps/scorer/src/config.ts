@@ -5,6 +5,8 @@ export interface Config {
   relayUrls: string[];
   /** Where people's profiles are looked up, to find their Lightning address */
   profileRelayUrls: string[];
+  /** Public relays that get a copy of what people sent. None by default. */
+  mirrorRelayUrls: string[];
   /** Where routes come from: an OSRM-compatible server, or openrouteservice with a key */
   router: { osrmUrl: string } | { orsUrl: string; orsKey: string };
   eiaApiKey: string | null;
@@ -33,6 +35,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     scorerSecretKeyHex,
     relayUrls: list(required('RELAY_URLS')),
     profileRelayUrls: list(env.PROFILE_RELAY_URLS || 'wss://purplepag.es,wss://relay.damus.io,wss://nos.lol'),
+    mirrorRelayUrls: list(env.MIRROR_RELAY_URLS || ''),
     router: env.ORS_API_KEY
       ? { orsUrl: (env.ORS_URL || 'https://api.heigit.org/openrouteservice').replace(/\/+$/, ''), orsKey: env.ORS_API_KEY }
       : { osrmUrl: (env.ROUTER_URL || fail('ROUTER_URL', 'is not set, and neither is ORS_API_KEY')).replace(/\/+$/, '') },

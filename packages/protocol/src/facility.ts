@@ -1,7 +1,7 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_FACILITIES } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { agreesToOsm, fail, geohashTag, parseEvent, stationOf, stationTags } from './tags.js';
+import { agreesToOsm, fail, geohashTag, parseEvent, stationOf, stationTags, topicTag } from './tags.js';
 import type { Result, StationId } from './types.js';
 
 /**
@@ -44,7 +44,7 @@ export function buildFacilitiesTemplate(input: { stationId: StationId; lat: numb
       ...answers,
       ...(input.forOsm ? [['contribute', 'osm']] : []),
       ['client', 'openfumes'],
-      ['t', 'openfumes'], // relays can be searched by it
+      topicTag,
       ['alt', `What a gas station has: ${answers.map(([, f, answer]) => `${f} ${answer}`).join(', ')}`],
     ],
   };

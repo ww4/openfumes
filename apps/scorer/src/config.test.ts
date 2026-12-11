@@ -11,6 +11,7 @@ test('reads required values and fills in defaults', () => {
     scorerSecretKeyHex: '1'.repeat(64),
     relayUrls: ['wss://one.example', 'wss://two.example'],
     profileRelayUrls: ['wss://purplepag.es', 'wss://relay.damus.io', 'wss://nos.lol'],
+    mirrorRelayUrls: [],
     router: { osrmUrl: 'https://router.example' },
     eiaApiKey: null,
     eiaUrl: 'https://api.eia.gov/v2',

@@ -13,3 +13,4 @@ export * from './report.js';
 export * from './stationName.js';
 export * from './stationPrice.js';
 export * from './types.js';
+export { TOPIC } from './tags.js';

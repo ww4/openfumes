@@ -56,7 +56,8 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
     ["currency", "USD"],
     ["unit", "gal"],
     ["evidence", "none"],
-    ["client", "openfumes"]
+    ["client", "openfumes"],
+    ["t", "openfumes"]
   ]
 }
 ```
@@ -68,6 +69,7 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 - `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
 - `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.
 - `alt`: optional. What the report says in words, for Nostr apps that do not know this kind. Not read by the scorer. Pledges may carry one too.
+- `t`: optional, always `openfumes`. It is how reports are found on relays that carry everything, even if another app should pick the same numbers. Names, pledges, charging prices and account moves have it too.
 - `pass`: only in an anonymous report. See [Anonymous reports](#anonymous-reports).
 - `evidence`: required. `["evidence", "none"]` when the reporter typed every price. Otherwise one tag for each kind of evidence with the fuels it is for, such as `["evidence", "receipt", "regular"]` and `["evidence", "photo", "midgrade", "premium"]`. `receipt` is a receipt, `photo` a photo of the pump and `sign` a photo of the station's price sign. A fuel has at most one kind, and fuels without any were typed. See [Receipts and photos](#receipts-and-photos). `station` is reserved for later.
 - `pump`: optional, only for a fuel with a receipt. What the pump showed for that fuel, such as `["pump", "regular", "3.899"]`, whether or not it is the same.
@@ -254,7 +256,8 @@ Signed by the pledger. `content` may hold a short note.
     ["p", "<scorer pubkey>", "", "scorer"],
     ["fuel", "diesel"],
     ["amount", "500"],
-    ["expires_at", "1797454800"]
+    ["expires_at", "1797454800"],
+    ["t", "openfumes"]
   ]
 }
 ```
@@ -374,6 +377,7 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
     ["name", "Corner Fuel"],
     ["evidence", "link", "https://example.com/corner-fuel"],
     ["client", "openfumes"],
+    ["t", "openfumes"],
     ["alt", "The gas station here is called Corner Fuel"]
   ]
 }
@@ -468,6 +472,7 @@ What charging costs at a public charger is reported in an event of kind 3666, on
     ["cost", "session", "1.000"],
     ["currency", "USD"],
     ["client", "openfumes"],
+    ["t", "openfumes"],
     ["alt", "Fast charging at City Garage: $0.48 per kWh plus $1.00 to start"]
   ]
 }

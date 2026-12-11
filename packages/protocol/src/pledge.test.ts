@@ -17,6 +17,7 @@ test('builds the tags the spec describes', () => {
       ['fuel', 'diesel'],
       ['amount', '500'],
       ['expires_at', '1797454800'],
+      ['t', 'openfumes'],
     ],
   });
 });

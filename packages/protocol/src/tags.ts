@@ -3,6 +3,13 @@ import { isChargerId, type ChargerId } from './charger.js';
 import { OLD_KINDS } from './kinds.js';
 import { isStationId, type Result, type StationId } from './types.js';
 
+/**
+ * On everything a person sends. Relays can be searched by it, and other apps use the same kinds for other things, so this is
+ * how our events are found again on relays that are not ours. Not needed for a report to count.
+ */
+export const TOPIC = 'openfumes';
+export const topicTag = ['t', TOPIC];
+
 /** Thrown by the readers below and turned into a failed Result by `parseEvent`. */
 class ParseError extends Error {}
 

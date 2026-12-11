@@ -11,7 +11,7 @@ test('builds the tags the spec describes', () => {
     kind: 3666, created_at: 1796850100, content: '',
     tags: [
       ['i', 'afdc:7'], ['k', 'afdc'], ['g', expect.any(String)], ['observed_at', '1796850000'], ['speed', 'fast'],
-      ['cost', 'kwh', '0.480'], ['cost', 'session', '1.000'], ['currency', 'USD'], ['client', 'openfumes'],
+      ['cost', 'kwh', '0.480'], ['cost', 'session', '1.000'], ['currency', 'USD'], ['client', 'openfumes'], ['t', 'openfumes'],
       ['alt', 'Fast charging at City Garage: $0.48 per kWh plus $1.00 to start'],
     ],
   });

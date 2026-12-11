@@ -72,6 +72,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         answer: (
           <>
             <p>Your reports are public and permanent. Each one shows your account, the station and the time. All the reports of one account can be seen together, so they can show where you have been.</p>
+            <p>A day after you send them, our server copies reports, station names and pledges to public Nostr servers that we don't run. That way the prices are not lost if OpenFumes goes offline.</p>
             <p>OpenFumes doesn't ask who you are, and looking at prices puts nothing in public. As with any website, the server can see your internet address. A VPN or Tor hides it.</p>
             <p>You can also <a href="#faq/anonymous">report anonymously</a>.</p>
           </>
@@ -105,7 +106,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
       {
         id: 'delete',
         question: 'Can I change or delete a report?',
-        answer: <p>A report can't be deleted, because others may already have a copy. To correct a price, report the right one, and it replaces the old one. At the same station, wait {THROTTLE_S / 60} minutes after your first report.</p>,
+        answer: <p>A report can't be deleted, because copies of it are kept on other servers. To correct a price, report the right one, and it replaces the old one. At the same station, wait {THROTTLE_S / 60} minutes after your first report.</p>,
       },
     ],
   },

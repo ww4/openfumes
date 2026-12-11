@@ -2,7 +2,7 @@ import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { fuelWord } from './describe.js';
 import { KIND_DELETION, KIND_PLEDGE } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, hex64, integer, one, parseEvent, sats, stationOf, stationTags } from './tags.js';
+import { fail, geohashTag, hex64, integer, one, parseEvent, sats, stationOf, stationTags, topicTag } from './tags.js';
 import { isFuel, type Fuel, type Result, type StationId } from './types.js';
 
 /** A promise to pay the first person who reports a price at a station. */
@@ -45,6 +45,7 @@ export function buildPledgeTemplate(input: {
       ...(input.fuel ? [['fuel', input.fuel]] : []),
       ['amount', String(input.sats)],
       ['expires_at', String(input.expiresAt)],
+      topicTag,
       ...(input.stationName
         ? [['alt', `${input.sats} sats for the first ${input.fuel ? fuelWord(input.fuel) : 'fuel'} price at ${input.stationName}`]]
         : []),

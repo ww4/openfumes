@@ -3,7 +3,7 @@ import type { ChargerId } from './charger.js';
 import { KIND_CHARGE_REPORT } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
 import { stationGeohash } from './report.js';
-import { chargerOf, chargerTags, fail, geohashTag, integer, one, parseEvent } from './tags.js';
+import { chargerOf, chargerTags, fail, geohashTag, integer, one, parseEvent, topicTag } from './tags.js';
 import type { Result } from './types.js';
 
 /** A site can charge differently for its fast and its slow chargers. */
@@ -55,6 +55,7 @@ export function buildChargeReportTemplate(input: {
       ...(cost.unit !== 'free' && cost.session > 0 ? [['cost', 'session', formatMills(cost.session)]] : []),
       ['currency', 'USD'],
       ['client', 'openfumes'],
+      topicTag,
       ['alt', `${input.speed === 'fast' ? 'Fast charging' : 'Charging'} at ${input.chargerName}: ${describeCost(cost)}`],
     ],
   };

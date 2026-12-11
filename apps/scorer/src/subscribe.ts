@@ -94,7 +94,7 @@ async function session(
 }
 
 /** Relays return the newest events first and cap each answer, so page backwards until nothing new comes. */
-async function fetchAll(relay: Relay, filter: Filter): Promise<Iterable<Event>> {
+export async function fetchAll(relay: Relay, filter: Filter): Promise<Iterable<Event>> {
   const found = new Map<string, Event>();
   let until: number | undefined;
   for (;;) {
