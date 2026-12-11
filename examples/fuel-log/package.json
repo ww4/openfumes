@@ -7,6 +7,6 @@
   "dependencies": {
     "ngeohash": "0.6.4",
     "nostr-tools": "2.26.1",
-    "ws": "8.18.3"
+    "ws": "8.23.1"
   }
 }

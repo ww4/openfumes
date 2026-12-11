@@ -96,7 +96,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   // Says no before the disk is full, while there is still time to look. Anything that watches the site can watch this.
   api.get('/v1/health', (_req, reply) => {
     const ok = (deps.diskFree?.() ?? 1) >= MIN_DISK_FREE;
-    return reply.code(ok ? 200 : 503).send({ ok, ...(!ok && { problem: 'The disk is nearly full' }), ...(counts.get() as object) });
+    const { skipped, failed } = scorer.problems;
+    return reply.code(ok ? 200 : 503).send({
+      ok, ...(!ok && { problem: 'The disk is nearly full' }), ...(counts.get() as object),
+      // Only when there are any: stored events that were left out, and new ones that could not be stored. The log says why.
+      ...(skipped > 0 && { skipped }), ...(failed > 0 && { failed }),
+    });
   });
 
   api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: RULES_VERSION }));

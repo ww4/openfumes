@@ -1,6 +1,6 @@
 import {
   buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseMove, parseReport, parseStationName,
-  type ChargePoints, type Charger, type ChargerId, type NameAward, type PointsAward, type PublishedClaim, type Report, type StationId, type StationState,
+  type ChargePoints, type Charger, type ChargerId, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
   applyChargeReport, applyMove, applyName, applyReport, confirmedNames, currentCosts, currentKey, emptyState, keysOf, RULES_VERSION, stationNaming, stationState, totals,
@@ -20,7 +20,10 @@ import { validateZapReceipt } from './zapReceipt.js';
 /** How far a live event's `created_at` may be from server time. The only rule that uses the server's clock. */
 const MAX_CLOCK_DIFFERENCE_S = 600;
 
-export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock';
+/** How many events that could not be stored are kept to try again. A full disk is the likely reason, and a restart reads them from the relay anyway. */
+const MAX_FAILED = 1000;
+
+export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock' | 'failed';
 
 export interface ScorerDeps {
   db: Db;
@@ -57,6 +60,10 @@ export class Scorer {
   #state: ScoringState = emptyState();
   /** `created_at` of the last price event published for each station since startup */
   readonly #publishedAt = new Map<StationId, number>();
+  /** Events that could not be handled, to try again */
+  readonly #failed = new Map<string, Event>();
+  /** Stored events the last replay could not use */
+  #skipped = 0;
 
   constructor(deps: ScorerDeps) {
     this.#deps = deps;
@@ -85,10 +92,20 @@ export class Scorer {
 
   /**
    * Rebuild the state in memory from the stored reports, in the order they were first scored. Publishes nothing. Gas
-   * prices, names and charging prices do not affect each other, so only their order around the moves matters.
+   * prices, names and charging prices do not affect each other, so only their order around the moves matters. A stored
+   * event that can no longer be used is left out and logged, because prices without it are better than no prices.
    */
   replay(): void {
     this.#state = emptyState();
+    this.#skipped = 0;
+    const use = (what: string, { id }: Event, apply: () => ScoringState) => {
+      try {
+        this.#state = apply();
+      } catch (error) {
+        this.#skipped++;
+        console.error(`Left out stored ${what} ${id}:`, error);
+      }
+    };
     const moves = this.moves.all();
     const [names, charges] = [this.names.all(), this.charges.all()];
     const othersBefore = (moveSeq: number) => {
@@ -99,14 +116,10 @@ export class Scorer {
         return event;
       };
       for (let event = next(names); event; event = next(names)) {
-        const parsed = parseStationName(event);
-        if (!parsed.ok) throw new Error(`Stored name report ${event.id} no longer parses: ${parsed.error}`);
-        this.#state = applyName(this.#state, parsed.value).state;
+        use('name report', event, () => applyName(this.#state, parsedOrThrow(parseStationName(event))).state);
       }
       for (let event = next(charges); event; event = next(charges)) {
-        const parsed = parseChargeReport(event);
-        if (!parsed.ok) throw new Error(`Stored charging report ${event.id} no longer parses: ${parsed.error}`);
-        this.#state = applyChargeReport(this.#state, parsed.value).state;
+        use('charging report', event, () => applyChargeReport(this.#state, parsedOrThrow(parseChargeReport(event))).state);
       }
     };
     const moveBefore = (seq: number) => {
@@ -121,9 +134,7 @@ export class Scorer {
       moveBefore(seq);
       const event = JSON.parse(json) as Event;
       event[verifiedSymbol] = true; // checked before it was stored
-      const parsed = parseReport(event);
-      if (!parsed.ok) throw new Error(`Stored report ${event.id} no longer parses: ${parsed.error}`);
-      this.#state = applyReport(this.#state, parsed.value, this.#deps.ctx).state;
+      use('report', event, () => applyReport(this.#state, parsedOrThrow(parseReport(event)), this.#deps.ctx).state);
     }
     moveBefore(Infinity);
     othersBefore(Infinity);
@@ -131,7 +142,7 @@ export class Scorer {
 
   /** Handle an event that just arrived: a report, a station's name, a charging price, a pledge, a deletion, half of an account move or a zap receipt. */
   async handleEvent(event: Event): Promise<IngestOutcome> {
-    const ingested = this.#ingest(event, true);
+    const ingested = this.#tryIngest(event, true);
     await this.#publishResults(ingested);
     if (ingested.result?.station) await this.#publishStation(ingested.result.station);
     if (event.kind === KIND_ZAP_RECEIPT) await this.checkReceipts();
@@ -146,7 +157,7 @@ export class Scorer {
     const changed = new Set<StationId>();
     const inOrder = [...events].sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
     for (const event of inOrder) {
-      const ingested = this.#ingest(event, false);
+      const ingested = this.#tryIngest(event, false);
       await this.#publishResults(ingested);
       if (ingested.result?.station) changed.add(ingested.result.station.stationId);
     }
@@ -155,6 +166,24 @@ export class Scorer {
       if (station) await this.#publishStation(station);
     }
     await this.checkReceipts();
+  }
+
+  /** How many stored events the last replay left out, and how many new ones wait to be tried again. */
+  get problems(): { skipped: number; failed: number } {
+    return { skipped: this.#skipped, failed: this.#failed.size };
+  }
+
+  /** Try the events again that could not be handled when they arrived. */
+  async retryFailed(): Promise<void> {
+    if (this.#failed.size > 0) await this.handleBacklog([...this.#failed.values()]);
+  }
+
+  /** Take in receipts for unpaid claims from other relays, for when a wallet service cannot reach this one. */
+  async collectReceipts(find: (claimIds: string[]) => Promise<Event[]>): Promise<void> {
+    const claimIds = this.pledges.awaitingPayment(this.#deps.now());
+    if (claimIds.length === 0) return;
+    const receipts = (await find(claimIds)).filter((e) => e.kind === KIND_ZAP_RECEIPT);
+    if (receipts.length > 0) await this.handleBacklog(receipts);
   }
 
   /** Mark claims paid whose receipts hold up. Receipts whose provider cannot be reached stay for the next call. */
@@ -217,6 +246,21 @@ export class Scorer {
   /** Every key a person has used, given any of them. */
   keysOf(pubkey: string): string[] {
     return keysOf(this.#state, this.currentKey(pubkey));
+  }
+
+  /** One event that cannot be handled must not stop the others. */
+  #tryIngest(event: Event, live: boolean): Ingested {
+    try {
+      const ingested = this.#ingest(event, live);
+      this.#failed.delete(event.id);
+      return ingested;
+    } catch (error) {
+      if (!this.#failed.has(event.id)) {
+        console.error(`Could not handle event ${event.id} of kind ${event.kind}:`, error);
+        if (this.#failed.size < MAX_FAILED) this.#failed.set(event.id, event);
+      }
+      return { outcome: 'failed' };
+    }
   }
 
   /** Everything up to the stored result happens without awaiting, so reports are scored strictly one at a time. */
@@ -315,4 +359,9 @@ export class Scorer {
       console.error(`Could not publish a kind ${template.kind} event:`, error);
     }
   }
+}
+
+function parsedOrThrow<T>(parsed: Result<T>): T {
+  if (!parsed.ok) throw new Error(`It no longer parses: ${parsed.error}`);
+  return parsed.value;
 }

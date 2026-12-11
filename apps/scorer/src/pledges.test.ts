@@ -189,6 +189,20 @@ describe('payment', () => {
     log.mockRestore();
   });
 
+  test('a receipt is also collected from other relays, while the claim is unpaid', async () => {
+    const s = await won();
+    const asked: string[][] = [];
+    const find = async (ids: string[]) => {
+      asked.push(ids);
+      return [reportEvent(keys.c, { at: NOW }), zapReceipt(provider, keys.a, s.claim)];
+    };
+    await s.scorer.collectReceipts(find);
+    expect(await s.status()).toBe('paid');
+    await s.scorer.collectReceipts(find);
+    expect(asked).toEqual([[s.claim.id]]);
+    expect(s.db.prepare('SELECT count(*) FROM reports').pluck().get()).toBe(1); // only receipts are taken from there
+  });
+
   test('a claim unpaid for over 14 days counts against the pledger', async () => {
     const s = await won();
     s.setTime(NOW + 60 + 14 * DAY);

@@ -102,6 +102,41 @@ test('awards carry the time of the report, so publishing one again gives the sam
   expect(published.find((t) => t.kind === KIND_POINTS)?.created_at).toBe(NOW - 500);
 });
 
+test('an event that cannot be stored does not stop the others, and is tried again', async () => {
+  const { db, scorer } = setup();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  db.exec("CREATE TRIGGER full BEFORE INSERT ON reports BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  expect(await scorer.handleEvent(reportEvent(keys.a))).toBe('failed');
+  await scorer.handleBacklog([reportEvent(keys.b, { at: NOW - 50 })]);
+  expect(scorer.problems).toEqual({ skipped: 0, failed: 2 });
+  await scorer.retryFailed();
+  expect(log).toHaveBeenCalledTimes(2); // once for each event, not for each try
+  expect(scorer.station('osm:node/1')).toBeNull();
+
+  db.exec('DROP TRIGGER full');
+  await scorer.retryFailed();
+  expect(scorer.problems).toEqual({ skipped: 0, failed: 0 });
+  expect(count(db, 'reports')).toBe(2);
+  expect(scorer.station('osm:node/1')?.prices[0]?.status).toBe('confirmed');
+  log.mockRestore();
+});
+
+test('a stored report that no longer parses is left out at the start, and the rest still count', async () => {
+  const first = setup();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const bad = reportEvent(keys.a);
+  await first.scorer.handleEvent(bad);
+  await first.scorer.handleEvent(reportEvent(keys.b, { stationId: 'osm:node/2' }));
+  first.db.prepare('UPDATE reports SET json = ? WHERE id = ?').run(JSON.stringify({ ...bad, tags: [] }), bad.id);
+  const second = setup(first.db);
+  second.scorer.replay();
+  expect(second.scorer.problems.skipped).toBe(1);
+  expect(log.mock.calls[0]?.[0]).toContain(bad.id);
+  expect(second.scorer.station('osm:node/1')).toBeNull();
+  expect(second.scorer.station('osm:node/2')).not.toBeNull();
+  log.mockRestore();
+});
+
 test('two changes at one station in the same second get increasing times, so relays keep the newer one', async () => {
   const { scorer, published } = setup();
   await scorer.handleEvent(reportEvent(keys.a));

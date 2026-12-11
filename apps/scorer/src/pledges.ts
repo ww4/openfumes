@@ -4,6 +4,9 @@ import { getEventHash, type Event } from 'nostr-tools/pure';
 import type { Db } from './db.js';
 import type { ClaimView, PledgerRecord } from './views.js';
 
+/** Enough for now, and few enough to ask a public relay about at once */
+const MAX_AWAITED = 200;
+
 interface PledgeRow {
   id: string;
   pubkey: string;
@@ -97,6 +100,14 @@ export class PledgeBook {
   findClaim(id: string): (PublishedClaim & { paidAt: number | null }) | null {
     const row = this.#db.prepare('SELECT * FROM claims WHERE id = ?').get(id) as ClaimRow | undefined;
     return row ? { ...toClaim(row), paidAt: row.paid_at } : null;
+  }
+
+  /** Unpaid claims that a receipt may still turn up for, newest first. */
+  awaitingPayment(now: number): string[] {
+    return this.#db
+      .prepare('SELECT id FROM claims WHERE paid_at IS NULL AND created_at > ? ORDER BY seq DESC LIMIT ?')
+      .pluck()
+      .all(now - 2 * CLAIM_PAY_WINDOW_S, MAX_AWAITED) as string[];
   }
 
   /** Keep a receipt until the key it must be signed with is known. */

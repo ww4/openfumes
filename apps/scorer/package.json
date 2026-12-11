@@ -21,7 +21,7 @@
     "nostr-tools": "2.26.1",
     "rbush": "4.0.1",
     "tsx": "4.23.15",
-    "ws": "8.18.3"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@cloudflare/blindrsa-ts": "0.4.6",

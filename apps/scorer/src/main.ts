@@ -1,5 +1,6 @@
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { KIND_ZAP_RECEIPT } from '@openfumes/protocol';
 import { getPublicKey } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
 import { loadConfig } from './config.js';
@@ -17,7 +18,7 @@ import { subscribe } from './subscribe.js';
 
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 const OVERLAP_S = 600;
-const RECEIPT_CHECK_MS = 10 * 60 * 1000;
+const CHECK_MS = 10 * 60 * 1000;
 
 const config = loadConfig(process.env);
 const now = () => Math.floor(Date.now() / 1000);
@@ -66,10 +67,19 @@ const newest = db
   .pluck().get() as number | null;
 const unsubscribe = subscribe(config.relayUrls, newest === null ? 0 : newest - OVERLAP_S, {
   onBacklog: (events) => scorer.handleBacklog(events),
-  onEvent: (event) => void scorer.handleEvent(event),
+  onEvent: (event) => void scorer.handleEvent(event).catch((error: unknown) => console.error(`Event ${event.id}:`, error)),
 });
 
-setInterval(() => void scorer.checkReceipts(), RECEIPT_CHECK_MS).unref();
+// A wallet service may not be able to reach the app's own relay, for one when that is behind a login. The app names the
+// public relays in its payment request too, so the receipt is looked for there.
+const findReceipts = async (claimIds: string[]) =>
+  (await Promise.all(chunks(claimIds, 50).map((ids) => profiles.querySync(profileRelays, { kinds: [KIND_ZAP_RECEIPT], '#e': ids, limit: 500 }, { maxWait: 10_000 })))).flat();
+const logged = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error('Regular check:', error));
+setInterval(() => {
+  logged(scorer.retryFailed());
+  logged(scorer.collectReceipts(findReceipts));
+  logged(scorer.checkReceipts());
+}, CHECK_MS).unref();
 
 const router = rememberRoutes(
   'orsKey' in config.router ? orsRouter(config.router.orsUrl, config.router.orsKey) : osrmRouter(config.router.osrmUrl),
@@ -82,6 +92,10 @@ const diskFree = () => {
 const api = buildApi({ scorer, db, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }) });
 const address = await api.listen({ host: config.host, port: config.port });
 console.log(`Scorer ${scorerPubkey} with ${stations.size} stations and ${chargers.size} chargers on ${address}`);
+
+function chunks<T>(list: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+}
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {

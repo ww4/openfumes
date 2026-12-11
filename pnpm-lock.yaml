@@ -203,8 +203,8 @@ importers:
         specifier: 4.23.15
         version: 4.23.15
       ws:
-        specifier: 8.18.3
-        version: 8.18.3
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
       '@cloudflare/blindrsa-ts':
         specifier: 0.4.6
@@ -313,8 +313,8 @@ importers:
         specifier: 2.26.1
         version: 2.26.1(typescript@5.9.3)
       ws:
-        specifier: 8.18.3
-        version: 8.18.3
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/protocol:
     dependencies:
@@ -3144,8 +3144,8 @@ packages:
   workbox-window@7.4.1:
     resolution: {integrity: sha512-notZDH2u8VXaqyuD7xaqIfEFi6SRM4SUSd7ewe9PDsVqADuepxX2ZMY3uvuZGxzY5ZOsGC/vD3A/3smFtJt4/A==}
 
-  ws@8.18.3:
-    resolution: {integrity: sha512-PEIGCY5tSlUt50cqyMXfCzX+oOPqN0vuGqWzbcJ2xvnkzkq46oOpz7dQaTDBdfICb4N14+GARUDw2XV2N4tvzg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6138,7 +6138,7 @@ snapshots:
       '@types/trusted-types': 2.0.7
       workbox-core: 7.4.1
 
-  ws@8.18.3: {}
+  ws@8.23.1: {}
 
   xml-name-validator@5.0.0: {}
 
