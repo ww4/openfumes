@@ -1,3 +1,5 @@
+import { DEFAULT_MESSAGE, fillIn, mailLink, problemIn } from './message.mjs';
+
 const $ = (id) => document.getElementById(id);
 const say = (text, bad = false) => {
   $('message').textContent = text;
@@ -37,12 +39,40 @@ function button(label, path, body, done, quiet = false) {
   return b;
 }
 
-function invitation(email, appUrl) {
+function invitation(message, person, appUrl) {
   const a = document.createElement('a');
-  const body = `Hi,\n\nYou can try OpenFumes now: ${appUrl}\n\nSign in with this email address. You will get a code by email.\n\nThanks for testing. Tell me what works and what does not.`;
-  a.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your OpenFumes beta access')}&body=${encodeURIComponent(body)}`;
+  a.href = mailLink(message, person, appUrl);
   a.textContent = 'Email them';
   return a;
+}
+
+/** The message as it is stored, who it is previewed for, and the app's address */
+let saved = null;
+
+const typed = () => ({ subject: $('subject').value, body: $('body').value });
+const isChanged = () => saved !== null && (typed().subject !== saved.message.subject || typed().body !== saved.message.body);
+
+function preview() {
+  const message = typed();
+  const problem = problemIn(message);
+  const { person, appUrl } = saved;
+  $('preview-for').textContent = person.email;
+  $('preview-subject').textContent = fillIn(message.subject, person, appUrl);
+  $('preview-body').textContent = fillIn(message.body, person, appUrl);
+  $('message-problem').textContent = problem ?? (mailLink(message, person, appUrl).length > 2000 ? 'This is long. Some mail apps cut a message off, so check it before you send it.' : '');
+  $('save').disabled = !isChanged() || problem !== null;
+  $('unsaved').hidden = !isChanged();
+}
+
+function showMessage(message, person, appUrl) {
+  // Someone may be in the middle of writing when the lists are shown again.
+  const keep = isChanged();
+  saved = { message, person, appUrl };
+  if (!keep) {
+    $('subject').value = message.subject;
+    $('body').value = message.body;
+  }
+  preview();
 }
 
 function fill(id, people, controls) {
@@ -86,14 +116,15 @@ function fillFeedback(id, list) {
   if (list.length === 0) $(id).append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
 }
 
-function show({ waiting, approved, declined, feedback, emailProblem, appUrl, version }) {
+function show({ waiting, approved, declined, feedback, message, emailProblem, appUrl, version }) {
   const newest = (list) => [...list].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   fillFeedback('feedback', newest(feedback.filter((f) => !f.done)));
   fillFeedback('done', newest(feedback.filter((f) => f.done)));
   $('email-problem').hidden = !emailProblem;
   $('email-problem').textContent = emailProblem ? `You are not getting emails about new requests and feedback. ${emailProblem}` : '';
   fill('waiting', newest(waiting), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Decline', 'decline', { email }, `${email} was declined.`, true)]);
-  fill('approved', approved, ({ email }) => [invitation(email, appUrl), button('Remove', 'remove', { email }, `${email} was removed.`, true)]);
+  showMessage(message, approved.at(-1) ?? waiting[0] ?? { email: 'someone@example.com', area: '', at: null }, appUrl);
+  fill('approved', approved, (person) => [invitation(message, person, appUrl), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
   fill('declined', newest(declined), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Back to waiting', 'restore', { email }, `${email} is waiting again.`, true)]);
   $('version').textContent = version;
 }
@@ -107,6 +138,27 @@ $('add').onsubmit = async (e) => {
     say(`${email} can open the app now.`);
   } catch (error) {
     say(error.message, true);
+  }
+};
+
+$('edit').oninput = preview;
+$('default').onclick = () => {
+  $('subject').value = DEFAULT_MESSAGE.subject;
+  $('body').value = DEFAULT_MESSAGE.body;
+  preview();
+};
+$('edit').onsubmit = async (e) => {
+  e.preventDefault();
+  $('save').disabled = true;
+  try {
+    const answer = await ask('message', typed());
+    // Now the same as what is stored, also where the server tidied it.
+    saved = null;
+    show(answer);
+    say('Saved. "Email them" uses this message from now on.');
+  } catch (error) {
+    say(error.message, true);
+    preview();
   }
 };
 

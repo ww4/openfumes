@@ -23,6 +23,20 @@
     <label for="email">Add someone who did not ask</label>
     <div class="row"><input id="email" type="email" autocomplete="off" required><button>Add</button></div>
   </form>
+  <details id="writing"><summary>Edit the email</summary>
+    <form id="edit">
+      <p class="quiet">"Email them" opens this in your own mail app. These are filled in for each person: <code>{email}</code>, <code>{area}</code> and <code>{asked}</code>, the day they asked, and <code>{app}</code>, the app's address. Not everyone gives an area, so you can say what to write then: <code>{area|your area}</code>.</p>
+      <label for="subject">Subject</label>
+      <input id="subject" maxlength="150" autocomplete="off">
+      <label for="body">Message</label>
+      <textarea id="body" rows="12" maxlength="3000"></textarea>
+      <p id="message-problem" class="bad" role="alert"></p>
+      <p id="unsaved" hidden>Not saved yet. "Email them" still uses the last saved message.</p>
+      <div class="row"><button id="save">Save</button><button id="default" type="button" class="plain">Back to the original</button></div>
+    </form>
+    <h3>As <span id="preview-for"></span> gets it</h3>
+    <div id="preview"><strong id="preview-subject"></strong><p id="preview-body" class="feedback"></p></div>
+  </details>
   <p class="quiet">Cloudflare does not tell people they were approved, so email them. Someone you remove can stay in until their login ends, which is up to a day unless you changed it.</p>
 </section>
 <details><summary>Declined <span id="declined-count"></span></summary><ul id="declined"></ul></details>

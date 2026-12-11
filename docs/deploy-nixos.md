@@ -40,6 +40,8 @@ In the Cloudflare tunnel, the splash page's address goes to `http://localhost:80
 
 The admin page lists who asked on the splash page. Approving someone adds them to an Access group in Cloudflare, and the app's Access policy lets that group in. Cloudflare holds the list, so changes made there show on the page too.
 
+**Email them** opens a message in your own mail app. Edit it on the page under **Edit the email**. It can hold `{email}`, `{area}`, `{asked}` and `{app}`, and `{area|your area}` says what to write for someone who gave no area.
+
 To set it up:
 
 1. In Cloudflare, make an Access application for the admin page's address, with a policy that allows only you. Do this before giving the tunnel that address. Copy its Application Audience (AUD) tag.

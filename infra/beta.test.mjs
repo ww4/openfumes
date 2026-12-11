@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeLoginCheck } from './beta/access.mjs';
+import { DEFAULT_MESSAGE, fillIn, mailLink, problemIn } from './beta/message.mjs';
 import { makeNotifier } from './beta/notify.mjs';
 
 const NOW = 1796850000;
@@ -90,4 +91,30 @@ test('without an address it sends nothing and says so', async () => {
   await it.check();
   assert.equal(state.mails.length, 0);
   assert.match(it.problem(), /No address/);
+});
+
+const APP = 'https://app.example.org';
+const ana = { email: 'ana+test@example.com', area: 'Springfield', at: '2026-12-10T20:00:00.000Z' };
+
+test('fills in the variables of the message, with other words where something is not known', () => {
+  assert.equal(fillIn('{email} in {area|your area}, asked {asked}: {app} {area}', ana, APP), 'ana+test@example.com in Springfield, asked December 10: https://app.example.org Springfield');
+  assert.equal(fillIn('{ area | your area }|{area}|{asked|lately}', { email: 'b@example.com', area: '', at: null }, APP), ' your area ||lately');
+  assert.equal(fillIn('{nobody} {} {constructor}', ana, APP), '{nobody} {} {constructor}');
+  // What people typed is not searched for variables again.
+  assert.equal(fillIn('{area}', { ...ana, area: '{app}' }, APP), '{app}');
+});
+
+test('the link keeps line breaks, and nothing in it can add a recipient', () => {
+  const link = new URL(mailLink({ subject: 'Hi {area}', body: 'One\n\nTwo & three' }, { ...ana, area: 'X&bcc=evil@example.com' }, APP));
+  assert.equal(decodeURIComponent(link.pathname), 'ana+test@example.com');
+  assert.deepEqual([...link.searchParams.keys()], ['subject', 'body']);
+  assert.equal(link.searchParams.get('subject'), 'Hi X&bcc=evil@example.com');
+  assert.equal(link.searchParams.get('body'), 'One\r\n\r\nTwo & three');
+});
+
+test('says what is wrong with a message before it is saved', () => {
+  assert.equal(problemIn(DEFAULT_MESSAGE), null);
+  assert.equal(problemIn({ subject: 'Hi', body: '{area|your area}' }), null);
+  assert.match(problemIn({ subject: 'Hi {name}', body: 'x' }), /no variable \{name\}/);
+  for (const bad of [{}, undefined, { subject: 'Hi' }, { subject: ' ', body: 'x' }, { subject: 'a\nb', body: 'x' }, { subject: 'Hi', body: ' ' }, { subject: 'Hi', body: 'x'.repeat(3001) }]) assert.ok(problemIn(bad), JSON.stringify(bad));
 });

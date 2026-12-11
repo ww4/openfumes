@@ -146,6 +146,17 @@ pkgs.testers.runNixOSTest {
         assert "asked@example.com" in machine.succeed("cat /run/group.json")
         gone = post("remove", "asked@example.com")
         assert emails(gone["approved"]) == ["owner@example.com"] and emails(gone["declined"]) == ["asked@example.com"], gone
+        assert gone["message"]["subject"] == "Your OpenFumes beta access", gone
+        save = "curl -fsS -X POST -H 'content-type: application/json' -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/message -d "
+        machine.fail(save + "'{\"subject\":\"Hi\",\"body\":\"{nobody}\"}'")
+        machine.succeed(save + "'{\"subject\":\"Hi\",\"body\":\"You are early, {email}\"}'")
+        machine.succeed("systemctl restart openfumes-admin")
+        machine.wait_for_open_port(4191)
+        kept = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
+        assert kept["message"] == {"subject": "Hi", "body": "You are early, {email}"}, kept
+        machine.succeed("echo '{broken' > /var/lib/openfumes-admin/message.json")
+        damaged = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
+        assert damaged["message"]["subject"] == "Your OpenFumes beta access" and damaged["approved"] == kept["approved"], damaged
         # A new request shows up
         machine.succeed("curl -fsS -d '{\"email\":\"new@example.com\"}' http://127.0.0.1:8081/request")
         assert emails(post("restore", "asked@example.com")["waiting"]) == ["asked@example.com", "new@example.com"]

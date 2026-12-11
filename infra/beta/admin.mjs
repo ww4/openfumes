@@ -1,9 +1,10 @@
 // The page for approving beta testers and reading their feedback. Run by openfumes-admin.service, reached only through Cloudflare Access.
 // Approving someone adds them to the Access group whose members may open the app. Cloudflare holds that list, so a
 // change made there shows here too.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
+import { DEFAULT_MESSAGE, problemIn } from './message.mjs';
 import { makeNotifier } from './notify.mjs';
 
 const { env } = process;
@@ -13,6 +14,7 @@ const REQUESTS = need('REQUESTS_FILE');
 const FEEDBACK = need('FEEDBACK_FILE');
 const DECLINED = need('DECLINED_FILE');
 const DONE = need('DONE_FILE');
+const MESSAGE = need('MESSAGE_FILE');
 const APP_URL = need('APP_URL');
 const VERSION = env.VERSION || 'unknown';
 const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[^\s@<>"',;:\\()[\]]{2,}$/;
@@ -43,6 +45,7 @@ async function overview() {
     approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '' })),
     declined: left.filter((r) => declined.get(r.email.toLowerCase())),
     feedback: withDone(read(FEEDBACK)),
+    message: savedMessage(),
     emailProblem: notifier.problem(),
     appUrl: APP_URL, version: VERSION,
   };
@@ -63,7 +66,23 @@ const actions = {
 };
 const setDone = (id, done) => appendFileSync(DONE, `${JSON.stringify({ at: new Date().toISOString(), id, done })}\n`, { mode: 0o600, flush: true });
 
-const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css']]
+/** A damaged file must not take the whole page down, so then the original message is used. */
+function savedMessage() {
+  if (!existsSync(MESSAGE)) return DEFAULT_MESSAGE;
+  try {
+    const message = JSON.parse(readFileSync(MESSAGE, 'utf8'));
+    if (problemIn(message ?? {}) === null) return message;
+  } catch { /* said below */ }
+  console.error(`${MESSAGE} is damaged, using the original message`);
+  return DEFAULT_MESSAGE;
+}
+
+function saveMessage({ subject, body }) {
+  writeFileSync(`${MESSAGE}.tmp`, JSON.stringify({ subject: subject.trim(), body: body.replace(/\r\n?/g, '\n') }), { mode: 0o600, flush: true });
+  renameSync(`${MESSAGE}.tmp`, MESSAGE);
+}
+
+const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/message.mjs', 'message.mjs', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css']]
   .map(([path, name, type]) => [path, { type, body: readFileSync(new URL(name, import.meta.url)) }]));
 
 createServer(async (req, res) => {
@@ -81,13 +100,20 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/list') return answer(200, await overview());
     const act = req.method === 'POST' && Object.hasOwn(actions, req.url.slice(1)) ? actions[req.url.slice(1)] : null;
     const finish = req.method === 'POST' && (req.url === '/done' || req.url === '/reopen');
-    if (!act && !finish) return answer(404, { error: 'Not found' });
+    const isMessage = req.method === 'POST' && req.url === '/message';
+    if (!act && !finish && !isMessage) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
-    for await (const chunk of req) if ((body += chunk).length > 1000) return answer(413, { error: 'Too long' });
+    for await (const chunk of req) if ((body += chunk).length > (isMessage ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
     let sent;
     try { sent = JSON.parse(body); } catch { /* refused below */ }
+    if (isMessage) {
+      const error = problemIn(sent ?? {});
+      if (error) return answer(400, { error });
+      saveMessage(sent);
+      return answer(200, await overview());
+    }
     if (finish) {
       if (!read(FEEDBACK).some((f) => f.id === sent?.id)) return answer(400, { error: 'There is no such feedback' });
       setDone(sent.id, req.url === '/done');

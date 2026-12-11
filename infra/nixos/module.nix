@@ -191,6 +191,7 @@ in
           REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl";
           FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl";
           DONE_FILE = "${state}/openfumes-admin/done.jsonl";
+          MESSAGE_FILE = "${state}/openfumes-admin/message.json";
           NOTIFIED_FILE = "${state}/openfumes-admin/notified.json";
           NOTIFY_FROM = cfg.admin.from;
           ADMIN_URL = lib.mkIf (cfg.admin.url != null) cfg.admin.url;
