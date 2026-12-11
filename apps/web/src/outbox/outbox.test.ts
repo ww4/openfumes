@@ -36,7 +36,7 @@ test('a station name waits and goes out the same way', async () => {
   expect(await flush(identity, async () => false, now)).toEqual({ sent: 0, left: 1 });
   const sent: Event[] = [];
   expect(await flush(identity, async (e) => sent.push(e) > 0, now)).toEqual({ sent: 1, left: 0 });
-  expect(sent[0]).toMatchObject({ kind: 1577, created_at: NOW });
+  expect(sent[0]).toMatchObject({ kind: 3664, created_at: NOW });
   expect(tag(sent[0]!, 'name')).toBe('Corner Fuel');
 });
 
@@ -47,7 +47,7 @@ test('a charging price waits and goes out the same way', async () => {
   });
   const sent: Event[] = [];
   expect(await flush(identity, async (e) => sent.push(e) > 0, now)).toEqual({ sent: 1, left: 0 });
-  expect(sent[0]).toMatchObject({ kind: 1579, created_at: NOW });
+  expect(sent[0]).toMatchObject({ kind: 3666, created_at: NOW });
   expect(tag(sent[0]!, 'observed_at')).toBe(String(NOW - 3600));
 });
 

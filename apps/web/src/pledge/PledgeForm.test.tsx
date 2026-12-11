@@ -70,7 +70,7 @@ test('publishes nothing when the server does not say who the scorer is', async (
 test('publishes one pledge event with the scorer, amount, fuel and expiry', async () => {
   await publishPledge(identity, { ...station, fuel: 'diesel', sats: 500, days: 7 }, () => 1000);
   expect(sent.events).toHaveLength(1);
-  expect(sent.events[0]).toMatchObject({ kind: 1575, created_at: 1000 });
+  expect(sent.events[0]).toMatchObject({ kind: 3662, created_at: 1000 });
   expect(sent.events[0]!.tags).toEqual(expect.arrayContaining([['p', SCORER, '', 'scorer'], ['amount', '500'], ['fuel', 'diesel'], ['expires_at', String(1000 + 604_800)]]));
   sent.ok = false;
   await expect(publishPledge(identity, { ...station, fuel: null, sats: 500, days: 7 }, () => 1000)).rejects.toThrow();
@@ -78,5 +78,5 @@ test('publishes one pledge event with the scorer, amount, fuel and expiry', asyn
 
 test('cancelling names the pledge', async () => {
   await cancelPledge(identity, 'a'.repeat(64), () => 5);
-  expect(sent.events[0]).toMatchObject({ kind: 5, tags: [['e', 'a'.repeat(64)], ['k', '1575']] });
+  expect(sent.events[0]).toMatchObject({ kind: 5, tags: [['e', 'a'.repeat(64)], ['k', '3662']] });
 });

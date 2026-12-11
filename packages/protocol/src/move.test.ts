@@ -7,7 +7,7 @@ const [from, to] = [getPublicKey(oldKey), getPublicKey(newKey)];
 test('each half says the same move, signed by its own key', () => {
   const out = finalizeEvent(buildMoveTemplate({ from, to, signedBy: 'from' }, 5), oldKey);
   const back = finalizeEvent(buildMoveTemplate({ from, to, signedBy: 'to' }, 5), newKey);
-  expect(out.kind).toBe(1578);
+  expect(out.kind).toBe(3665);
   expect(out.tags[0]).toEqual(['p', to, '', 'to']);
   expect(back.tags[0]).toEqual(['p', from, '', 'from']);
   expect(parseMove(out)).toEqual({ ok: true, value: { from, to, signedBy: 'from' } });

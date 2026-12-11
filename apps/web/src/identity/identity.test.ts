@@ -2,7 +2,7 @@ import { nsecEncode } from 'nostr-tools/nip19';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent, type EventTemplate } from 'nostr-tools/pure';
 import { earlierIdentities, exportNsec, importNsec, loadIdentity, onIdentityChange, ownKeys, switchToBrowserKey, switchToExtension } from './identity.js';
 
-const template: EventTemplate = { kind: 1573, created_at: 1796850000, content: '', tags: [] };
+const template: EventTemplate = { kind: 3660, created_at: 1796850000, content: '', tags: [] };
 
 test('the key is created once, even when two parts of the app ask at the same time', async () => {
   const [a, b] = await Promise.all([loadIdentity(), loadIdentity()]);

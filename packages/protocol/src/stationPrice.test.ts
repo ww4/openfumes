@@ -17,7 +17,7 @@ const build = () => buildStationPriceTemplate(state, 1796850100, 'v1');
 
 test('builds the tags the spec describes', () => {
   expect(build()).toEqual({
-    kind: 31573,
+    kind: 33660,
     created_at: 1796850100,
     content: '',
     tags: [
@@ -52,7 +52,7 @@ test('carries what a price was read from, and pumps that charge something else',
 });
 
 test.each<[string, (t: EventTemplate) => void]>([
-  ['wrong kind', (t) => { t.kind = 31574; }],
+  ['wrong kind', (t) => { t.kind = 33661; }],
   ['bad station id', (t) => { t.tags[0] = ['d', 'x']; }],
   ['unknown status', (t) => { t.tags[2]![4] = 'guessed'; }],
   ['unknown payment', (t) => { t.tags[2]![3] = ''; }],

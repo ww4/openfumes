@@ -48,7 +48,7 @@ test('pays the exact amount, with a zap request that names the claim and the rep
   const [request] = s.requests;
   expect(request!.kind).toBe(9734);
   expect(request!.tags).toEqual(expect.arrayContaining([
-    ['relays', 'wss://relay.example'], ['amount', '500000'], ['p', claim.reporter], ['e', claim.id], ['k', '1576'], ['q', claim.pledgeId],
+    ['relays', 'wss://relay.example'], ['amount', '500000'], ['p', claim.reporter], ['e', claim.id], ['k', '3663'], ['q', claim.pledgeId],
   ]));
 });
 

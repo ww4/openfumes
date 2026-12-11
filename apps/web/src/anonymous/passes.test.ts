@@ -89,7 +89,7 @@ test('an anonymous report is taken, and nothing in it or in the request leads to
   const seen = JSON.stringify(bodies) + JSON.stringify(db.prepare('SELECT * FROM pass_requests').all());
   for (const part of [event.pubkey, parsed.value.pass!.signature, parsed.value.pass!.salt]) expect(seen).not.toContain(part);
   // The price is published, and no points.
-  expect(published.map((t) => t.kind)).toEqual([31573]);
+  expect(published.map((t) => t.kind)).toEqual([33660]);
   expect(await countPasses(now())).toBe(PASSES_PER_PERIOD - 1);
 });
 

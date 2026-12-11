@@ -57,8 +57,8 @@ else
   mapfile -t ids <<< "$entries"
   json=$(printf '"%s",' "${ids[@]}")
   json=${json%,}
-  # What they sent, and the points and claims they were given
-  for filter in "{\"authors\":[$json]}" "{\"ids\":[$json]}" "{\"kinds\":[1574,1576],\"#p\":[$json]}" "{\"kinds\":[1574,1576],\"#e\":[$json]}"; do
+  # What they sent, and the points and claims they were given. 1574 and 1576 are what those were numbered until December 2026
+  for filter in "{\"authors\":[$json]}" "{\"ids\":[$json]}" "{\"kinds\":[3661,3663,1574,1576],\"#p\":[$json]}" "{\"kinds\":[3661,3663,1574,1576],\"#e\":[$json]}"; do
     setpriv --reuid=openfumes-relay --regid=openfumes-relay --clear-groups strfry --config="$strfry_config" delete --filter="$filter" 2> /dev/null ||
       { echo "They are BLOCKED, but the relay still has what they sent. Undo it and block them again" >&2; exit 1; }
   done

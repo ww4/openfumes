@@ -11,7 +11,7 @@ This guide covers what an app needs to write. The [specification](spec/openfumes
 ## What your app does
 
 1. Find the station's id.
-2. Build a price report, kind 1573.
+2. Build a price report, kind 3660.
 3. Have the driver's key sign it.
 4. Send it to the OpenFumes relay within 10 minutes of signing.
 
@@ -35,7 +35,7 @@ Let the driver check the station when there are several nearby. A price at the w
 
 ```json
 {
-  "kind": 1573,
+  "kind": 3660,
   "created_at": 1796850300,
   "content": "",
   "tags": [
@@ -81,7 +81,7 @@ const event = await window.nostr.signEvent(report);
 
 Elsewhere, let them paste the key that **Copy backup key** gives them in OpenFumes (it starts with `nsec1`), or connect to a signer app such as Amber ([NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md)), which OpenFumes supports too. If your app makes a new key, let the driver export it. They can then use it in OpenFumes too.
 
-A driver who ends up with two keys can join them with a pair of [kind 1578 events](spec/openfumes-v1.md#moving-to-another-key). This moves their points and unpaid rewards to one key, and cannot be undone.
+A driver who ends up with two keys can join them with a pair of [kind 3665 events](spec/openfumes-v1.md#moving-to-another-key). This moves their points and unpaid rewards to one key, and cannot be undone.
 
 ## Send it
 
@@ -145,11 +145,11 @@ To be paid, the driver needs a Lightning address that accepts Nostr payments (za
 
 ## Name a station
 
-Some stations have no name in OpenStreetMap. Their `nameSource` in the station search is `null`, or `driver` while a name from one driver waits for a second driver to give the same one. Your app can send the name printed on the receipt as a kind 1577 event, signed and sent like a price:
+Some stations have no name in OpenStreetMap. Their `nameSource` in the station search is `null`, or `driver` while a name from one driver waits for a second driver to give the same one. Your app can send the name printed on the receipt as a kind 3664 event, signed and sent like a price:
 
 ```json
 {
-  "kind": 1577,
+  "kind": 3664,
   "created_at": 1796850300,
   "content": "",
   "tags": [
@@ -169,9 +169,9 @@ Some stations have no name in OpenStreetMap. Their `nameSource` in the station s
 The API is the easy way. The same facts are on the relay, for apps that already speak Nostr:
 
 ```json
-{ "kinds": [31573], "#d": ["osm:node/123456789"] }
-{ "kinds": [31573], "#g": ["dnb5h8"] }
-{ "kinds": [1574], "#p": ["<driver's public key>"] }
+{ "kinds": [33660], "#d": ["osm:node/123456789"] }
+{ "kinds": [33660], "#g": ["dnb5h8"] }
+{ "kinds": [3661], "#p": ["<driver's public key>"] }
 ```
 
 The first two are current station prices and the third is points. A geohash must match in full, so list every six-character cell you want. The relay cannot search by the `station` tag.

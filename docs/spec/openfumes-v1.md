@@ -30,21 +30,21 @@ Each of these is designed for and has a place reserved in the event format, but 
 
 ## Event spec
 
-Reporting and scoring use three Nostr event kinds; the Pledges section adds two more. The numbers are provisional: none of them appears in the NIPs repository's kinds table as of 2026-12-08, but that table is not exhaustive, so check the wider kind registry before the first public event.
+Reporting and scoring use three Nostr event kinds; the Pledges section adds two more. Nothing else on Nostr was found to use these numbers on 2026-12-11. [How the numbers were picked](../kinds.md) says what was checked. Until then the same events were numbered 1573 to 1579 and 31573. Those are still read, but the relay takes no new ones.
 
 | Kind | Name | Type | Signed by |
 | --- | --- | --- | --- |
-| 1573 | Fuel price report | Regular, every event kept | The reporter |
-| 1574 | Points award | Regular, every event kept | The scorer |
-| 31573 | Station price | Addressable, newest replaces older, `d` = station id | The scorer |
+| 3660 | Fuel price report | Regular, every event kept | The reporter |
+| 3661 | Points award | Regular, every event kept | The scorer |
+| 33660 | Station price | Addressable, newest replaces older, `d` = station id | The scorer |
 
-### Kind 1573: fuel price report
+### Kind 3660: fuel price report
 
 One event per station visit, with one `price` tag per fuel grade the reporter saw. `content` is empty.
 
 ```json
 {
-  "kind": 1573,
+  "kind": 3660,
   "content": "",
   "tags": [
     ["station", "osm:node/123456789"],
@@ -70,13 +70,13 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 - `evidence`: required. `["evidence", "none"]` when the reporter typed every price. Otherwise one tag for each kind of evidence with the fuels it is for, such as `["evidence", "receipt", "regular"]` and `["evidence", "photo", "midgrade", "premium"]`. `receipt` is a receipt, `photo` a photo of the pump and `sign` a photo of the station's price sign. A fuel has at most one kind, and fuels without any were typed. See [Receipts and photos](#receipts-and-photos). `station` is reserved for later.
 - `pump`: optional, only for a fuel with a receipt. What the pump showed for that fuel, such as `["pump", "regular", "3.899"]`, whether or not it is the same.
 
-### Kind 31573: station price
+### Kind 33660: station price
 
 The scorer publishes one per station, replacing the previous one whenever the station's state changes.
 
 ```json
 {
-  "kind": 31573,
+  "kind": 33660,
   "content": "",
   "tags": [
     ["d", "osm:node/123456789"],
@@ -92,11 +92,11 @@ Each `price` tag is: fuel, amount, `credit` or `cash`, status (`reported` or `co
 
 A `["pump", "regular", "3.899", "credit", "3.099", "1796850000", "1"]` tag warns of a pump that showed the first amount and charged the second. It ends with when that was last seen and how many people have reported it. Ignore it once it is 7 days old.
 
-### Kind 1574: points award
+### Kind 3661: points award
 
 ```json
 {
-  "kind": 1574,
+  "kind": 3661,
   "content": "",
   "tags": [
     ["p", "<reporter pubkey>"],
@@ -232,13 +232,13 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 - **The fraud check sits with the person whose money it is.** Nothing proves that a reporter was at the station. So the app asks before it pays, unless the pledger chose otherwise, and before it pays by itself it checks that the claim matches the pledge they signed and the report that won it.
 - **A reporter needs a Lightning address** in their profile to be paid. Without one the claim still shows, marked as waiting on the reporter.
 
-### Kind 1575: pledge
+### Kind 3662: pledge
 
 Signed by the pledger. `content` may hold a short note.
 
 ```json
 {
-  "kind": 1575,
+  "kind": 3662,
   "content": "",
   "tags": [
     ["station", "osm:node/123456789"],
@@ -253,13 +253,13 @@ Signed by the pledger. `content` may hold a short note.
 
 `fuel` is optional; without it any fuel wins, but not DEF. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
 
-### Kind 1576: claim
+### Kind 3663: claim
 
 Signed by the scorer, one per pledge won.
 
 ```json
 {
-  "kind": 1576,
+  "kind": 3663,
   "content": "",
   "tags": [
     ["e", "<pledge event id>", "", "pledge"],
@@ -275,7 +275,7 @@ Signed by the scorer, one per pledge won.
 
 `created_at` is that of the winning report, so publishing a claim again produces the same event id. Reports signed by the scorer key win nothing.
 
-The zap request for a claim carries `["e", "<claim event id>"]`, `["p", "<reporter pubkey>"]`, `["k", "1576"]` and `["q", "<pledge event id>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
+The zap request for a claim carries `["e", "<claim event id>"]`, `["p", "<reporter pubkey>"]`, `["k", "3663"]` and `["q", "<pledge event id>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
 
 ### Paying once
 
@@ -334,11 +334,11 @@ A pass is good for one report. Another report with the same key is rejected as `
 
 Nostr has no accepted way to move from one key to another (checked 2026-12-09; several proposals are open). OpenFumes has its own, for someone who holds both keys. It covers OpenFumes only: it does not say that the old key's Nostr account has ended.
 
-A move is two events of kind 1578, one signed by each key. Nothing moves until the scorer has both.
+A move is two events of kind 3665, one signed by each key. Nothing moves until the scorer has both.
 
 ```json
-{ "kind": 1578, "pubkey": "<old key>", "tags": [["p", "<new key>", "", "to"]] }
-{ "kind": 1578, "pubkey": "<new key>", "tags": [["p", "<old key>", "", "from"]] }
+{ "kind": 3665, "pubkey": "<old key>", "tags": [["p", "<new key>", "", "to"]] }
+{ "kind": 3665, "pubkey": "<new key>", "tags": [["p", "<old key>", "", "from"]] }
 ```
 
 - Points, unpaid claims, open pledges and the pledger's record go to the new key. Later awards for the old key's reports do too.
@@ -350,13 +350,13 @@ A move is two events of kind 1578, one signed by each key. Nothing moves until t
 
 ## Naming stations
 
-A station with no name or brand in OpenStreetMap shows as "Gas station". Drivers can say what it is called, in an event of kind 1577.
+A station with no name or brand in OpenStreetMap shows as "Gas station". Drivers can say what it is called, in an event of kind 3664.
 
 These names are a layer of our own on top of OpenStreetMap. The app uses a name whether or not OpenStreetMap ever takes it, and a name that is turned down there stays in use here. A name that OpenStreetMap has comes first. The layer is published under the ODbL like the rest of the data.
 
 ```json
 {
-  "kind": 1577,
+  "kind": 3664,
   "content": "",
   "tags": [
     ["station", "osm:node/123456789"],
@@ -375,7 +375,7 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
 
 **When a name shows, and when it counts.** A name shows in the app as soon as one driver gives it, marked as not confirmed, like a price does. While drivers disagree, the newest name shows. Each person has one vote per station, and a later one replaces it. A name counts as confirmed once two people give the same one. Two spellings are the same name when they match after ignoring capitals, accents, spaces, punctuation and a closing "gas station". The spelling most people used is shown. A different name takes over only when more people give it.
 
-**Points.** When a station first gets a name, the first person who gave it earns 15 points (`station_name`) and the second earns 3 (`name_confirmation`). Each station pays once. Nothing is earned before the second person agrees, so inventing names for empty stations earns nothing alone. These awards are kind 1574 events without a `fuel` tag.
+**Points.** When a station first gets a name, the first person who gave it earns 15 points (`station_name`) and the second earns 3 (`name_confirmation`). Each station pays once. Nothing is earned before the second person agrees, so inventing names for empty stations earns nothing alone. These awards are kind 3661 events without a `fuel` tag.
 
 **Replaying.** Names and prices do not affect each other. `GET /v1/export/names.ndjson` gives each name report with the number of account moves before it. A name that has since reached OpenStreetMap still counts for points.
 
@@ -402,11 +402,11 @@ In the extract of 2026-12-11, 2,681 of 110,966 stations are part of another, and
 
 ## Charging prices
 
-What charging costs at a public charger is reported in an event of kind 1579, one for each price the reporter saw.
+What charging costs at a public charger is reported in an event of kind 3666, one for each price the reporter saw.
 
 ```json
 {
-  "kind": 1579,
+  "kind": 3666,
   "content": "",
   "tags": [
     ["charger", "afdc:123456"],
@@ -434,7 +434,7 @@ What charging costs at a public charger is reported in an event of kind 1579, on
 - Two prices are the same when they are per the same thing and both the price and the fee are within half a cent.
 - Accepted amounts are $0.05 to $2 per kWh, $0.01 to $3 per minute, $0.10 to $60 per hour, and a fee of up to $20.
 
-Awards are kind 1574 events with `charger` and `speed` in place of `station` and `fuel`. `GET /v1/export/charging.ndjson` gives every accepted report with the number of account moves before it.
+Awards are kind 3661 events with `charger` and `speed` in place of `station` and `fuel`. `GET /v1/export/charging.ndjson` gives every accepted report with the number of account moves before it.
 
 A driver's price is shown before the one in the federal list, until it expires. Pledges cannot be put on chargers yet.
 

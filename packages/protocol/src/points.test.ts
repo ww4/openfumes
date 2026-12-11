@@ -15,7 +15,7 @@ const build = () => buildPointsTemplate(award, 1796850100, 'v1');
 
 test('builds the tags the spec describes', () => {
   expect(build()).toEqual({
-    kind: 1574,
+    kind: 3661,
     created_at: 1796850100,
     content: '',
     tags: [
@@ -58,7 +58,7 @@ test('a cash award says so, which keeps it apart from a credit award for the sam
 });
 
 test.each<[string, (t: EventTemplate) => void]>([
-  ['wrong kind', (t) => { t.kind = 1573; }],
+  ['wrong kind', (t) => { t.kind = 3660; }],
   ['bad pubkey', (t) => { t.tags[0] = ['p', 'abc']; }],
   ['unknown fuel', (t) => { t.tags[3] = ['fuel', 'kerosene']; }],
   ['negative points', (t) => { t.tags[4] = ['points', '-5']; }],

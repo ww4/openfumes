@@ -140,7 +140,7 @@ try {
 
   await step('a payment request is on the relay for the other devices of the pledger', async () => {
     const [claim] = await eventually<ClaimView[]>(`/claims?pledger=${pub('pledger')}`, (c) => c.length === 1);
-    const request = finalizeEvent({ kind: 9734, created_at: now(), content: '', tags: [['relays', relayUrl], ['amount', '21000'], ['p', claim!.reporter], ['e', claim!.id], ['k', '1576'], ['q', claim!.pledgeId]] }, keys.pledger);
+    const request = finalizeEvent({ kind: 9734, created_at: now(), content: '', tags: [['relays', relayUrl], ['amount', '21000'], ['p', claim!.reporter], ['e', claim!.id], ['k', '3663'], ['q', claim!.pledgeId]] }, keys.pledger);
     await send(request);
     const found = await pool.querySync([relayUrl], { kinds: [9734], authors: [pub('pledger')], '#q': [claim!.pledgeId] });
     assert.deepEqual(found.map((e) => e.id), [request.id]);
@@ -180,9 +180,9 @@ try {
   });
 
   await step('the results are on the relay, signed by the scorer', async () => {
-    const found = await pool.querySync([relayUrl], { kinds: [1574, 1576, 31573] });
+    const found = await pool.querySync([relayUrl], { kinds: [3661, 3663, 33660] });
     assert.deepEqual([...new Set(found.map((e) => e.pubkey))], [getPublicKey(scorerKey)]);
-    assert.deepEqual([...new Set(found.map((e) => e.kind))].sort(), [1574, 1576, 31573]);
+    assert.deepEqual([...new Set(found.map((e) => e.kind))].sort((a, b) => a - b), [3661, 3663, 33660]);
   });
 
   await step('the relay refuses old reports and points that are not from the scorer', async () => {

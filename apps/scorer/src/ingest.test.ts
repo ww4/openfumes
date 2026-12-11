@@ -13,7 +13,7 @@ function setup(db: Db = openDb(':memory:')) {
   return { db, scorer, ...out, setTime: (t: number) => { time = t; } };
 }
 const count = (db: Db, table: string) => db.prepare(`SELECT count(*) FROM ${table}`).pluck().get();
-const kinds = (templates: EventTemplate[]) => templates.map((t) => t.kind).sort();
+const kinds = (templates: EventTemplate[]) => templates.map((t) => t.kind).sort((a, b) => a - b);
 
 test('a valid report is stored and published', async () => {
   const { db, scorer, published } = setup();

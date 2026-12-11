@@ -6,7 +6,7 @@ const input = { stationId: 'osm:node/123', lat: 38.5267, lon: -89.8419, name: "C
 
 test('round trip', () => {
   const event = finalizeEvent(buildStationNameTemplate(input), key);
-  expect(event.kind).toBe(1577);
+  expect(event.kind).toBe(3664);
   expect(parseStationName(event)).toEqual({
     ok: true,
     value: { id: event.id, pubkey: getPublicKey(key), createdAt: 1796850000, stationId: 'osm:node/123', geohash: expect.stringMatching(/^.{6}$/), name: "Casey's", evidence: { from: 'sign' } },

@@ -30,7 +30,7 @@ vi.mock('nostr-tools/pool', () => ({
   },
 }));
 
-const template: EventTemplate = { kind: 1573, created_at: 1796850000, content: '', tags: [['station', 'x']] };
+const template: EventTemplate = { kind: 3660, created_at: 1796850000, content: '', tags: [['station', 'x']] };
 const asked: { method: string; params: string[] }[] = [];
 
 /** A signer app whose own key differs from the person's */
@@ -85,7 +85,7 @@ test('asks to sign without a prompt only what OpenFumes makes, never posts, prof
   connected.catch(() => {});
   stop.abort();
   const kinds = new URL(uri).searchParams.get('perms')!.split(',');
-  expect(kinds).toContain('sign_event:1573');
+  expect(kinds).toContain('sign_event:3660');
   for (const kind of ['sign_event', 'sign_event:0', 'sign_event:1', 'sign_event:5']) expect(kinds).not.toContain(kind);
 });
 
@@ -115,7 +115,7 @@ test('connects with a bunker link, and names the app and what it wants to sign',
   expect(link.pubkey).toBe(app.person);
   const { params } = asked.find((a) => a.method === 'connect')!;
   expect(params[1]).toBe('abc');
-  expect(params[2]).toContain('sign_event:1573');
+  expect(params[2]).toContain('sign_event:3660');
   expect(JSON.parse(params[3]!)).toMatchObject({ name: 'OpenFumes' });
 });
 

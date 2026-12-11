@@ -8,7 +8,7 @@ const perKwh: ChargeCost = { unit: 'kwh', mills: 480, session: 1000 };
 
 test('builds the tags the spec describes', () => {
   expect(build(perKwh)).toMatchObject({
-    kind: 1579, created_at: 1796850100, content: '',
+    kind: 3666, created_at: 1796850100, content: '',
     tags: [
       ['charger', 'afdc:7'], ['g', expect.any(String)], ['observed_at', '1796850000'], ['speed', 'fast'],
       ['cost', 'kwh', '0.480'], ['cost', 'session', '1.000'], ['currency', 'USD'], ['client', 'openfumes'],

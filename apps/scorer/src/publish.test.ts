@@ -5,7 +5,7 @@ import { WebSocketServer } from 'ws';
 import { makePublisher } from './publish.js';
 import { keys, NOW } from './testing.js';
 
-const template = { kind: 1574, created_at: NOW, content: '', tags: [] };
+const template = { kind: 3661, created_at: NOW, content: '', tags: [] };
 
 test('signs and sends, and succeeds when one relay of two is down', async () => {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });

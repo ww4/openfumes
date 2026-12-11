@@ -10,7 +10,7 @@ const build = () => buildClaimTemplate(claim, 1796850000, 'v1');
 
 test('builds the tags the spec describes', () => {
   expect(build()).toEqual({
-    kind: 1576, created_at: 1796850000, content: '',
+    kind: 3663, created_at: 1796850000, content: '',
     tags: [
       ['e', claim.pledgeId, '', 'pledge'],
       ['e', claim.reportId, '', 'report'],
@@ -31,7 +31,7 @@ test('parses what it builds, whatever the tag order', () => {
 });
 
 test.each<[string, (t: EventTemplate) => void]>([
-  ['wrong kind', (t) => { t.kind = 1575; }],
+  ['wrong kind', (t) => { t.kind = 3662; }],
   ['no pledge', (t) => { t.tags.shift(); }],
   ['an unmarked key', (t) => { t.tags[3] = ['p', claim.reporter]; }],
   ['a bad report id', (t) => { t.tags[1] = ['e', 'abc', '', 'report']; }],

@@ -13,16 +13,16 @@ const SCORER = 'f'.repeat(64);
 const NOW = 1796850000;
 const request = (kind, over = {}) => ({
   type: 'new', receivedAt: NOW, sourceType: 'IP4', sourceInfo: '127.0.0.1',
-  event: { id: '1'.repeat(64), pubkey: 'a'.repeat(64), kind, created_at: NOW, tags: kind === 1575 ? [['p', SCORER, '', 'scorer']] : [], ...over.event }, ...over.request,
+  event: { id: '1'.repeat(64), pubkey: 'a'.repeat(64), kind, created_at: NOW, tags: kind === 3662 ? [['p', SCORER, '', 'scorer']] : [], ...over.event }, ...over.request,
 });
 const action = (req) => decide(req, SCORER).action;
 
 test('anyone may send reports, names, pledges, deletions, profiles and zap receipts', () => {
-  for (const kind of [1573, 1575, 1577, 1578, 1579, 5, 0, 9735]) assert.equal(action(request(kind)), 'accept', String(kind));
+  for (const kind of [3660, 3662, 3664, 3665, 3666, 5, 0, 9735]) assert.equal(action(request(kind)), 'accept', String(kind));
 });
 
 test('only the scorer may publish points, claims and station prices', () => {
-  for (const kind of [1574, 1576, 31573]) {
+  for (const kind of [3661, 3663, 33660]) {
     assert.equal(action(request(kind)), 'reject');
     assert.equal(action(request(kind, { event: { pubkey: SCORER } })), 'accept');
   }
@@ -33,10 +33,17 @@ test('a blocked key or event is refused', () => {
   writeFileSync(file, `# spam\n${'a'.repeat(64)}  made-up prices\n\nnonsense\n${'2'.repeat(64)}\n`);
   const blocked = readBlocked(file);
   assert.equal(blocked.size, 2);
-  assert.match(decide(request(1573), SCORER, blocked).msg, /^blocked: /);
-  assert.equal(decide(request(1573, { event: { pubkey: 'b'.repeat(64) } }), SCORER, blocked).action, 'accept');
-  assert.equal(decide(request(1577, { event: { pubkey: 'b'.repeat(64), id: '2'.repeat(64) } }), SCORER, blocked).action, 'reject');
+  assert.match(decide(request(3660), SCORER, blocked).msg, /^blocked: /);
+  assert.equal(decide(request(3660, { event: { pubkey: 'b'.repeat(64) } }), SCORER, blocked).action, 'accept');
+  assert.equal(decide(request(3664, { event: { pubkey: 'b'.repeat(64), id: '2'.repeat(64) } }), SCORER, blocked).action, 'reject');
   assert.equal(readBlocked(undefined).size + readBlocked(`${file}.missing`).size, 0);
+});
+
+test('the numbers used until December 2026 are refused with a hint, except from a backup', () => {
+  for (const kind of [1573, 1574, 1575, 1576, 1577, 1578, 1579, 31573]) {
+    assert.match(decide(request(kind, { event: { pubkey: SCORER } }), SCORER).msg, /out of date/);
+    assert.equal(action(request(kind, { event: { created_at: 1 }, request: { sourceType: 'Import' } })), 'accept');
+  }
 });
 
 test('every other kind is refused, even from the scorer', () => {
@@ -48,46 +55,46 @@ test('every other kind is refused, even from the scorer', () => {
 
 test('a report or a pledge must be dated within 10 minutes of when it arrives', () => {
   for (const [offset, expected] of [[-601, 'reject'], [-600, 'accept'], [600, 'accept'], [601, 'reject']]) {
-    for (const kind of [1573, 1575, 1577, 1578, 1579]) assert.equal(action(request(kind, { event: { created_at: NOW + offset } })), expected, `${kind} ${offset}`);
+    for (const kind of [3660, 3662, 3664, 3665, 3666]) assert.equal(action(request(kind, { event: { created_at: NOW + offset } })), expected, `${kind} ${offset}`);
   }
 });
 
 test('a pledge must name the scorer of this relay, so that no other server picks a winner too', () => {
-  const pledge = (...tags) => decide(request(1575, { event: { tags } }), SCORER);
+  const pledge = (...tags) => decide(request(3662, { event: { tags } }), SCORER);
   assert.equal(pledge(['p', SCORER, '', 'scorer']).action, 'accept');
   assert.match(pledge(['p', 'e'.repeat(64), '', 'scorer']).msg, /another server/);
   assert.match(pledge(['p', SCORER], ['p', 'e'.repeat(64)]).msg, /another server/);
   assert.match(pledge().msg, /out of date/);
   // From a backup made before pledges named a scorer.
-  assert.equal(action(request(1575, { event: { tags: [] }, request: { sourceType: 'Import' } })), 'accept');
+  assert.equal(action(request(3662, { event: { tags: [] }, request: { sourceType: 'Import' } })), 'accept');
 });
 
 test('a zap request is taken only when it pays a claim', () => {
-  assert.equal(action(request(9734, { event: { tags: [['k', '1576']] } })), 'accept');
+  assert.equal(action(request(9734, { event: { tags: [['k', '3663']] } })), 'accept');
   assert.equal(action(request(9734, { event: { tags: [['k', '1']] } })), 'reject');
 });
 
 test('the scorer may publish awards for older reports, as it does after downtime', () => {
-  assert.equal(action(request(1574, { event: { pubkey: SCORER, created_at: NOW - 90_000 } })), 'accept');
+  assert.equal(action(request(3661, { event: { pubkey: SCORER, created_at: NOW - 90_000 } })), 'accept');
 });
 
 test('an operator may import old reports', () => {
-  assert.equal(action(request(1573, { event: { created_at: 1 }, request: { sourceType: 'Import' } })), 'accept');
+  assert.equal(action(request(3660, { event: { created_at: 1 }, request: { sourceType: 'Import' } })), 'accept');
 });
 
 test('one address may send only so many events, and the scorer any number', () => {
   const isAllowed = limiter(2, 600);
-  const from = (sourceInfo, over = {}) => isAllowed(request(1573, { request: { sourceInfo, ...over } }));
+  const from = (sourceInfo, over = {}) => isAllowed(request(3660, { request: { sourceInfo, ...over } }));
   assert.deepEqual([from('1.1.1.1'), from('1.1.1.1'), from('1.1.1.1')], [true, true, false]);
   assert.equal(from('2.2.2.2'), true);
-  assert.equal(isAllowed(request(1574, { request: { sourceInfo: '1.1.1.1' } })), true);
+  assert.equal(isAllowed(request(3661, { request: { sourceInfo: '1.1.1.1' } })), true);
   assert.equal(from('1.1.1.1', { sourceType: 'Import' }), true);
   assert.equal(from('1.1.1.1', { receivedAt: NOW + 600 }), true);
 });
 
 test('addresses in one IPv6 network count together', () => {
   const isAllowed = limiter(1, 600);
-  const from = (sourceInfo) => isAllowed(request(1573, { request: { sourceInfo, sourceType: 'IP6' } }));
+  const from = (sourceInfo) => isAllowed(request(3660, { request: { sourceInfo, sourceType: 'IP6' } }));
   assert.deepEqual([from('2001:db8:1:2:a::1'), from('2001:db8:1:2:b::2'), from('2001:db8:1:3::1')], [true, false, true]);
 });
 
@@ -98,7 +105,7 @@ test('answers one line per request, with the event id, when started through a li
   symlinkSync(script, link);
   const child = spawn(process.execPath, ['--jitless', link], { env: { SCORER_PUBKEY: SCORER } });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  child.stdin.write(`${JSON.stringify(request(1573))}\n`);
+  child.stdin.write(`${JSON.stringify(request(3660))}\n`);
   assert.deepEqual(JSON.parse((await lines.next()).value), { id: '1'.repeat(64), action: 'accept' });
   child.stdin.write(`${JSON.stringify(request(1))}\n`);
   const refused = JSON.parse((await lines.next()).value);

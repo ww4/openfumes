@@ -29,7 +29,7 @@ export async function nearestStation(apiUrl, lat, lon) {
  */
 export function priceReport({ station, fuel, price, evidence = 'none', observedAt = now() }) {
   return {
-    kind: 1573,
+    kind: 3660,
     created_at: now(), // when it is sent, also if the fill-up was hours ago
     content: '',
     tags: [

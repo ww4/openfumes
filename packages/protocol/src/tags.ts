@@ -1,4 +1,5 @@
 import { verifyEvent, type Event } from 'nostr-tools/pure';
+import { OLD_KINDS } from './kinds.js';
 import type { Result } from './types.js';
 
 /** Thrown by the readers below and turned into a failed Result by `parseEvent`. */
@@ -8,11 +9,11 @@ export function fail(message: string): never {
   throw new ParseError(message);
 }
 
-/** Check the signature and kind, then run `read`. Any `fail` inside it becomes `{ ok: false }`. */
+/** Check the signature and kind, which may be the number that events of this kind had before, then run `read`. Any `fail` inside it becomes `{ ok: false }`. */
 export function parseEvent<T>(event: Event, kind: number, read: () => T): Result<T> {
   try {
     if (!verifyEvent(event)) fail('bad signature');
-    if (event.kind !== kind) fail(`kind is not ${kind}`);
+    if (event.kind !== kind && OLD_KINDS[event.kind] !== kind) fail(`kind is not ${kind}`);
     return { ok: true, value: read() };
   } catch (e) {
     if (e instanceof ParseError) return { ok: false, error: e.message };

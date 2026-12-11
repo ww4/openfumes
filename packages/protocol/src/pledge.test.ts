@@ -9,7 +9,7 @@ const input = {
 
 test('builds the tags the spec describes', () => {
   expect(buildPledgeTemplate(input)).toEqual({
-    kind: 1575, created_at: 1796850000, content: 'Heading this way Friday',
+    kind: 3662, created_at: 1796850000, content: 'Heading this way Friday',
     tags: [
       ['station', 'osm:node/123'],
       ['g', expect.stringMatching(/^[0-9b-hjkmnp-z]{6}$/)],
@@ -46,7 +46,7 @@ const replace = (name: string, ...values: string[]) => (t: EventTemplate) => {
   if (values.length > 0) t.tags.push([name, ...values]);
 };
 test.each<[string, (t: EventTemplate) => void]>([
-  ['wrong kind', (t) => { t.kind = 1573; }],
+  ['wrong kind', (t) => { t.kind = 3660; }],
   ['bad station id', replace('station', 'foo:1')],
   ['unknown fuel', replace('fuel', 'kerosene')],
   ['no sats', replace('amount', '0')],
@@ -70,6 +70,6 @@ test('rejects a bad signature', () => {
 
 test('a deletion lists the events it names', () => {
   const ids = ['a'.repeat(64), 'b'.repeat(64)];
-  const event = finalizeEvent({ kind: 5, created_at: 1, content: '', tags: [['e', ids[0]!], ['k', '1575'], ['e', ids[1]!], ['e', 'junk']] }, sk);
+  const event = finalizeEvent({ kind: 5, created_at: 1, content: '', tags: [['e', ids[0]!], ['k', '3662'], ['e', ids[1]!], ['e', 'junk']] }, sk);
   expect(parseDeletion(event)).toEqual({ ok: true, value: { pubkey: getPublicKey(sk), ids } });
 });

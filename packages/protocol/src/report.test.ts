@@ -18,7 +18,7 @@ const template = () =>
 
 test('builds the tags the spec describes', () => {
   const tpl = template();
-  expect(tpl.kind).toBe(1573);
+  expect(tpl.kind).toBe(3660);
   expect(tpl.content).toBe('');
   expect(tpl.created_at).toBe(1796850060);
   expect(tpl.tags).toEqual([

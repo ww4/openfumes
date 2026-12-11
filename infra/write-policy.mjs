@@ -6,16 +6,19 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 /** Reports, pledges, station names, charging prices and account moves, which anyone may send if the date is right */
-const DATED_KINDS = new Set([1573, 1575, 1577, 1578, 1579]);
+const DATED_KINDS = new Set([3660, 3662, 3664, 3665, 3666]);
 /** A promise to pay whoever the scorer says won */
-const PLEDGE = 1575;
-/** Says that a pledger is about to pay a claim (kind 1576), so that their other devices do not pay it too */
+const PLEDGE = 3662;
+/** Says that a pledger is about to pay a claim (kind 3663), so that their other devices do not pay it too */
 const ZAP_REQUEST = 9734;
-const CLAIM = '1576';
+const CLAIM = '3663';
 /** Profiles, deletions and zap receipts, which anyone may send */
 const OPEN_KINDS = new Set([0, 5, 9735]);
 /** Points, claims and station prices */
-const SCORER_KINDS = new Set([1574, 1576, 31573]);
+const SCORER_KINDS = new Set([3661, 3663, 33660]);
+/** What these events were numbered until December 2026. Only a restored backup may still bring them in. */
+const OLD_KINDS = new Set([1573, 1574, 1575, 1576, 1577, 1578, 1579, 31573]);
+const OUT_OF_DATE = 'invalid: this app is out of date. Close it, open it again and retry';
 /** How far a report's date may be from when it arrives. The scorer trusts the relay to have checked this. */
 const MAX_CLOCK_DIFFERENCE_S = 600;
 /** Events arriving over the network. The others, such as Import, are started by whoever runs the relay. */
@@ -30,14 +33,16 @@ export function readBlocked(path) {
 export function decide({ event, receivedAt, sourceType }, scorerPubkey, blocked = new Set()) {
   const reject = (msg) => ({ id: event.id, action: 'reject', msg });
   if (blocked.has(event.pubkey) || blocked.has(event.id)) return reject('blocked: this server does not take events from this account');
-  if (DATED_KINDS.has(event.kind)) {
+  if (OLD_KINDS.has(event.kind)) {
+    if (LIVE_SOURCES.has(sourceType)) return reject(OUT_OF_DATE);
+  } else if (DATED_KINDS.has(event.kind)) {
     const difference = Math.abs(event.created_at - receivedAt);
     if (LIVE_SOURCES.has(sourceType) && difference > MAX_CLOCK_DIFFERENCE_S) {
       return reject('invalid: the date is more than 10 minutes off. Check your clock');
     }
     const judges = event.kind === PLEDGE ? event.tags.filter((t) => t[0] === 'p') : null;
     if (judges && LIVE_SOURCES.has(sourceType) && (judges.length !== 1 || judges[0][1] !== scorerPubkey)) {
-      return reject(judges.length === 0 ? 'invalid: this app is out of date. Close it, open it again and retry' : 'blocked: this pledge names another server');
+      return reject(judges.length === 0 ? OUT_OF_DATE : 'blocked: this pledge names another server');
     }
   } else if (event.kind === ZAP_REQUEST) {
     if (!event.tags.some((t) => t[0] === 'k' && t[1] === CLAIM)) return reject('blocked: this relay only takes fuel price events');
