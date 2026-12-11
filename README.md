@@ -1,8 +1,44 @@
+<p align="center">
+  <a href="https://openfumes.org"><img src="infra/splash/pictures/card.png" alt="OpenFumes: just the gas prices. Open source, no ads." width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://openfumes.org"><b>openfumes.org</b></a> ·
+  <a href="https://app.openfumes.org">Open the app</a> (beta testers) ·
+  <a href="docs/spec/openfumes-v1.md">Specification</a> ·
+  <a href="docs/publishing-prices.md">Publish prices from your app</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="Code: AGPL-3.0-or-later" src="https://img.shields.io/badge/code-AGPL--3.0-0a4a94"></a>
+  <a href="DATA_LICENSE"><img alt="Price data: ODbL 1.0" src="https://img.shields.io/badge/data-ODbL_1.0-0a4a94"></a>
+  <a href="https://nostr.how/en/what-is-nostr"><img alt="Built on Nostr" src="https://img.shields.io/badge/built_on-Nostr-8e44ad"></a>
+</p>
+
 # OpenFumes
 
-An open-source, ad-free map of US pump prices, built on Nostr. Drivers report prices as signed events, a deterministic scorer turns them into a current price per station, and a web app shows prices along a route.
+OpenFumes is a map of US gas prices, written from scratch and open source. Drivers report what the sign or the pump says, and the app shows the latest price at each of about 111,000 gas stations, along with about 85,000 EV charging sites. There are no ads, it doesn't save your searches or trips, and you don't need to sign up.
 
-The design, event format and scoring rules are in [docs/spec/openfumes-v1.md](docs/spec/openfumes-v1.md). Other apps can report prices too: see [Publishing prices from another app](docs/publishing-prices.md).
+The app is in private beta. You can request access at [openfumes.org](https://openfumes.org), or [run your own copy](#running-it).
+
+<p align="center">
+  <img src="infra/splash/pictures/map.webp" alt="The map, with prices on each station" width="270">
+  <img src="infra/splash/pictures/trip.webp" alt="A route, with the stations along it and the cheapest marked" width="270">
+</p>
+<p align="center">
+  <img src="infra/splash/pictures/scan.webp" alt="Prices read from a photo of a price sign" width="380">
+  <img src="infra/splash/pictures/pump-warning.webp" alt="A warning on a station whose pump charged more than it showed" width="380">
+</p>
+<p align="center"><sub>Screens from the app, with example prices.</sub></p>
+
+- Enter a destination and the app lists the stations along the way, in the order you'll reach them, with the age of each price and the cheapest one marked.
+- Instead of typing a price, take a photo of the sign, the pump or your receipt. Your phone reads the prices, and the photo is never uploaded.
+- When a receipt doesn't match what the pump showed, everyone sees a warning on that station.
+- The app installs from the browser like any other. Reports made without a signal go out later.
+- Anyone can pledge sats for a fresh price at a station, and the person who pledged pays the reporter directly over Lightning.
+- Every report is public. Anyone can download all of them and get the same prices and points by running the same scoring rules.
+
+Drivers report prices as signed Nostr events, and a deterministic scorer turns them into a current price per station. The design, event format and scoring rules are in [docs/spec/openfumes-v1.md](docs/spec/openfumes-v1.md). Other apps can report prices too; see [Publishing prices from another app](docs/publishing-prices.md).
 
 ## Development
 
