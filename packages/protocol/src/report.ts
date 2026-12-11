@@ -4,8 +4,8 @@ import { describePrice } from './describe.js';
 import { KIND_REPORT } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
 import { passTag, readPass, type Pass } from './pass.js';
-import { fail, geohashTag, integer, one, parseEvent } from './tags.js';
-import { isFuel, isStationId, PRICE_EVIDENCE, type Fuel, type PriceEvidence, type PriceLine, type Report, type Result, type StationId } from './types.js';
+import { fail, geohashTag, integer, one, parseEvent, stationOf, stationTags } from './tags.js';
+import { isFuel, PRICE_EVIDENCE, type Fuel, type PriceEvidence, type PriceLine, type Report, type Result, type StationId } from './types.js';
 
 export function stationGeohash(lat: number, lon: number): string {
   return ngeohash.encode(lat, lon, 6);
@@ -28,7 +28,7 @@ export function buildReportTemplate(input: {
     created_at: input.createdAt,
     content: '',
     tags: [
-      ['station', input.stationId],
+      ...stationTags(input.stationId),
       ['g', stationGeohash(input.lat, input.lon)],
       ['observed_at', String(input.observedAt)],
       ...input.prices.map((p) => [
@@ -50,8 +50,7 @@ export function buildReportTemplate(input: {
 
 export function parseReport(event: Event): Result<Report> {
   return parseEvent(event, KIND_REPORT, () => {
-    const stationId = one(event, 'station');
-    if (!isStationId(stationId)) fail('bad station id');
+    const stationId = stationOf(event);
     if (one(event, 'currency') !== 'USD') fail('currency is not USD');
     if (one(event, 'unit') !== 'gal') fail('unit is not gal');
 

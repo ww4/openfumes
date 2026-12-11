@@ -1,9 +1,9 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
-import { isChargerId, type ChargerId } from './charger.js';
+import type { ChargerId } from './charger.js';
 import { KIND_CHARGE_REPORT } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, integer, one, parseEvent } from './tags.js';
+import { chargerOf, chargerTags, fail, geohashTag, integer, one, parseEvent } from './tags.js';
 import type { Result } from './types.js';
 
 /** A site can charge differently for its fast and its slow chargers. */
@@ -47,7 +47,7 @@ export function buildChargeReportTemplate(input: {
     created_at: input.createdAt,
     content: '',
     tags: [
-      ['charger', input.chargerId],
+      ...chargerTags(input.chargerId),
       ['g', stationGeohash(input.lat, input.lon)],
       ['observed_at', String(input.observedAt)],
       ['speed', input.speed],
@@ -62,8 +62,7 @@ export function buildChargeReportTemplate(input: {
 
 export function parseChargeReport(event: Event): Result<ChargeReport> {
   return parseEvent(event, KIND_CHARGE_REPORT, () => {
-    const chargerId = one(event, 'charger');
-    if (!isChargerId(chargerId)) fail('bad charger id');
+    const chargerId = chargerOf(event);
     if (one(event, 'currency') !== 'USD') fail('currency is not USD');
     const speedTag = one(event, 'speed');
     return {

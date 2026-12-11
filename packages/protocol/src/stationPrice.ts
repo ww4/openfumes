@@ -1,7 +1,7 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
-import { KIND_STATION_PRICE } from './kinds.js';
+import { KIND_STATION_PRICE, OLD_KINDS } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
-import { fail, geohashTag, hex64, integer, one, parseEvent } from './tags.js';
+import { fail, geohashTag, hex64, integer, one, parseEvent, stationTags, toStationId } from './tags.js';
 import { isFuel, isStationId, PRICE_EVIDENCE, type CurrentPrice, type PumpMismatch, type Result, type StationState } from './types.js';
 
 export function buildStationPriceTemplate(s: StationState, createdAt: number, rules: string): EventTemplate {
@@ -10,12 +10,15 @@ export function buildStationPriceTemplate(s: StationState, createdAt: number, ru
     created_at: createdAt,
     content: '',
     tags: [
-      ['d', s.stationId],
+      ['d', stationTags(s.stationId)[0]![1]!],
+      ...stationTags(s.stationId),
       ['g', s.geohash],
       ...s.prices.map((p) => [
         'price', p.fuel, formatMills(p.mills), p.payment, p.status, String(p.observedAt), p.reportId, ...(p.evidence ? [p.evidence] : []),
       ]),
       ...s.pumps.map((p) => ['pump', p.fuel, formatMills(p.pumpMills), p.payment, formatMills(p.paidMills), String(p.observedAt), String(p.people)]),
+      ['currency', 'USD'],
+      ['unit', 'gal'],
       ['rules', rules],
     ],
   };
@@ -24,7 +27,8 @@ export function buildStationPriceTemplate(s: StationState, createdAt: number, ru
 /** The event does not carry the reporter or the report's time: `reporter` is '' and `createdAt` is the event's. */
 export function parseStationPrice(event: Event): Result<StationState> {
   return parseEvent(event, KIND_STATION_PRICE, () => {
-    const stationId = one(event, 'd');
+    const d = one(event, 'd');
+    const stationId = OLD_KINDS[event.kind] ? d : toStationId(d);
     if (!isStationId(stationId)) fail('bad station id');
     one(event, 'rules');
     const prices = event.tags

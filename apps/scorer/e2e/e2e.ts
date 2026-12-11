@@ -185,6 +185,13 @@ try {
     assert.deepEqual([...new Set(found.map((e) => e.kind))].sort((a, b) => a - b), [3661, 3663, 33660]);
   });
 
+  await step('another app can ask the relay for what was reported at one place', async () => {
+    const about = async (place: string) => (await pool.querySync([relayUrl], { kinds: [3660, 3666, 33660], '#i': [place] })).map((e) => e.kind);
+    assert.deepEqual(new Set(await about(STATION.id.replace('/', ':'))), new Set([3660, 33660]));
+    assert.deepEqual(await about(CHARGER.id), [3666]);
+    assert.deepEqual(await about('osm:node:999'), []);
+  });
+
   await step('the relay refuses old reports and points that are not from the scorer', async () => {
     await refused(report(keys.second, 1999, now() - 3600));
     const award = { pubkey: pub('second'), reportId: 'a'.repeat(64), stationId: STATION.id, fuel: 'regular', payment: 'credit', points: 999, reason: 'price_change' } as const;

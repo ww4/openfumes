@@ -1,5 +1,5 @@
 import { buildChargeReportTemplate, buildStationNameTemplate, OLD_KINDS, type Charger } from '@openfumes/protocol';
-import { finalizeEvent } from 'nostr-tools/pure';
+import { finalizeEvent, type Event } from 'nostr-tools/pure';
 import { openDb } from './db.js';
 import { Scorer } from './ingest.js';
 import { context, keys, NOW, pledgeEvent, recorder, reportEvent, station } from './testing.js';
@@ -16,7 +16,18 @@ function setup(db = openDb(':memory:')) {
   return { db, scorer, ...out };
 }
 
-test('what was stored before the numbers changed still counts', async () => {
+/** The event as it was made until December 2026, with the old number and the place in a tag of its own. */
+function asBefore(event: Event): Event {
+  const kind = Number(Object.keys(OLD_KINDS).find((old) => OLD_KINDS[Number(old)] === event.kind));
+  const tags = event.tags.filter(([name]) => name !== 'k').map(([name, ...rest]) => {
+    if (name !== 'i') return [name!, ...rest];
+    const id = rest[0]!;
+    return id.startsWith('afdc:') ? ['charger', id] : ['station', id.replace(/^osm:(\w+):/, 'osm:$1/')];
+  });
+  return { ...event, kind, tags };
+}
+
+test('what was stored before the numbers and tags changed still counts', async () => {
   const before = setup();
   await before.scorer.handleEvent(pledgeEvent(keys.c));
   for (const key of [keys.a, keys.b]) {
@@ -29,8 +40,8 @@ test('what was stored before the numbers changed still counts', async () => {
   }
 
   for (const table of ['reports', 'names', 'charge_reports', 'pledges']) {
-    for (const [old, kind] of Object.entries(OLD_KINDS)) {
-      before.db.prepare(`UPDATE ${table} SET json = json_set(json, '$.kind', ?) WHERE json ->> '$.kind' = ?`).run(Number(old), kind);
+    for (const { id, json } of before.db.prepare(`SELECT id, json FROM ${table}`).all() as { id: string; json: string }[]) {
+      before.db.prepare(`UPDATE ${table} SET json = ? WHERE id = ?`).run(JSON.stringify(asBefore(JSON.parse(json))), id);
     }
     expect(before.db.prepare(`SELECT count(*) FROM ${table} WHERE json ->> '$.kind' < 2000`).pluck().get()).toBeGreaterThan(0);
   }

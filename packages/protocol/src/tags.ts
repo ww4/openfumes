@@ -1,6 +1,7 @@
 import { verifyEvent, type Event } from 'nostr-tools/pure';
+import { isChargerId, type ChargerId } from './charger.js';
 import { OLD_KINDS } from './kinds.js';
-import type { Result } from './types.js';
+import { isStationId, type Result, type StationId } from './types.js';
 
 /** Thrown by the readers below and turned into a failed Result by `parseEvent`. */
 class ParseError extends Error {}
@@ -48,4 +49,41 @@ export function hex64(text: string | undefined, what: string): string {
 /** The `amount` tag: a whole number of sats, at least one. */
 export function sats(event: Event): number {
   return integer(one(event, 'amount'), 'amount') || fail('amount is zero');
+}
+
+/**
+ * The station an event is about, the way NIP-73 names places in OpenStreetMap. Relays can be searched by `i`. The app
+ * writes `osm:node/123` everywhere else, as OpenStreetMap's own addresses do.
+ */
+export function stationTags(id: StationId): string[][] {
+  return [['i', id.replace('/', ':')], ['k', 'osm']];
+}
+
+/** Until December 2026 the station was in a `station` tag, which relays cannot be searched by. */
+export function stationOf(event: Event): StationId {
+  const id = OLD_KINDS[event.kind] ? one(event, 'station') : toStationId(placeId(event, 'osm'));
+  return isStationId(id) ? id : fail('bad station id');
+}
+
+/** `osm:node/123` from the `osm:node:123` that events use, or '' when it is not written that way */
+export const toStationId = (id: string): string => (id.includes('/') ? '' : id.replace(/^osm:(\w+):/, 'osm:$1/'));
+
+/** The charger an event is about, by its id in the US Department of Energy's list. */
+export function chargerTags(id: ChargerId): string[][] {
+  return [['i', id], ['k', 'afdc']];
+}
+
+export function chargerOf(event: Event): ChargerId {
+  const id = OLD_KINDS[event.kind] ? one(event, 'charger') : placeId(event, 'afdc');
+  return isChargerId(id) ? id : fail('bad charger id');
+}
+
+/** Whether an event is about a charger rather than a station */
+export const isAboutCharger = (event: Event): boolean =>
+  event.tags.some(([name, id]) => name === 'charger' || (name === 'i' && id?.startsWith('afdc:')));
+
+function placeId(event: Event, list: 'osm' | 'afdc'): string {
+  const found = event.tags.filter(([name, id]) => name === 'i' && id?.startsWith(`${list}:`));
+  if (found.length !== 1) fail(`expected one i tag with an ${list} id, found ${found.length}`);
+  return found[0]![1]!;
 }

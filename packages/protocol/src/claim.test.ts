@@ -16,7 +16,7 @@ test('builds the tags the spec describes', () => {
       ['e', claim.reportId, '', 'report'],
       ['p', claim.pledger, '', 'pledger'],
       ['p', claim.reporter, '', 'reporter'],
-      ['station', 'osm:node/123'],
+      ['i', 'osm:node:123'], ['k', 'osm'],
       ['amount', '500'],
       ['rules', 'v1'],
     ],

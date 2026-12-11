@@ -22,7 +22,7 @@ test('builds the tags the spec describes', () => {
   expect(tpl.content).toBe('');
   expect(tpl.created_at).toBe(1796850060);
   expect(tpl.tags).toEqual([
-    ['station', 'osm:node/123'],
+    ['i', 'osm:node:123'], ['k', 'osm'],
     ['g', expect.stringMatching(/^[0-9b-hjkmnp-z]{6}$/)],
     ['observed_at', '1796850000'],
     ['price', 'regular', '2.899'],
@@ -101,8 +101,9 @@ const replace = (name: string, ...values: string[]) => (t: EventTemplate) => {
 
 test.each<[string, (t: EventTemplate) => void]>([
   ['wrong kind', (t) => { t.kind = 1; }],
-  ['missing station', without('station')],
-  ['bad station id', replace('station', 'foo:1')],
+  ['missing station', without('i')],
+  ['bad station id', replace('i', 'foo:1')],
+  ['a station id the way the app writes it', replace('i', 'osm:node/123')],
   ['missing geohash', without('g')],
   ['bad geohash', replace('g', 'dng')],
   ['missing observed_at', without('observed_at')],
@@ -121,7 +122,7 @@ test.each<[string, (t: EventTemplate) => void]>([
   ['a bad pump price', (t) => { replace('evidence', 'receipt', 'regular')(t); t.tags.push(['pump', 'regular', 'x']); }],
   ['missing evidence', without('evidence')],
   ['same fuel and payment twice', (t) => { t.tags.push(['price', 'regular', '2.999']); }],
-  ['two station tags', (t) => { t.tags.push(['station', 'osm:node/456']); }],
+  ['two station tags', (t) => { t.tags.push(['i', 'osm:node:456']); }],
 ])('rejects a report with %s', (_name, change) => {
   const tpl = template();
   change(tpl);

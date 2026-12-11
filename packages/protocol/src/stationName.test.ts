@@ -20,15 +20,15 @@ test('a name can come from a receipt', () => {
 });
 
 test.each<[string, (t: EventTemplate) => void]>([
-  ['a bad station id', (t) => { t.tags[0] = ['station', '123']; }],
-  ['a missing area', (t) => { t.tags.splice(1, 1); }],
-  ['no name', (t) => { t.tags.splice(2, 1); }],
+  ['a bad station id', (t) => { t.tags[0] = ['i', '123']; }],
+  ['a missing area', (t) => { t.tags.splice(2, 1); }],
+  ['no name', (t) => { t.tags.splice(3, 1); }],
   ['two names', (t) => { t.tags.push(['name', 'Shell']); }],
-  ['a name that was not tidied', (t) => { t.tags[2] = ['name', ' Shell ']; }],
-  ['a name that hides text', (t) => { t.tags[2] = ['name', 'Shell‮']; }],
-  ['no evidence', (t) => { t.tags.splice(3, 1); }],
-  ['evidence of another sort', (t) => { t.tags[3] = ['evidence', 'hearsay']; }],
-  ['a link that is not secure', (t) => { t.tags[3] = ['evidence', 'link', 'http://example.com/']; }],
+  ['a name that was not tidied', (t) => { t.tags[3] = ['name', ' Shell ']; }],
+  ['a name that hides text', (t) => { t.tags[3] = ['name', 'Shell‮']; }],
+  ['no evidence', (t) => { t.tags.splice(4, 1); }],
+  ['evidence of another sort', (t) => { t.tags[4] = ['evidence', 'hearsay']; }],
+  ['a link that is not secure', (t) => { t.tags[4] = ['evidence', 'link', 'http://example.com/']; }],
 ])('rejects %s', (_name, change) => {
   const tpl = buildStationNameTemplate(input);
   change(tpl);

@@ -30,7 +30,7 @@ vi.mock('nostr-tools/pool', () => ({
   },
 }));
 
-const template: EventTemplate = { kind: 3660, created_at: 1796850000, content: '', tags: [['station', 'x']] };
+const template: EventTemplate = { kind: 3660, created_at: 1796850000, content: '', tags: [['i', 'x']] };
 const asked: { method: string; params: string[] }[] = [];
 
 /** A signer app whose own key differs from the person's */
@@ -127,7 +127,7 @@ test('refuses another account, and anything that was not asked for', async () =>
   const person = generateSecretKey();
   const other = await connectByLink(signerApp(person, (t) => finalizeEvent(t, generateSecretKey())).link, () => {});
   await expect(signRemotely(other, template)).rejects.toThrow('another account');
-  const changed = await connectByLink(signerApp(person, (t) => finalizeEvent({ ...t, tags: [['station', 'y']] }, person)).link, () => {});
+  const changed = await connectByLink(signerApp(person, (t) => finalizeEvent({ ...t, tags: [['i', 'y']] }, person)).link, () => {});
   await expect(signRemotely(changed, template)).rejects.toThrow('something else');
 });
 

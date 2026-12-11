@@ -21,7 +21,7 @@ test('builds the tags the spec describes', () => {
     tags: [
       ['p', award.pubkey],
       ['e', award.reportId],
-      ['station', 'osm:node/123'],
+      ['i', 'osm:node:123'], ['k', 'osm'],
       ['fuel', 'regular'],
       ['points', '20'],
       ['reason', 'price_change'],
@@ -38,14 +38,14 @@ test.each(['price_change', 'confirmation', 'confirmed_bonus'] as const)('round t
 test('an award for naming a station has no fuel', () => {
   const named = { pubkey: award.pubkey, reportId: award.reportId, stationId: award.stationId, points: 15, reason: 'station_name' as const };
   const event = finalizeEvent(buildPointsTemplate(named, 1, 'v1'), sk);
-  expect(event.tags.map((t) => t[0])).toEqual(['p', 'e', 'station', 'points', 'reason', 'rules']);
+  expect(event.tags.map((t) => t[0])).toEqual(['p', 'e', 'i', 'k', 'points', 'reason', 'rules']);
   expect(parsePoints(event)).toEqual({ ok: true, value: named });
 });
 
 test('an award for a charging price names the charger and the speed', () => {
   const charged = { pubkey: award.pubkey, reportId: award.reportId, chargerId: 'afdc:7', speed: 'fast' as const, points: 30, reason: 'price_change' as const };
   const event = finalizeEvent(buildPointsTemplate(charged, 1, 'v1'), sk);
-  expect(event.tags.map((t) => t[0])).toEqual(['p', 'e', 'charger', 'speed', 'points', 'reason', 'rules']);
+  expect(event.tags.map((t) => t[0])).toEqual(['p', 'e', 'i', 'k', 'speed', 'points', 'reason', 'rules']);
   expect(parsePoints(event)).toEqual({ ok: true, value: charged });
 });
 

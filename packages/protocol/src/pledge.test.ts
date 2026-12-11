@@ -11,7 +11,7 @@ test('builds the tags the spec describes', () => {
   expect(buildPledgeTemplate(input)).toEqual({
     kind: 3662, created_at: 1796850000, content: 'Heading this way Friday',
     tags: [
-      ['station', 'osm:node/123'],
+      ['i', 'osm:node:123'], ['k', 'osm'],
       ['g', expect.stringMatching(/^[0-9b-hjkmnp-z]{6}$/)],
       ['p', 'f'.repeat(64), '', 'scorer'],
       ['fuel', 'diesel'],
@@ -47,7 +47,7 @@ const replace = (name: string, ...values: string[]) => (t: EventTemplate) => {
 };
 test.each<[string, (t: EventTemplate) => void]>([
   ['wrong kind', (t) => { t.kind = 3660; }],
-  ['bad station id', replace('station', 'foo:1')],
+  ['bad station id', replace('i', 'foo:1')],
   ['unknown fuel', replace('fuel', 'kerosene')],
   ['no sats', replace('amount', '0')],
   ['part of a sat', replace('amount', '12.5')],

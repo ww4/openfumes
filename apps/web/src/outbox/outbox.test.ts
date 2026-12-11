@@ -82,7 +82,7 @@ test('one draft that fails does not hold up the next, and a draft added meanwhil
   await enqueue(draft());
   await enqueue(draft({ localId: 'two', stationId: 'osm:node/2' }));
   const result = await flush(identity, async (e) => {
-    if (tag(e, 'station') === 'osm:node/2') return true;
+    if (tag(e, 'i') === 'osm:node:2') return true;
     await enqueue(draft({ localId: 'three' }));
     throw new Error('refused');
   }, now);

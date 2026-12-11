@@ -21,10 +21,14 @@ test('builds the tags the spec describes', () => {
     created_at: 1796850100,
     content: '',
     tags: [
-      ['d', 'osm:way/123'],
+      ['d', 'osm:way:123'],
+      ['i', 'osm:way:123'],
+      ['k', 'osm'],
       ['g', 'dngy5k'],
       ['price', 'regular', '2.899', 'credit', 'confirmed', '1796850000', id1],
       ['price', 'diesel', '3.459', 'cash', 'reported', '1796840000', id2],
+      ['currency', 'USD'],
+      ['unit', 'gal'],
       ['rules', 'v1'],
     ],
   });
@@ -54,9 +58,9 @@ test('carries what a price was read from, and pumps that charge something else',
 test.each<[string, (t: EventTemplate) => void]>([
   ['wrong kind', (t) => { t.kind = 33661; }],
   ['bad station id', (t) => { t.tags[0] = ['d', 'x']; }],
-  ['unknown status', (t) => { t.tags[2]![4] = 'guessed'; }],
-  ['unknown payment', (t) => { t.tags[2]![3] = ''; }],
-  ['bad report id', (t) => { t.tags[2]![6] = 'abc'; }],
+  ['unknown status', (t) => { t.tags[4]![4] = 'guessed'; }],
+  ['unknown payment', (t) => { t.tags[4]![3] = ''; }],
+  ['bad report id', (t) => { t.tags[4]![6] = 'abc'; }],
   ['missing rules', (t) => { t.tags.pop(); }],
 ])('rejects %s', (_name, change) => {
   const tpl = build();

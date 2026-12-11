@@ -27,3 +27,7 @@ Relays that ask for a login or a payment could not be checked, and relays may de
 ## Adding a kind
 
 Take the next one here that is free. Ask relays about it first, one kind at a time: some relays answer with nothing when asked for several at once. An empty answer from one relay proves little.
+
+## The place tag
+
+The place moved at the same time, from a `station` or `charger` tag to the `i` tag of [NIP-73](https://github.com/nostr-protocol/nips/blob/master/73.md). Relays can be searched only by tags with one letter, so nobody could ask for the prices at one station.

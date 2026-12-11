@@ -1,9 +1,8 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
-import { isChargerId } from './charger.js';
 import { SPEEDS } from './chargeReport.js';
 import { KIND_POINTS } from './kinds.js';
-import { fail, hex64, integer, one, parseEvent } from './tags.js';
-import { AWARD_REASONS, isFuel, isStationId, NAME_AWARD_REASONS, type ChargePoints, type NameAward, type PointsAward, type Result } from './types.js';
+import { chargerOf, chargerTags, fail, hex64, integer, isAboutCharger, one, parseEvent, stationOf, stationTags } from './tags.js';
+import { AWARD_REASONS, isFuel, NAME_AWARD_REASONS, type ChargePoints, type NameAward, type PointsAward, type Result } from './types.js';
 
 export function buildPointsTemplate(a: PointsAward | NameAward | ChargePoints, createdAt: number, rules: string): EventTemplate {
   return {
@@ -13,7 +12,7 @@ export function buildPointsTemplate(a: PointsAward | NameAward | ChargePoints, c
     tags: [
       ['p', a.pubkey],
       ['e', a.reportId],
-      ...('chargerId' in a ? [['charger', a.chargerId], ['speed', a.speed]] : [['station', a.stationId]]),
+      ...('chargerId' in a ? [...chargerTags(a.chargerId), ['speed', a.speed]] : stationTags(a.stationId)),
       ...('fuel' in a ? [['fuel', a.fuel]] : []),
       // Without this, awards for a cash and a credit price in one report would be the same event.
       ...('payment' in a && a.payment === 'cash' ? [['payment', 'cash']] : []),
@@ -33,9 +32,8 @@ export function parsePoints(event: Event): Result<PointsAward | NameAward | Char
       reportId: hex64(one(event, 'e'), 'report id'),
       points: integer(one(event, 'points'), 'points'),
     };
-    if (event.tags.some((t) => t[0] === 'charger')) {
-      const chargerId = one(event, 'charger');
-      if (!isChargerId(chargerId)) fail('bad charger id');
+    if (isAboutCharger(event)) {
+      const chargerId = chargerOf(event);
       const speedTag = one(event, 'speed');
       return {
         ...basics,
@@ -44,8 +42,7 @@ export function parsePoints(event: Event): Result<PointsAward | NameAward | Char
         reason: AWARD_REASONS.find((r) => r === reasonTag) ?? fail('unknown reason'),
       };
     }
-    const stationId = one(event, 'station');
-    if (!isStationId(stationId)) fail('bad station id');
+    const stationId = stationOf(event);
     const common = { ...basics, stationId };
     const nameReason = NAME_AWARD_REASONS.find((r) => r === reasonTag);
     if (nameReason) return { ...common, reason: nameReason };

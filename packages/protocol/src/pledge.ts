@@ -2,8 +2,8 @@ import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { fuelWord } from './describe.js';
 import { KIND_DELETION, KIND_PLEDGE } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, hex64, integer, one, parseEvent, sats } from './tags.js';
-import { isFuel, isStationId, type Fuel, type Result, type StationId } from './types.js';
+import { fail, geohashTag, hex64, integer, one, parseEvent, sats, stationOf, stationTags } from './tags.js';
+import { isFuel, type Fuel, type Result, type StationId } from './types.js';
 
 /** A promise to pay the first person who reports a price at a station. */
 export interface Pledge {
@@ -39,7 +39,7 @@ export function buildPledgeTemplate(input: {
     created_at: input.createdAt,
     content: input.note ?? '',
     tags: [
-      ['station', input.stationId],
+      ...stationTags(input.stationId),
       ['g', stationGeohash(input.lat, input.lon)],
       ['p', input.scorer, '', 'scorer'],
       ...(input.fuel ? [['fuel', input.fuel]] : []),
@@ -55,8 +55,7 @@ export function buildPledgeTemplate(input: {
 /** Checks the shape only. Limits on the amount and lifetime are scoring rules. */
 export function parsePledge(event: Event): Result<Pledge> {
   return parseEvent(event, KIND_PLEDGE, () => {
-    const stationId = one(event, 'station');
-    if (!isStationId(stationId)) fail('bad station id');
+    const stationId = stationOf(event);
     const fuel = event.tags.some((t) => t[0] === 'fuel') ? one(event, 'fuel') : null;
     if (fuel !== null && !isFuel(fuel)) fail('unknown fuel');
     return {

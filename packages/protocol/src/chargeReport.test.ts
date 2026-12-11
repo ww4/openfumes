@@ -10,7 +10,7 @@ test('builds the tags the spec describes', () => {
   expect(build(perKwh)).toMatchObject({
     kind: 3666, created_at: 1796850100, content: '',
     tags: [
-      ['charger', 'afdc:7'], ['g', expect.any(String)], ['observed_at', '1796850000'], ['speed', 'fast'],
+      ['i', 'afdc:7'], ['k', 'afdc'], ['g', expect.any(String)], ['observed_at', '1796850000'], ['speed', 'fast'],
       ['cost', 'kwh', '0.480'], ['cost', 'session', '1.000'], ['currency', 'USD'], ['client', 'openfumes'],
       ['alt', 'Fast charging at City Garage: $0.48 per kWh plus $1.00 to start'],
     ],
@@ -29,15 +29,15 @@ test.each<[ChargeCost, string]>([
 });
 
 test.each<[string, (t: EventTemplate) => void]>([
-  ['a gas station id', (t) => { t.tags[0] = ['charger', 'osm:node/1']; }],
-  ['an unknown speed', (t) => { t.tags[3] = ['speed', 'warp']; }],
-  ['an unknown unit', (t) => { t.tags[4] = ['cost', 'mile', '0.10']; }],
-  ['a cost of nothing', (t) => { t.tags[4] = ['cost', 'kwh', '0.000']; }],
-  ['no cost', (t) => { t.tags.splice(4, 2); }],
+  ['a gas station id', (t) => { t.tags[0] = ['i', 'osm:node:1']; }],
+  ['an unknown speed', (t) => { t.tags[4] = ['speed', 'warp']; }],
+  ['an unknown unit', (t) => { t.tags[5] = ['cost', 'mile', '0.10']; }],
+  ['a cost of nothing', (t) => { t.tags[5] = ['cost', 'kwh', '0.000']; }],
+  ['no cost', (t) => { t.tags.splice(5, 2); }],
   ['two costs', (t) => { t.tags.push(['cost', 'hour', '1.00']); }],
   ['two session fees', (t) => { t.tags.push(['cost', 'session', '1.00']); }],
-  ['free with a fee', (t) => { t.tags[4] = ['cost', 'free']; }],
-  ['another currency', (t) => { t.tags[6] = ['currency', 'CAD']; }],
+  ['free with a fee', (t) => { t.tags[5] = ['cost', 'free']; }],
+  ['another currency', (t) => { t.tags[7] = ['currency', 'CAD']; }],
 ])('rejects %s', (_name, change) => {
   const tpl = build(perKwh);
   change(tpl);

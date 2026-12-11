@@ -9,7 +9,10 @@ test('kind numbers match the spec', () => {
 const NAME = { stationId: 'osm:node/123', lat: 38.5267, lon: -89.8419, name: 'Corner Fuel', evidence: { from: 'sign' }, createdAt: 1796850000 } as const;
 
 test('events from before the numbers changed are still read', () => {
-  const old = finalizeEvent({ ...buildStationNameTemplate(NAME), kind: 1577 }, generateSecretKey());
-  expect(parseStationName(old)).toMatchObject({ ok: true, value: { id: old.id, name: NAME.name } });
+  const template = buildStationNameTemplate(NAME);
+  const tags = [['station', NAME.stationId], ...template.tags.filter(([name]) => name !== 'i' && name !== 'k')];
+  const old = finalizeEvent({ ...template, kind: 1577, tags }, generateSecretKey());
+  expect(parseStationName(old)).toMatchObject({ ok: true, value: { id: old.id, name: NAME.name, stationId: NAME.stationId } });
+  expect(parseStationName(finalizeEvent({ ...template, tags }, generateSecretKey()))).toMatchObject({ ok: false });
   expect(parseReport(old)).toEqual({ ok: false, error: 'kind is not 3660' });
 });

@@ -39,7 +39,8 @@ Let the driver check the station when there are several nearby. A price at the w
   "created_at": 1796850300,
   "content": "",
   "tags": [
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["g", "dnb5h8"],
     ["observed_at", "1796850000"],
     ["price", "regular", "2.899"],
@@ -53,7 +54,8 @@ Let the driver check the station when there are several nearby. A price at the w
 
 | Tag | What goes in it |
 | --- | --- |
-| `station` | The id from the station search |
+| `i` | The id from the station search, with `:` in place of `/`: `osm:node/123456789` becomes `osm:node:123456789` |
+| `k` | Always `osm` |
 | `g` | Geohash of the station's `lat` and `lon`, exactly six characters |
 | `observed_at` | When the driver was at the pump, in Unix seconds |
 | `price` | `regular`, `midgrade`, `premium`, `diesel`, `def`, `e85` or `unl88`, then dollars per gallon with up to three decimals. Add `"cash"` as a fourth element for a cash price. Repeat the tag for other fuels |
@@ -153,7 +155,8 @@ Some stations have no name in OpenStreetMap. Their `nameSource` in the station s
   "created_at": 1796850300,
   "content": "",
   "tags": [
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["g", "dnb5h8"],
     ["name", "Corner Fuel"],
     ["evidence", "receipt"],
@@ -169,12 +172,13 @@ Some stations have no name in OpenStreetMap. Their `nameSource` in the station s
 The API is the easy way. The same facts are on the relay, for apps that already speak Nostr:
 
 ```json
-{ "kinds": [33660], "#d": ["osm:node/123456789"] }
+{ "kinds": [33660], "#i": ["osm:node:123456789"] }
+{ "kinds": [3660], "#i": ["osm:node:123456789"] }
 { "kinds": [33660], "#g": ["dnb5h8"] }
 { "kinds": [3661], "#p": ["<driver's public key>"] }
 ```
 
-The first two are current station prices and the third is points. A geohash must match in full, so list every six-character cell you want. The relay cannot search by the `station` tag.
+The first is the current price at a station, the second every report from there, the third the current prices in an area and the last points. A geohash must match in full, so list every six-character cell you want.
 
 Prices are under the [Open Database License](../DATA_LICENSE). Say where they come from, and share a database made from them under the same licence.
 

@@ -33,7 +33,8 @@ export function priceReport({ station, fuel, price, evidence = 'none', observedA
     created_at: now(), // when it is sent, also if the fill-up was hours ago
     content: '',
     tags: [
-      ['station', station.id],
+      ['i', station.id.replace('/', ':')],
+      ['k', 'osm'],
       ['g', ngeohash.encode(station.lat, station.lon, 6)],
       ['observed_at', String(observedAt)],
       ['price', fuel, price],

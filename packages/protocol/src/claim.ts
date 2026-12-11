@@ -1,7 +1,7 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_CLAIM } from './kinds.js';
-import { fail, hex64, one, parseEvent, sats } from './tags.js';
-import { isStationId, type Result, type StationId } from './types.js';
+import { fail, hex64, one, parseEvent, sats, stationOf, stationTags } from './tags.js';
+import type { Result, StationId } from './types.js';
 
 /** A pledge won by a report. */
 export interface Claim {
@@ -28,7 +28,7 @@ export function buildClaimTemplate(c: Claim, createdAt: number, rules: string): 
       ['e', c.reportId, '', 'report'],
       ['p', c.pledger, '', 'pledger'],
       ['p', c.reporter, '', 'reporter'],
-      ['station', c.stationId],
+      ...stationTags(c.stationId),
       ['amount', String(c.sats)],
       ['rules', rules],
     ],
@@ -42,8 +42,7 @@ export function parseClaim(event: Event): Result<PublishedClaim> {
       if (found.length !== 1) fail(`expected one ${marker}, found ${found.length}`);
       return hex64(found[0]?.[1], marker);
     };
-    const stationId = one(event, 'station');
-    if (!isStationId(stationId)) fail('bad station id');
+    const stationId = stationOf(event);
     one(event, 'rules');
     return {
       id: event.id,

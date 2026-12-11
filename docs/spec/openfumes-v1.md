@@ -13,7 +13,7 @@ Version one is a web app, a scorer service and a relay, covering every US gas st
 | Source of truth | The events. The scorer database and HTTP API are a rebuildable cache | Keeps the project forkable |
 | Scoring | Pure, deterministic code. Replaying the same events gives the same prices and points | A successor must be able to reproduce every result |
 | Points | A ledger of signed award events, each naming the report that earned it | The ledger later gates bounties and stakes |
-| Stations | OpenStreetMap `amenity=fuel`, identified as `osm:<type>/<id>` | Station identity is in every event |
+| Stations | OpenStreetMap `amenity=fuel`, identified as `osm:<type>/<id>`, or `osm:<type>:<id>` in events | Station identity is in every event |
 | Licences | Code AGPL-3.0-or-later, price data ODbL 1.0, event spec CC0 | Relicensing after outside contributions is close to impossible |
 | Platform | Installable web app (PWA) | Avoids app store approval and works on iOS |
 
@@ -30,13 +30,13 @@ Each of these is designed for and has a place reserved in the event format, but 
 
 ## Event spec
 
-Reporting and scoring use three Nostr event kinds; the Pledges section adds two more. Nothing else on Nostr was found to use these numbers on 2026-12-11. [How the numbers were picked](../kinds.md) says what was checked. Until then the same events were numbered 1573 to 1579 and 31573. Those are still read, but the relay takes no new ones.
+Reporting and scoring use three Nostr event kinds; the Pledges section adds two more. Nothing else on Nostr was found to use these numbers on 2026-12-11. [How the numbers were picked](../kinds.md) says what was checked. Until then the same events were numbered 1573 to 1579 and 31573, and had the place in a `station` or `charger` tag, written `osm:node/<id>` or `afdc:<id>`. Those are still read, but the relay takes no new ones.
 
 | Kind | Name | Type | Signed by |
 | --- | --- | --- | --- |
 | 3660 | Fuel price report | Regular, every event kept | The reporter |
 | 3661 | Points award | Regular, every event kept | The scorer |
-| 33660 | Station price | Addressable, newest replaces older, `d` = station id | The scorer |
+| 33660 | Station price | Addressable, newest replaces older, `d` = `i` | The scorer |
 
 ### Kind 3660: fuel price report
 
@@ -47,7 +47,8 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
   "kind": 3660,
   "content": "",
   "tags": [
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["g", "dngy5k"],
     ["observed_at", "1796850000"],
     ["price", "regular", "2.899"],
@@ -60,7 +61,8 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 }
 ```
 
-- `station`: required. `osm:node/<id>`, `osm:way/<id>` or `osm:relation/<id>`.
+- `i`: required. The station, as [NIP-73](https://github.com/nostr-protocol/nips/blob/master/73.md) names places in OpenStreetMap: `osm:node:<id>`, `osm:way:<id>` or `osm:relation:<id>`. Relays can be asked for one station by it. Everywhere else, such as in the API, the same station is `osm:node/<id>`.
+- `k`: `osm`, the sort of id in `i`. The scorer does not check it.
 - `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area.
 - `observed_at`: required. Unix seconds when the reporter saw the price. This can be earlier than `created_at` when a report was queued offline.
 - `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
@@ -79,10 +81,14 @@ The scorer publishes one per station, replacing the previous one whenever the st
   "kind": 33660,
   "content": "",
   "tags": [
-    ["d", "osm:node/123456789"],
+    ["d", "osm:node:123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["g", "dngy5k"],
     ["price", "regular", "2.899", "credit", "confirmed", "1796850000", "<report event id>"],
     ["price", "diesel", "3.459", "cash", "reported", "1796850000", "<report event id>"],
+    ["currency", "USD"],
+    ["unit", "gal"],
     ["rules", "v2"]
   ]
 }
@@ -101,7 +107,8 @@ A `["pump", "regular", "3.899", "credit", "3.099", "1796850000", "1"]` tag warns
   "tags": [
     ["p", "<reporter pubkey>"],
     ["e", "<report event id>"],
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["fuel", "regular"],
     ["points", "20"],
     ["reason", "price_change"],
@@ -241,7 +248,8 @@ Signed by the pledger. `content` may hold a short note.
   "kind": 3662,
   "content": "",
   "tags": [
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["g", "dngy5k"],
     ["p", "<scorer pubkey>", "", "scorer"],
     ["fuel", "diesel"],
@@ -266,7 +274,8 @@ Signed by the scorer, one per pledge won.
     ["e", "<report event id>", "", "report"],
     ["p", "<pledger pubkey>", "", "pledger"],
     ["p", "<reporter pubkey>", "", "reporter"],
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["amount", "500"],
     ["rules", "v2"]
   ]
@@ -359,7 +368,8 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
   "kind": 3664,
   "content": "",
   "tags": [
-    ["station", "osm:node/123456789"],
+    ["i", "osm:node:123456789"],
+    ["k", "osm"],
     ["g", "dngy5k"],
     ["name", "Corner Fuel"],
     ["evidence", "link", "https://example.com/corner-fuel"],
@@ -371,7 +381,7 @@ These names are a layer of our own on top of OpenStreetMap. The app uses a name 
 
 - `name`: required, up to 60 characters, in Unicode form NFKC without control characters, symbols or pictures, and not a web address. "Gas station" alone is not a name.
 - `evidence`: required. `sign` when the reporter saw the name at the station, `receipt` when it is printed on their receipt, or `link` and the `https` address of a page that shows it, such as the station's own website or a map listing. The app shows these links so that others can check a name without going there. Anyone can give any link, so it shows which site each one goes to. The scorer never opens them.
-- `station` and `g` are as in a price report. The date must be within 10 minutes of when the event arrives. The scorer ignores names for stations that have one in OpenStreetMap.
+- `i`, `k` and `g` are as in a price report. The date must be within 10 minutes of when the event arrives. The scorer ignores names for stations that have one in OpenStreetMap.
 
 **When a name shows, and when it counts.** A name shows in the app as soon as one driver gives it, marked as not confirmed, like a price does. While drivers disagree, the newest name shows. Each person has one vote per station, and a later one replaces it. A name counts as confirmed once two people give the same one. Two spellings are the same name when they match after ignoring capitals, accents, spaces, punctuation and a closing "gas station". The spelling most people used is shown. A different name takes over only when more people give it.
 
@@ -409,7 +419,8 @@ What charging costs at a public charger is reported in an event of kind 3666, on
   "kind": 3666,
   "content": "",
   "tags": [
-    ["charger", "afdc:123456"],
+    ["i", "afdc:123456"],
+    ["k", "afdc"],
     ["g", "dngy5k"],
     ["observed_at", "1796850000"],
     ["speed", "fast"],
@@ -422,7 +433,7 @@ What charging costs at a public charger is reported in an event of kind 3666, on
 }
 ```
 
-- `charger`: required. `afdc:<id>` from the US Department of Energy's list.
+- `i`: required. `afdc:<id>`, from the US Department of Energy's list. NIP-73 has no name for these yet. `k` is `afdc`.
 - `speed`: required, `fast` or `slow`. A site can price its fast and its slow chargers differently, so each has its own price. The charger must have that speed.
 - `cost`: one of `["cost", "free"]`, or `kwh`, `minute` or `hour` with an amount in dollars. A fee for each charge is added as a second tag, `["cost", "session", "<amount>"]`.
 - The price is what a driver without a membership pays.
@@ -434,7 +445,7 @@ What charging costs at a public charger is reported in an event of kind 3666, on
 - Two prices are the same when they are per the same thing and both the price and the fee are within half a cent.
 - Accepted amounts are $0.05 to $2 per kWh, $0.01 to $3 per minute, $0.10 to $60 per hour, and a fee of up to $20.
 
-Awards are kind 3661 events with `charger` and `speed` in place of `station` and `fuel`. `GET /v1/export/charging.ndjson` gives every accepted report with the number of account moves before it.
+Awards are kind 3661 events with the charger in `i`, and `speed` in place of `fuel`. `GET /v1/export/charging.ndjson` gives every accepted report with the number of account moves before it.
 
 A driver's price is shown before the one in the federal list, until it expires. Pledges cannot be put on chargers yet.
 

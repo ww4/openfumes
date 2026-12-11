@@ -1,8 +1,8 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_STATION_NAME } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, one, parseEvent } from './tags.js';
-import { isStationId, type Result, type StationId } from './types.js';
+import { fail, geohashTag, one, parseEvent, stationOf, stationTags } from './tags.js';
+import type { Result, StationId } from './types.js';
 
 /** What a station with no name or brand in OpenStreetMap is called */
 export const UNNAMED = 'Gas station';
@@ -63,7 +63,7 @@ export function buildStationNameTemplate(input: { stationId: StationId; lat: num
     created_at: input.createdAt,
     content: '',
     tags: [
-      ['station', input.stationId],
+      ...stationTags(input.stationId),
       ['g', stationGeohash(input.lat, input.lon)],
       ['name', input.name],
       input.evidence.from === 'link' ? ['evidence', 'link', input.evidence.url] : ['evidence', input.evidence.from],
@@ -75,8 +75,7 @@ export function buildStationNameTemplate(input: { stationId: StationId; lat: num
 
 export function parseStationName(event: Event): Result<NameReport> {
   return parseEvent(event, KIND_STATION_NAME, () => {
-    const stationId = one(event, 'station');
-    if (!isStationId(stationId)) fail('bad station id');
+    const stationId = stationOf(event);
     const name = one(event, 'name');
     if (cleanStationName(name) !== name) fail('bad name');
     return { id: event.id, pubkey: event.pubkey, createdAt: event.created_at, stationId, geohash: geohashTag(event), name, evidence: parseEvidence(event) };
