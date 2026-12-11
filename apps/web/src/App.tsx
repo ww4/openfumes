@@ -23,7 +23,10 @@ import { ClaimPrompt } from './pledge/ClaimPrompt.js';
 import { PledgeForm } from './pledge/PledgeForm.js';
 import { publishPledge } from './pledge/pledges.js';
 import { useOwedClaims } from './pledge/useOwedClaims.js';
+import { nearestStations } from './api/nearest.js';
 import { currentPosition, distanceM } from './position.js';
+import { PULL_PX, usePull } from './ui/usePull.js';
+import { updateApp } from './update.js';
 import { Faq } from './help/Faq.js';
 import { copyBackupKey } from './profile/Account.js';
 import { Profile } from './profile/Profile.js';
@@ -89,6 +92,7 @@ export function App() {
   useEffect(() => onLoginEnded(setLoginEnded), []);
   const view = useRef<Bbox | null>(null);
   const panel = useRef<HTMLElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   // Otherwise a form opened from far down a page starts halfway.
   const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' ? 'pick' : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
   useLayoutEffect(() => { panel.current?.scrollTo?.(0, 0); }, [shown]);
@@ -244,11 +248,32 @@ export function App() {
     else if (!electric && station) showStation(station);
   };
   const panelOpen = open !== null || tab !== 'map';
+
+  /**
+   * Pulled down on the map or the list: find the device again, reload prices, and look for a newer app. On the map, the
+   * nearest station opens, and the list measures from the device again.
+   */
+  const refresh = useCallback(async () => {
+    void updateApp();
+    const here = await currentPosition(true).catch(() => null);
+    if (here) setStart(here); // the map moves there, which loads its stations again
+    setVersion((v) => v + 1);
+    if (view.current) void loadStations(view.current);
+    if (!here || listing || electric) return;
+    const nearest = (await nearestStations(here).catch(() => null))?.stations[0];
+    if (nearest) setOpen((now) => now ?? { kind: 'station', station: nearest.station });
+  }, [listing, electric, loadStations]);
+  const pull = usePull(root, tab === 'map' && open === null, refresh);
   const isDevice = start !== null && (middle === null || distanceM(start, middle) < NEAR_DEVICE_M);
   const here = isDevice ? start : middle;
 
   return (
-    <div className={`app ${panelOpen ? 'panel-open' : listing ? 'list-open' : ''}`}>
+    <div ref={root} className={`app ${panelOpen ? 'panel-open' : listing ? 'list-open' : ''}`}>
+      {pull.state !== 'idle' && (
+        <p className="pull" role="status" style={pull.state === 'pulling' ? { transform: `translate(-50%, ${Math.min(pull.px, PULL_PX * 1.5) / 2}px)` } : undefined}>
+          {pull.state === 'refreshing' ? 'Refreshing…' : pull.px >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}
+        </p>
+      )}
       <div className="top">
       <header className="bar">
         <h1><img src="/logo.svg" alt="" width="23" height="40" /><span>OpenFumes</span></h1>
