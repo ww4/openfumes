@@ -1,6 +1,6 @@
 import type { LonLat } from '@openfumes/scorer/views';
 import type { FeatureCollection } from 'geojson';
-import { GeolocateControl, Map as MapLibre, NavigationControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
+import { GeolocateControl, Map as MapLibre, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
@@ -18,6 +18,9 @@ interface Props {
   start: LonLat | null;
   onSelect: (id: string) => void;
   onMove: (bbox: Bbox) => void;
+  /** Truck mode: on, off, or null where it does not apply, as with chargers */
+  trucks?: boolean | null;
+  onTrucks?: (on: boolean) => void;
 }
 
 /** The layers that can be tapped to choose a station */
@@ -90,7 +93,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove }: Props) {
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -98,8 +101,18 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   /** Where the last map was looking, for the one that replaces it when the theme changes */
   const view = useRef<{ center: LngLat; zoom: number } | null>(null);
   // What the map shows and calls, readable from event handlers set up once.
-  const latest = useRef({ marks, line, selectedId, onSelect, onMove });
-  latest.current = { marks, line, selectedId, onSelect, onMove };
+  const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks });
+  latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks };
+  const truckButton = useRef<HTMLButtonElement | null>(null);
+
+  /** The truck button shows the mode it is in. */
+  function showTrucks() {
+    const button = truckButton.current;
+    if (!button) return;
+    const { trucks } = latest.current;
+    button.parentElement!.hidden = trucks === null;
+    button.setAttribute('aria-pressed', String(trucks === true));
+  }
 
   function draw() {
     const m = map.current;
@@ -124,6 +137,11 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     m.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 13 } }), 'top-right');
+    m.addControl(truckControl((button) => {
+      truckButton.current = button;
+      button.addEventListener('click', () => latest.current.onTrucks?.(latest.current.trucks !== true));
+      showTrucks();
+    }), 'top-right');
 
     m.on('load', () => {
       const colors = dark ? DARK : LIGHT;
@@ -218,6 +236,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   }, [dark]);
 
   useEffect(draw, [marks, line, selectedId]);
+  useEffect(showTrucks, [trucks]);
 
   useEffect(() => {
     if (start) map.current?.jumpTo({ center: start, zoom: 12 });
@@ -243,5 +262,27 @@ function toFeatures(marks: Mark[], selectedId: string | null): FeatureCollection
       geometry: { type: 'Point', coordinates: [lon, lat] },
       properties: { ...properties, selected: properties.id === selectedId },
     })),
+  };
+}
+
+/** A semi truck from the side, as on the button that turns truck mode on and off */
+const TRUCK = '<svg viewBox="0 0 32 24" width="26" height="20" fill="currentColor" aria-hidden="true"><path d="M1 4.5h18.5v11.5H1z"/><path fill-rule="evenodd" d="M21 6.5h4.7a1.5 1.5 0 0 1 1.3.8l2.2 4.2 1.3.7a1 1 0 0 1 .5.9V17H21zM23 8.5V12h4.2l-1.8-3.5z"/><path d="M2 17h28.5v1H2z"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="11.5" cy="18.5" r="2.5"/><circle cx="26" cy="18.5" r="2.5"/></svg>';
+
+/** The truck mode button, stacked with the map's own buttons so it looks and moves like them. */
+function truckControl(onAdd: (button: HTMLButtonElement) => void): IControl {
+  const group = document.createElement('div');
+  group.className = 'maplibregl-ctrl maplibregl-ctrl-group trucks-control';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.title = 'Truck mode';
+  button.setAttribute('aria-label', 'Truck mode');
+  button.innerHTML = TRUCK;
+  group.append(button);
+  return {
+    onAdd: () => {
+      onAdd(button);
+      return group;
+    },
+    onRemove: () => group.remove(),
   };
 }

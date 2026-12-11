@@ -84,7 +84,7 @@ test('warns about a pump that showed one price and charged another', () => {
 test('says what a truck stop has, and the way to its truck pumps', () => {
   show({ ...base, facilities: { trucks: true, def: true, showers: false }, facilitySuggestions: [{ facility: 'atm', has: true, by: 'x' }], truckPumps: { lat: 38.6, lon: -89.9 }, clearanceIn: 174, phone: '+1-502-555-0100', hours: 'Mo-Su 06:00-22:00' });
   const facts = screen.getByRole('region', { name: 'At this station' });
-  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Semi trucks', 'DEF', 'No showers', 'ATMOne driver says']);
+  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['ATMOne driver says', 'Semi trucks', 'DEF', 'No showers']);
   expect(facts.textContent).toContain('Truck pump clearance 14′ 6″');
   expect(facts.textContent).toContain('Daily 6 AM to 10 PM');
   expect(screen.getByRole('link', { name: '(502) 555-0100' }).getAttribute('href')).toBe('tel:+15025550100');
@@ -105,4 +105,27 @@ test('a station known to sell DEF has a line for its price', () => {
 test('in truck mode diesel and DEF come first', () => {
   render(<StationSheet station={base} trucks onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
   expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual(['Diesel', 'DEF', 'Regular', 'Midgrade', 'Premium']);
+});
+
+test('in truck mode what trucks need comes first', () => {
+  render(<StationSheet station={{ ...base, facilities: { trucks: true, store: true, cash: true } }} trucks onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+  const facts = screen.getByRole('region', { name: 'At this station' });
+  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Semi trucks', 'Store', 'Takes cash']);
+});
+
+test('the pencil opens the editor in place, and closes it again', async () => {
+  const user = userEvent.setup();
+  render(<StationSheet station={{ ...base, facilities: { store: true } }} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} facts={(done) => <button type="button" onClick={() => done('Sent.')}>Editor</button>} />);
+  const pencil = screen.getByRole('button', { name: 'Add or correct what is here' });
+  expect(pencil.getAttribute('aria-expanded')).toBe('false');
+  await user.click(pencil);
+  expect(screen.queryByText('Store')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Editor' }));
+  expect(screen.getByRole('status').textContent).toBe('Sent.');
+  expect(screen.getByText('Store')).toBeTruthy();
+});
+
+test('a station that nobody has described still has the pencil', () => {
+  render(<StationSheet station={base} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} facts={() => null} />);
+  expect(screen.getByText(/Nobody has said what is here yet/)).toBeTruthy();
 });

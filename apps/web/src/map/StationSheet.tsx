@@ -16,7 +16,7 @@ interface Props {
   /** Asks for the station's name, when there is something to ask */
   children?: ReactNode;
   /** For correcting what the station has */
-  facts?: ReactNode;
+  facts?: ((done: (note: string | null) => void) => ReactNode) | undefined;
   onClose: () => void;
   now: () => number;
 }
@@ -73,7 +73,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onCl
         <button type="button" className="button secondary" onClick={onPledge}>Pledge sats</button>
         <a className="button secondary" href={directionsUrl(station.lat, station.lon, station.name)}>Directions</a>
       </div>
-      <StationFacts station={station}>{facts}</StationFacts>
+      <StationFacts station={station} trucks={trucks} editor={facts} />
       {children}
     </section>
   );

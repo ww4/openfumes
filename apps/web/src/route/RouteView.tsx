@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, getChargerRoute, getRoute, type Cached, type ChargerFilter } from '../api/client.js';
 import { findPlaces, type Place } from '../api/geocode.js';
 import { ChargerFilters } from '../charge/ChargerFilters.js';
-import { TruckNote } from '../map/TruckNote.js';
 import { hasOf } from '../truckMode.js';
 import { ChargerRow } from '../charge/ChargerRow.js';
 import { formatAge, formatDuration, formatMiles, unixNow } from '../format.js';
@@ -115,7 +114,7 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
         <PlaceField label="To" value={to} onChange={setTo} />
         <button type="submit" className="button" disabled={busy}>{charging ? 'Find chargers' : 'Find gas'}</button>
       </form>
-      {charging ? <ChargerFilters filter={charging} onChange={onFilter} /> : trucks && <TruckNote />}
+      {charging && <ChargerFilters filter={charging} onChange={onFilter} />}
 
       {error && <p className="error" role="alert">{error}</p>}
 

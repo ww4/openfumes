@@ -1,93 +1,81 @@
-import { FACILITIES, type Facilities, type Facility } from '@openfumes/protocol';
+import type { Facilities, Facility } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
-import { useId, useState, type FormEvent } from 'react';
-import { FACILITY_LOOKS, FacilityIcon } from '../map/facilities.js';
+import { useState, type FormEvent } from 'react';
+import { answerOf, changedAnswers, FACILITY_LOOKS, FacilityIcon, nextAnswer, sectionsFor, type Answer } from '../map/facilities.js';
 import { OsmConsent } from './OsmConsent.js';
 
 interface Props {
   station: StationView;
-  /** Every key of this person, to tell their own word from someone else's. Null until known. */
-  mine: ReadonlySet<string> | null;
+  /** Every key of this person, to tell their own word from someone else's */
+  mine: ReadonlySet<string>;
+  /** Puts what trucks need first */
+  trucks: boolean;
   /** Queue the answers and try to send them. `left` counts what is still waiting. */
   onSend: (facilities: Facilities) => Promise<{ left: number }>;
+  /** Closes the editor, saying how it went when something was sent */
+  onDone: (note: string | null) => void;
 }
 
-/** Lets a driver say what a station has, and confirm or correct what others said. */
-export function FacilitiesForm({ station, mine, onSend }: Props) {
-  const { facilities: known = {}, facilitySuggestions = [] } = station;
-  const [open, setOpen] = useState(false);
-  const [answers, setAnswers] = useState<Facilities>({});
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const id = useId();
-  if (mine === null) return null;
+const SAYS: Record<Answer, string> = { yes: 'here', no: 'not here', unknown: 'not sure' };
 
-  const said = (facility: Facility) => facilitySuggestions.find((s) => s.facility === facility && !mine.has(s.by));
-  const own = (facility: Facility) => facilitySuggestions.find((s) => s.facility === facility && mine.has(s.by));
+/** A grid of what a station can have. Tapping a tile says whether it is here. */
+export function FacilitiesForm({ station, mine, trucks, onSend, onDone }: Props) {
+  const { facilities: known = {}, facilitySuggestions = [] } = station;
+  const [draft, setDraft] = useState<Partial<Record<Facility, Answer>>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const answer = (facility: Facility) => draft[facility] ?? answerOf(known, facility);
+  const changes = changedAnswers(known, draft);
+  const count = Object.keys(changes).length;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (Object.keys(answers).length === 0) return setError('Choose Yes or No for at least one.');
+    if (count === 0) return setError('Tap what you have seen here first.');
     setBusy(true);
     setError(null);
     try {
-      const { left } = await onSend(answers);
-      setNote(left > 0 ? 'Saved. It will send when you are back online.' : 'Sent. Thanks. An answer counts once two drivers agree.');
-      setOpen(false);
-      setAnswers({});
+      const { left } = await onSend(changes);
+      onDone(left > 0 ? 'Saved. It will send when you are back online.' : 'Sent. Thanks. A change counts once two drivers agree.');
     } catch {
       setError('This browser could not save your answers. Check that site storage is allowed.');
-    } finally {
       setBusy(false);
     }
   }
 
-  if (!open) {
-    return (
-      <>
-        {note && <p role="status">{note}</p>}
-        <button type="button" className="link" onClick={() => { setOpen(true); setNote(null); }}>Add or correct what is here</button>
-      </>
-    );
-  }
   return (
-    <form className="stack claim" onSubmit={submit} aria-label="What is at this station">
-      <p>Answer only what you have seen here yourself. Leave the rest.</p>
-      {FACILITIES.map((facility) => {
-        const { yes, ask = yes } = FACILITY_LOOKS[facility];
-        const [theirs, ours] = [said(facility), own(facility)];
-        const word = (has: boolean) => (has ? 'yes' : 'no');
-        const hint = ours ? `You said ${word(ours.has)}` : theirs ? `One driver says ${word(theirs.has)}` : known[facility] !== undefined ? `Now: ${word(known[facility])}` : null;
-        return (
-          <fieldset key={facility} className="yes-no">
-            <legend><FacilityIcon facility={facility} /><span>{ask}{hint && <small>{hint}</small>}</span></legend>
-            {[true, false].map((has) => (
-              <label key={String(has)}>
-                <input
-                  type="checkbox"
-                  className="visually-hidden"
-                  name={`${id}-${facility}`}
-                  checked={answers[facility] === has}
-                  onChange={() => {
-                    setError(null);
-                    // Choosing it again takes the answer back.
-                    setAnswers(({ [facility]: before, ...rest }) => (before === has ? rest : { ...rest, [facility]: has }));
-                  }}
-                />
-                <span>{has ? 'Yes' : 'No'}</span>
-              </label>
-            ))}
-          </fieldset>
-        );
-      })}
-      <p className="muted">
-        Everyone can see your answers. <OsmConsent what="them" />
-      </p>
+    <form className="stack facts-editor" onSubmit={submit} aria-label="What is at this station">
+      <p className="muted">Tap once if it's here, twice if it isn't, a third time if you're not sure.</p>
+      {sectionsFor(trucks).map(({ name, facilities }) => (
+        <fieldset key={name}>
+          <legend>{name}</legend>
+          <div className="tiles">
+            {facilities.map((facility) => {
+              const now = answer(facility);
+              const { short } = FACILITY_LOOKS[facility];
+              const other = facilitySuggestions.find((s) => s.facility === facility && !mine.has(s.by) && known[facility] === undefined);
+              return (
+                <button
+                  type="button"
+                  key={facility}
+                  className={`tile ${now}${changes[facility] !== undefined ? ' changed' : ''}`}
+                  aria-label={`${short}: ${SAYS[now]}`}
+                  onClick={() => { setError(null); setDraft((d) => ({ ...d, [facility]: nextAnswer(d[facility] ?? answerOf(known, facility)) })); }}
+                >
+                  <span className="tile-mark" aria-hidden="true">{now === 'yes' ? '✓' : now === 'no' ? '✕' : ''}</span>
+                  <FacilityIcon facility={facility} />
+                  <span className="tile-label">{short}</span>
+                  {other && now === 'unknown' && <small>A driver says {other.has ? 'yes' : 'no'}</small>}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      ))}
+      <p className="muted">Everyone can see your answers. <OsmConsent what="them" /></p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button type="submit" className="button" disabled={busy}>Send</button>
-        <button type="button" className="button secondary" disabled={busy} onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
+        <button type="submit" className="button" disabled={busy}>{count > 1 ? `Send ${count} changes` : 'Send'}</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={() => onDone(null)}>Cancel</button>
       </div>
     </form>
   );
