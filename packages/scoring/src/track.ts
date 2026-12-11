@@ -11,6 +11,8 @@ export interface Sighting<T> {
   createdAt: number;
   reportId: string;
   reporter: string;
+  /** Sent with a one-time pass, so nobody knows who it is from. It might be anyone, also someone who reports here by name. */
+  anonymous?: boolean;
 }
 
 /** What is known about one price: a fuel at a gas station, or a speed at a charger. */
@@ -65,11 +67,15 @@ export function follow<T>(
   const oldAge = before ? age(before.current.observedAt, now) : 'expired';
   const live = oldAge === 'expired' ? undefined : before;
   const matches = live !== undefined && same(live.current.value, entry.value);
-  const isNewest = before === undefined || (wins ?? isLater(entry, before.current));
+  // Two people by name are believed over one who cannot be asked or held to account, while what they said is fresh.
+  const held = entry.anonymous === true && before?.current.status === 'confirmed' && oldAge === 'fresh' && !matches;
+  const isNewest = before === undefined || (!held && (wins ?? isLater(entry, before.current)));
 
   const awards: TrackAward[] = [];
   let confirmed = false;
-  if (matches) {
+  if (entry.anonymous) {
+    // Nothing to give, and nobody to give it to.
+  } else if (matches) {
     const repeat = lastConfirmedAt !== null && now - lastConfirmedAt < CONFIRM_REPEAT_S;
     if (person(live.current.reporter) !== reporter && !repeat) {
       awards.push(award(entry, POINTS_CONFIRM, 'confirmation'));
@@ -85,9 +91,10 @@ export function follow<T>(
   let bonusSettled = continues && before ? before.bonusSettled : false;
 
   const recent = [...(before?.recent ?? []), entry].filter((s) => s.observedAt >= current.observedAt - CONFIRM_WINDOW_S);
-  const isConfirmed = recent.some((s) => person(s.reporter) !== person(current.reporter) && same(s.value, current.value));
+  // An anonymous sighting never counts, since it could be from one of the others.
+  const isConfirmed = new Set(recent.flatMap((s) => (!s.anonymous && same(s.value, current.value) ? [person(s.reporter)] : []))).size >= 2;
   if (isConfirmed && !bonusSettled) {
-    awards.push(award(runStart, POINTS_BONUS, 'confirmed_bonus'));
+    if (!runStart.anonymous) awards.push(award(runStart, POINTS_BONUS, 'confirmed_bonus'));
     bonusSettled = true;
   }
   return {

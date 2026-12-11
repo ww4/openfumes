@@ -2,7 +2,7 @@ import {
   FUELS, stationGeohash,
   type ChargeCost, type Fuel, type Payment, type PointsAward, type PriceLine, type Report, type StationId, type StationState,
 } from '@openfumes/protocol';
-import { Map as ImmutableMap } from 'immutable';
+import { Map as ImmutableMap, Set as ImmutableSet } from 'immutable';
 import { judgeLine, priceBand } from './accept.js';
 import { MAX_KEYS_PER_PERSON } from './constants.js';
 import { freshness } from './freshness.js';
@@ -39,6 +39,8 @@ export interface ScoringState {
   /** What charging costs, by charger and speed, and each key's history with it */
   readonly charging: ImmutableMap<string, Track<ChargeCost>>;
   readonly chargingHistory: ImmutableMap<string, KeyHistory>;
+  /** Keys that have sent their one anonymous report */
+  readonly usedPasses: ImmutableSet<string>;
 }
 
 export interface ApplyResult {
@@ -55,8 +57,13 @@ const PAYMENTS: readonly Payment[] = ['credit', 'cash'];
 export function emptyState(): ScoringState {
   return {
     tracks: ImmutableMap(), history: ImmutableMap(), geohashes: ImmutableMap(), totals: ImmutableMap(), movedTo: ImmutableMap(), earlier: ImmutableMap(), names: ImmutableMap(), pumps: ImmutableMap(),
-    charging: ImmutableMap(), chargingHistory: ImmutableMap(),
+    charging: ImmutableMap(), chargingHistory: ImmutableMap(), usedPasses: ImmutableSet(),
   };
+}
+
+/** Every key a person has used, given the one they use now. */
+export function keysOf(state: ScoringState, pubkey: string): string[] {
+  return [pubkey, ...(state.earlier.get(pubkey) ?? [])];
 }
 
 /** The key a person uses now, given any key they have used. */
@@ -85,11 +92,19 @@ export function applyMove(state: ScoringState, from: string, to: string): Scorin
   };
 }
 
-/** Score one report. Does not change `state`. Callers pass reports in order of `createdAt`, then `id`. */
+/**
+ * Score one report. Does not change `state`. Callers pass reports in order of `createdAt`, then `id`, and have checked
+ * the pass of an anonymous one.
+ */
 export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: ScoringContext): ApplyResult {
   const person = (pubkey: string) => currentKey(state, pubkey);
-  const report = { ...reportAsSigned, pubkey: person(reportAsSigned.pubkey) };
-  const keys = [report.pubkey, ...(state.earlier.get(report.pubkey) ?? [])];
+  const anonymous = reportAsSigned.pass !== undefined;
+  // A one-off key is nobody, whatever else it has signed.
+  const report = { ...reportAsSigned, pubkey: anonymous ? reportAsSigned.pubkey : person(reportAsSigned.pubkey) };
+  if (anonymous && state.usedPasses.has(report.pubkey)) {
+    return { state, accepted: [], rejected: report.prices.map((line) => ({ line, reason: 'pass_used' })), awards: [], station: null };
+  }
+  const keys = keysOf(state, report.pubkey);
   let { tracks, history, geohashes, totals, pumps } = state;
   const accepted: PriceLine[] = [];
   const rejected: ApplyResult['rejected'] = [];
@@ -111,13 +126,14 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
 
     const before = tracks.get(key);
     const warning = pumps.get(key);
-    const entry = { value: line, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter: report.pubkey };
+    const entry = { value: line, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter: report.pubkey, ...(anonymous && { anonymous }) };
     const result = follow(before, entry, past?.confirmedAt ?? null, { same: sameAmount, age: freshness, person, wins: rank(entry, before, warning) });
     tracks = tracks.set(key, withoutWrong(result.track, entry));
     const [low, high] = priceBand(ctx.reference(ctx.stations.get(report.stationId)!.region, line.fuel, report.createdAt));
-    const checked = checkPump(entry, before, result.track, warning, { person, isPlausible: (mills) => mills >= low && mills <= high });
+    // A warning says a station charges more than its pump shows. That takes someone who can be asked about it.
+    const checked = anonymous ? warning : checkPump(entry, before, result.track, warning, { person, isPlausible: (mills) => mills >= low && mills <= high });
     pumps = checked ? pumps.set(key, checked) : pumps.delete(key);
-    history = history.set(`${key} ${report.pubkey}`, {
+    if (!anonymous) history = history.set(`${key} ${report.pubkey}`, {
       acceptedAt: report.createdAt,
       receiptAt: line.evidence === 'receipt' ? report.createdAt : (past?.receiptAt ?? null),
       closeAt: line.evidence !== 'sign' ? report.createdAt : (past?.closeAt ?? null),
@@ -129,7 +145,9 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
     isChanged ||= changed(before, result.track) || checked !== warning;
   }
 
-  if (accepted.length === 0) return { state, accepted, rejected, awards, station: null };
+  // A pass is good for one report, whatever came of it.
+  const usedPasses = anonymous ? state.usedPasses.add(report.pubkey) : state.usedPasses;
+  if (accepted.length === 0) return { state: anonymous ? { ...state, usedPasses } : state, accepted, rejected, awards, station: null };
 
   const station = ctx.stations.get(report.stationId);
   if (station) geohashes = geohashes.set(station.id, stationGeohash(station.lat, station.lon));
@@ -138,10 +156,10 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
     const t = totals.get(pubkey) ?? { points: 0, accepted: 0 };
     totals = totals.set(pubkey, { points: t.points + points, accepted: t.accepted + reports });
   };
-  add(report.pubkey, 0, 1);
+  if (!anonymous) add(report.pubkey, 0, 1);
   for (const a of awards) add(a.pubkey, a.points, 0);
 
-  const next = { ...state, tracks, history, geohashes, totals, pumps };
+  const next = { ...state, tracks, history, geohashes, totals, pumps, usedPasses };
   return { state: next, accepted, rejected, awards, station: isChanged ? stationState(next, report.stationId) : null };
 }
 

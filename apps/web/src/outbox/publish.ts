@@ -23,9 +23,19 @@ export async function publishTo(urls: string[], event: Event): Promise<boolean> 
   );
 }
 
-/** Send an event to the app's relays. */
-export function publish(event: Event): Promise<boolean> {
-  return publishTo(config.relayUrls, event);
+/**
+ * Send an event to the app's relays. `apart` uses a connection of its own, so that a relay does not see an anonymous
+ * report come in beside what the person sends by name.
+ */
+export async function publish(event: Event, apart = false): Promise<boolean> {
+  if (!apart) return publishTo(config.relayUrls, event);
+  const own = new SimplePool();
+  own.maxWaitForConnection = 10_000;
+  try {
+    return await Promise.any(own.publish(config.relayUrls, event)).then(() => true, () => false);
+  } finally {
+    own.destroy();
+  }
 }
 
 /**

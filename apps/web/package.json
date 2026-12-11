@@ -12,6 +12,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@cloudflare/blindrsa-ts": "0.4.6",
     "@fontsource-variable/overpass": "^5.0.0",
     "@getalby/bitcoin-connect": "3.12.3",
     "@getalby/lightning-tools": "10.0.0",

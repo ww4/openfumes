@@ -3,6 +3,7 @@ import type { StationView } from '@openfumes/scorer/views';
 import { sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { findAddress } from '../api/geocode.js';
+import type { Identity } from '../identity/identity.js';
 import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES } from '../format.js';
 import type { ReportDraft } from '../outbox/outbox.js';
 import { currentPosition, distanceM } from '../position.js';
@@ -11,6 +12,7 @@ import type { Scanned } from '../scan/understand.js';
 import { whenSeen } from '../scan/when.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { Price } from '../ui/Price.js';
+import { Anonymously } from './Anonymously.js';
 import { ScanPhoto } from './ScanPhoto.js';
 import { useTrail } from './useTrail.js';
 import { formatPriceInput, validatePriceInput } from './validate.js';
@@ -26,6 +28,8 @@ interface Props {
   selectedFuel: Fuel;
   /** Whether the person has a Nostr account to post to */
   canShare: boolean;
+  /** Who the person is, for getting passes */
+  identity?: Identity | null;
   /** Queue the report and try to send it. `shared` says whether it was posted, when that was asked for. */
   onSubmit: (draft: ReportDraft) => Promise<{ sent: number; left: number; shared?: boolean | null }>;
   onClose: () => void;
@@ -58,7 +62,7 @@ interface Paid extends Seen {
   explained: boolean | null;
 }
 
-export function ReportForm({ station, selectedFuel, canShare, onSubmit, onClose, now, after, scan, scanned: early = null, found = false }: Props) {
+export function ReportForm({ station, selectedFuel, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = false }: Props) {
   const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   // Shown from the start when the station is known to sell them.
@@ -66,6 +70,7 @@ export function ReportForm({ station, selectedFuel, canShare, onSubmit, onClose,
     EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel)),
   );
   const [share, setShare] = useState(() => loadSetting('share') === 'yes');
+  const [anonymous, setAnonymous] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [awayM, setAwayM] = useState(0);
@@ -188,9 +193,10 @@ export function ReportForm({ station, selectedFuel, canShare, onSubmit, onClose,
       if (canShare) saveSetting('share', share ? 'yes' : 'no');
       const { left, shared } = await onSubmit({
         localId: crypto.randomUUID(), stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon,
-        observedAt, prices, share: canShare && share,
+        observedAt, prices, share: canShare && share && !anonymous, ...(anonymous && { anonymous }),
       });
-      if (left === 0 && shared) setResult('Sent, and posted to your Nostr feed. Thanks for reporting.');
+      if (left === 0 && anonymous) setResult('Sent without your name. Thanks for reporting.');
+      else if (left === 0 && shared) setResult('Sent, and posted to your Nostr feed. Thanks for reporting.');
       else if (left === 0 && shared === false) setResult('Sent. Thanks for reporting. It could not be posted to your Nostr feed.');
       else if (left === 0) setResult('Sent. Thanks for reporting.');
       else if (!navigator.onLine) setResult('Saved. It will send when you are back online.');
@@ -282,7 +288,8 @@ export function ReportForm({ station, selectedFuel, canShare, onSubmit, onClose,
           ))}
         </div>
       )}
-      {canShare && (
+      {identity && <Anonymously identity={identity} checked={anonymous} onChange={setAnonymous} now={now} />}
+      {canShare && !anonymous && (
         <div>
           <label className="check">
             <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />

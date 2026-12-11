@@ -37,7 +37,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-7twbnZQc4XS/on3/xs58cMmnxjwytN1UYFfLe1oYAec=";
+    hash = "sha256-C9oUg9TtOkGVRjePRpaFkfHiuUd6+ReglGYwHxa87W4=";
   };
 
   nativeBuildInputs = [ nodejs_22 pnpm pnpmConfigHook python3 xz ];

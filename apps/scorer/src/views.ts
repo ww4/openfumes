@@ -14,6 +14,23 @@ export interface PriceView {
   freshness: Freshness;
   /** What the price was read from, or null when someone typed it */
   evidence: PriceEvidence | null;
+  /** Sent with a one-time pass, by a driver in good standing who did not say who they are */
+  anonymous?: true;
+}
+
+/** A key that signs passes for anonymous reports */
+export interface PassKeyView {
+  id: string;
+  /** The public key, DER in base64 */
+  spki: string;
+  from: number;
+  until: number;
+}
+
+export interface PassesView {
+  keyId: string;
+  /** In the order they were asked for, base64url, still hidden */
+  signatures: string[];
 }
 
 export interface StationView {
@@ -78,6 +95,8 @@ export interface ChargerRouteView {
 }
 
 export interface ReporterView {
+  /** On how many different days they lately had a report accepted. Enough of them, and they can get passes for anonymous reports. */
+  days: number;
   /** The key this one has moved to, which has its points now */
   movedTo: string | null;
   points: number;

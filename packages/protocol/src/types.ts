@@ -1,5 +1,6 @@
 import type { ChargerId } from './charger.js';
 import type { Speed } from './chargeReport.js';
+import type { Pass } from './pass.js';
 
 export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'e85', 'unl88'] as const;
 export type Fuel = (typeof FUELS)[number];
@@ -30,6 +31,8 @@ export interface Report {
   geohash: string;
   observedAt: number;
   prices: PriceLine[];
+  /** Only in an anonymous report, whose key is used once. Whether it is genuine is for the caller to check. */
+  pass?: Pass;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -50,6 +53,8 @@ export interface CurrentPrice extends PriceLine {
   reportId: string;
   reporter: string;
   status: PriceStatus;
+  /** Sent with a one-time pass */
+  anonymous?: boolean;
 }
 
 /** A pump that showed one price and charged another */

@@ -178,7 +178,7 @@ describe('reporters', () => {
 
   test('a key with no reports has zero points, and a malformed key is refused', async () => {
     const { api } = setup();
-    expect((await api.inject(`/v1/reporters/${'0'.repeat(64)}`)).json()).toEqual({ movedTo: null, points: 0, accepted: 0, awards: [], nameAwards: [], chargeAwards: [] });
+    expect((await api.inject(`/v1/reporters/${'0'.repeat(64)}`)).json()).toEqual({ movedTo: null, days: 0, points: 0, accepted: 0, awards: [], nameAwards: [], chargeAwards: [] });
     expect((await api.inject('/v1/reporters/npub1x')).statusCode).toBe(400);
   });
 });

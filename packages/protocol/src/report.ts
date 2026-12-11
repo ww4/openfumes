@@ -3,6 +3,7 @@ import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { describePrice } from './describe.js';
 import { KIND_REPORT } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
+import { passTag, readPass, type Pass } from './pass.js';
 import { fail, geohashTag, integer, one, parseEvent } from './tags.js';
 import { isFuel, isStationId, PRICE_EVIDENCE, type Fuel, type PriceEvidence, type PriceLine, type Report, type Result, type StationId } from './types.js';
 
@@ -19,6 +20,8 @@ export function buildReportTemplate(input: {
   prices: PriceLine[];
   /** When given, the event also says in words what it reports, for apps that do not know this kind */
   stationName?: string | undefined;
+  /** For an anonymous report, the pass for the key that will sign it */
+  pass?: Pass | undefined;
 }): EventTemplate {
   return {
     kind: KIND_REPORT,
@@ -38,6 +41,7 @@ export function buildReportTemplate(input: {
       ['unit', 'gal'],
       ...evidenceTags(input.prices),
       ...input.prices.flatMap((p) => (p.evidence === 'receipt' && p.pumpMills !== undefined ? [['pump', p.fuel, formatMills(p.pumpMills)]] : [])),
+      ...(input.pass ? [passTag(input.pass)] : []),
       ['client', 'openfumes'],
       ...(input.stationName ? [['alt', `Fuel prices at ${input.stationName}: ${input.prices.map(describePrice).join(', ')}`]] : []),
     ],
@@ -66,6 +70,7 @@ export function parseReport(event: Event): Result<Report> {
     if ([...evidence.keys()].some((fuel) => !prices.some((p) => p.fuel === fuel))) fail('evidence for a fuel without a price');
     if ([...pumps.keys()].some((fuel) => evidence.get(fuel) !== 'receipt')) fail('pump price without a receipt');
 
+    const pass = readPass(event);
     return {
       id: event.id,
       pubkey: event.pubkey,
@@ -74,6 +79,7 @@ export function parseReport(event: Event): Result<Report> {
       geohash: geohashTag(event),
       observedAt: integer(one(event, 'observed_at'), 'observed_at'),
       prices,
+      ...(pass && { pass }),
     };
   });
 }

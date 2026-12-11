@@ -1,7 +1,8 @@
 import { buildChargeReportTemplate, buildReportTemplate, buildStationNameTemplate, type ChargeCost, type ChargerId, type NameEvidence, type PriceLine, type Speed, type StationId } from '@openfumes/protocol';
 import { MAX_OBSERVED_AGE_S } from '@openfumes/scoring';
 import { get, update } from 'idb-keyval';
-import type { Event } from 'nostr-tools/pure';
+import { finalizeEvent, type Event } from 'nostr-tools/pure';
+import { giveBack, takePass } from '../anonymous/passes.js';
 import type { Identity } from '../identity/identity.js';
 
 /** A report waiting to be sent. Stored unsigned: the scorer only takes events signed within the last few minutes. */
@@ -17,6 +18,8 @@ export interface ReportDraft {
   place?: string | null;
   /** Whether the person asked for this report to be posted to their Nostr feed */
   share?: boolean;
+  /** Send it with a one-time pass instead of as the person. Never sent any other way. */
+  anonymous?: boolean;
 }
 
 /** A station's name waiting to be sent */
@@ -66,7 +69,7 @@ let last: Promise<unknown> = Promise.resolve();
  */
 export function flush(
   identity: Identity,
-  publish: (event: Event) => Promise<boolean>,
+  publish: (event: Event, apart: boolean) => Promise<boolean>,
   now: () => number,
   onSent: (draft: Draft) => Promise<void> = async () => {},
 ): Promise<{ sent: number; left: number }> {
@@ -83,9 +86,23 @@ function toTemplate(draft: Draft, createdAt: number) {
   return buildReportTemplate({ stationId, lat, lon, observedAt, prices, stationName, createdAt });
 }
 
+/** Sign a report with a key that is used once. Without a pass it waits, and is never signed as the person instead. */
+async function sendAnonymously(draft: ReportDraft, publish: (event: Event, apart: boolean) => Promise<boolean>, now: () => number): Promise<boolean> {
+  const spare = await takePass(now());
+  if (!spare) return false;
+  const { stationId, lat, lon, observedAt, prices, stationName } = draft;
+  const createdAt = now();
+  // To the minute. The second could be compared with something else the person did at that moment.
+  const seen = Math.min(observedAt - (observedAt % 60), createdAt);
+  const event = finalizeEvent(buildReportTemplate({ stationId, lat, lon, observedAt: seen, prices, stationName, createdAt, pass: spare.pass }), spare.secretKey);
+  const sent = await publish(event, true).catch(() => false);
+  if (!sent) await giveBack(spare);
+  return sent;
+}
+
 async function flushOnce(
   identity: Identity,
-  publish: (event: Event) => Promise<boolean>,
+  publish: (event: Event, apart: boolean) => Promise<boolean>,
   now: () => number,
   onSent: (draft: Draft) => Promise<void>,
 ) {
@@ -96,8 +113,9 @@ async function flushOnce(
       continue;
     }
     try {
-      const event = await identity.sign(toTemplate(draft, now()));
-      if (!(await publish(event))) continue;
+      if ('anonymous' in draft && draft.anonymous) {
+        if (!(await sendAnonymously(draft, publish, now))) continue;
+      } else if (!(await publish(await identity.sign(toTemplate(draft, now())), false))) continue;
     } catch (error) {
       console.warn('A draft could not be sent and stays queued:', error);
       continue;

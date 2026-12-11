@@ -1,15 +1,17 @@
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
 import { FUELS, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Fuel, type StationId } from '@openfumes/protocol';
-import { chargeFreshness, freshness, isWarned, type ReferenceLookup, type Station } from '@openfumes/scoring';
+import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, type ReferenceLookup, type Station } from '@openfumes/scoring';
+import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Db } from './db.js';
 import type { Scorer } from './ingest.js';
+import { PassRefused } from './passes.js';
 import type { NameLookup } from './people.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, StationView } from './views.js';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
@@ -40,7 +42,7 @@ const lonLat = {
   maxItems: 2,
 };
 
-/** The read-only HTTP API. */
+/** The HTTP API. Apart from handing out passes, it only reads. */
 export function buildApi(deps: ApiDeps): FastifyInstance {
   const { scorer, db, reference, now } = deps;
   const index = new StationIndex(deps.stations.values());
@@ -76,8 +78,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const { name, source, suggestions, links } = scorer.naming(id);
     const time = now();
     const state = scorer.station(id);
-    const prices = (state?.prices ?? []).map(({ fuel, payment, mills, observedAt, status, evidence }) => ({
-      fuel, payment, mills, observedAt, status, freshness: freshness(observedAt, time), evidence: evidence ?? null,
+    const prices = (state?.prices ?? []).map(({ fuel, payment, mills, observedAt, status, evidence, anonymous }) => ({
+      fuel, payment, mills, observedAt, status, freshness: freshness(observedAt, time), evidence: evidence ?? null, ...(anonymous && { anonymous }),
     }));
     const pumps = (state?.pumps ?? []).filter((p) => isWarned(p, time));
     const priced = new Set(prices.filter((p) => p.freshness !== 'expired').map((p) => p.fuel));
@@ -192,6 +194,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       const now = scorer.currentKey(pubkey);
       return {
         movedTo: now === pubkey ? null : now,
+        days: scorer.passes.daysReported(scorer.keysOf(pubkey)),
         ...(scorer.totals().get(pubkey) ?? { points: 0, accepted: 0 }),
         awards: awards.all(pubkey) as ReporterView['awards'],
         nameAwards: nameAwards.all(pubkey) as ReporterView['nameAwards'],
@@ -244,6 +247,41 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const { pubkey } = req.params;
     return { name: deps.nameOf && isKnown.get(pubkey, pubkey, pubkey, pubkey) === 1 ? await deps.nameOf(pubkey) : null };
   });
+
+  api.get('/v1/passes', () => ({ keys: scorer.passes.keys() }));
+
+  api.post<{ Body: { auth: Event; keyId: string; blinded: string[] } }>(
+    '/v1/passes',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['auth', 'keyId', 'blinded'],
+          properties: {
+            auth: {
+              type: 'object',
+              required: ['id', 'pubkey', 'kind', 'created_at', 'content', 'tags', 'sig'],
+              properties: {
+                id: { type: 'string' }, pubkey: { type: 'string', pattern: PUBKEY }, kind: { type: 'integer' }, created_at: { type: 'integer' },
+                content: { type: 'string' }, sig: { type: 'string' }, tags: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+              },
+            },
+            keyId: { type: 'string' },
+            blinded: { type: 'array', maxItems: PASSES_PER_PERIOD, items: { type: 'string', maxLength: 400 } },
+          },
+        },
+      },
+    },
+    (req, reply): PassesView | FastifyReply => {
+      const { auth, keyId, blinded } = req.body;
+      try {
+        return scorer.passes.issue(auth, keyId, blinded, (key) => scorer.keysOf(key));
+      } catch (error) {
+        if (error instanceof PassRefused) return reply.code(error.status).send({ message: error.message });
+        throw error;
+      }
+    },
+  );
 
   api.get('/v1/leaderboard', (): LeaderView[] =>
     [...scorer.totals()]

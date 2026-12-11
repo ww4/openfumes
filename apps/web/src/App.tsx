@@ -1,4 +1,5 @@
 import { FUELS, type Fuel, type NameEvidence } from '@openfumes/protocol';
+import { stockUp } from './anonymous/passes.js';
 import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getChargers, getReporter, getStations, type Cached } from './api/client.js';
@@ -136,6 +137,7 @@ export function App() {
     const load = () => void loadIdentity().then((who) => {
       setIdentity(who);
       void checkPoints(who);
+      stockUp(who, unixNow).catch(() => {}); // none left this week, or offline
     });
     load();
     const stop = onIdentityChange(load);
@@ -306,7 +308,7 @@ export function App() {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? false} canShare={identity !== null && !identity.fresh} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? false} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
           </section>
         )}
         {open?.kind === 'pledge' && (

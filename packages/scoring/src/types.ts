@@ -29,5 +29,5 @@ export interface ScoringContext {
   scorerPubkey: string;
 }
 
-export type Rejection = 'unknown_station' | 'future' | 'too_old' | 'out_of_band' | 'throttled';
+export type Rejection = 'unknown_station' | 'future' | 'too_old' | 'out_of_band' | 'throttled' | 'pass_used';
 export type Freshness = 'fresh' | 'aging' | 'stale' | 'expired';

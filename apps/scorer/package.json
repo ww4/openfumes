@@ -24,6 +24,7 @@
     "ws": "8.18.3"
   },
   "devDependencies": {
+    "@cloudflare/blindrsa-ts": "0.4.6",
     "@types/better-sqlite3": "9.6.0",
     "@types/rbush": "4.0.0",
     "@types/ws": "^8.0.0"

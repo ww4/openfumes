@@ -3,7 +3,7 @@ import {
   type ChargePoints, type Charger, type ChargerId, type NameAward, type PointsAward, type PublishedClaim, type Report, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
-  applyChargeReport, applyMove, applyName, applyReport, confirmedNames, currentCosts, currentKey, emptyState, RULES_VERSION, stationNaming, stationState, totals,
+  applyChargeReport, applyMove, applyName, applyReport, confirmedNames, currentCosts, currentKey, emptyState, keysOf, RULES_VERSION, stationNaming, stationState, totals,
   type ApplyResult, type CurrentCost, type ScoringContext, type ScoringState, type StationNaming,
 } from '@openfumes/scoring';
 import { verifiedSymbol, verifyEvent, type Event, type EventTemplate } from 'nostr-tools/pure';
@@ -12,6 +12,7 @@ import type { Db } from './db.js';
 import type { ProviderLookup } from './lightning.js';
 import { MoveBook } from './moves.js';
 import { isUnnamed, NameBook } from './names.js';
+import { PassBook } from './passes.js';
 import { PledgeBook } from './pledges.js';
 import type { StationView } from './views.js';
 import { validateZapReceipt } from './zapReceipt.js';
@@ -50,6 +51,7 @@ export class Scorer {
   readonly moves: MoveBook;
   readonly names: NameBook;
   readonly charges: ChargeBook;
+  readonly passes: PassBook;
   readonly #store: (event: Event, report: Report, result: ApplyResult) => PublishedClaim[];
   readonly #exists: (id: string) => boolean;
   #state: ScoringState = emptyState();
@@ -63,17 +65,19 @@ export class Scorer {
     this.moves = new MoveBook(db);
     this.names = new NameBook(db);
     this.charges = new ChargeBook(db);
-    const report = db.prepare('INSERT INTO reports (id, pubkey, created_at, json) VALUES (?, ?, ?, ?)');
+    this.passes = new PassBook(db, deps.now);
+    const report = db.prepare('INSERT INTO reports (id, pubkey, created_at, json, anonymous) VALUES (?, ?, ?, ?, ?)');
     const line = db.prepare('INSERT INTO line_results (report_id, fuel, payment, accepted, reason) VALUES (?, ?, ?, ?, ?)');
     const award = db.prepare(
       'INSERT INTO awards (pubkey, report_id, station_id, fuel, payment, points, reason) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
     this.#store = db.transaction((event: Event, r: Report, result: ApplyResult) => {
-      report.run(r.id, r.pubkey, r.createdAt, JSON.stringify(event));
+      report.run(r.id, r.pubkey, r.createdAt, JSON.stringify(event), r.pass ? 1 : 0);
       for (const l of result.accepted) line.run(r.id, l.fuel, l.payment, 1, null);
       for (const { line: l, reason } of result.rejected) line.run(r.id, l.fuel, l.payment, 0, reason);
       for (const a of result.awards) award.run(a.pubkey, a.reportId, a.stationId, a.fuel, a.payment, a.points, a.reason);
-      return this.pledges.claim(r, result.accepted, result.station);
+      // A pledge is paid to someone, and this is from nobody.
+      return r.pass ? [] : this.pledges.claim(r, result.accepted, result.station);
     });
     const exists = db.prepare('SELECT 1 FROM reports WHERE id = ?');
     this.#exists = (id) => exists.get(id) !== undefined;
@@ -205,6 +209,11 @@ export class Scorer {
     return currentKey(this.#state, pubkey);
   }
 
+  /** Every key a person has used, given any of them. */
+  keysOf(pubkey: string): string[] {
+    return keysOf(this.#state, this.currentKey(pubkey));
+  }
+
   /** Everything up to the stored result happens without awaiting, so reports are scored strictly one at a time. */
   #ingest(event: Event, live: boolean): Ingested {
     if (event.kind === KIND_DELETION) return { outcome: this.pledges.cancel(event, (key) => this.currentKey(key)) ? 'processed' : 'invalid' };
@@ -226,9 +235,11 @@ export class Scorer {
     const parsed = parseReport(event);
     if (!parsed.ok) return { outcome: 'invalid' };
     if (badClock) return { outcome: 'dropped_clock' };
+    const { pass, pubkey, createdAt } = parsed.value;
+    if (pass && !this.passes.isGenuine(pass, pubkey, createdAt)) return { outcome: 'invalid' };
 
     const result = applyReport(this.#state, parsed.value, this.#deps.ctx);
-    const claims = this.#store(event, { ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, result);
+    const claims = this.#store(event, { ...parsed.value, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result);
     this.#state = result.state;
     return { outcome: 'processed', createdAt: parsed.value.createdAt, result, awards: result.awards, claims };
   }

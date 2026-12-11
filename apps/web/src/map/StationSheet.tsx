@@ -56,7 +56,7 @@ export function StationSheet({ station, onReport, onPledge, onClose, now, childr
               <dd>
                 <Price mills={p.mills} />
                 <span className="age">
-                  {p.status === 'confirmed' ? 'Confirmed, ' : p.evidence === 'receipt' ? 'From a receipt, ' : p.evidence === 'sign' ? 'From the sign, ' : ''}{formatAge(p.observedAt, now())}
+                  {p.status === 'confirmed' ? 'Confirmed, ' : p.evidence === 'receipt' ? 'From a receipt, ' : p.evidence === 'sign' ? 'From the sign, ' : ''}{p.anonymous && p.status !== 'confirmed' && (p.evidence === 'receipt' || p.evidence === 'sign' ? 'anonymous driver, ' : 'Anonymous driver, ')}{formatAge(p.observedAt, now())}
                 </span>
               </dd>
             </div>

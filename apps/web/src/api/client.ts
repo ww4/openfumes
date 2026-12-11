@@ -20,8 +20,13 @@ export class ApiError extends Error {
 
 export type Bbox = [west: number, south: number, east: number, north: number];
 
+/** Fetch JSON that must be fresh, so never from the cache. */
+export async function requestNow<T>(path: string, body?: object): Promise<T> {
+  return (await request<T>(path, body, false)).data;
+}
+
 /** Fetch JSON. When the network or the server fails, the last answer to the same request is used if there is one. */
-async function request<T>(path: string, body?: object): Promise<Cached<T>> {
+async function request<T>(path: string, body?: object, cache = true): Promise<Cached<T>> {
   const key = body ? `${path} ${JSON.stringify(body)}` : path;
   try {
     const res = await fetch(config.apiUrl + path, {
@@ -39,11 +44,11 @@ async function request<T>(path: string, body?: object): Promise<Cached<T>> {
     }
     if (!res.ok) throw new Error(`The server answered ${res.status}`);
     const entry = { data: (await res.json()) as T, fetchedAt: unixNow() };
-    await writeCache(key, entry);
+    if (cache) await writeCache(key, entry);
     return { ...entry, fromCache: false };
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    const saved = await readCache<T>(key);
+    const saved = cache ? await readCache<T>(key) : null;
     if (saved) return { ...saved, fromCache: true };
     throw error;
   }

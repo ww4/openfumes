@@ -5,6 +5,7 @@ export * from './describe.js';
 export * from './kinds.js';
 export * from './money.js';
 export * from './move.js';
+export * from './pass.js';
 export * from './pledge.js';
 export * from './points.js';
 export * from './report.js';

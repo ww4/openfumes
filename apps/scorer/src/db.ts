@@ -131,6 +131,22 @@ export function openDb(path: string): Db {
       json TEXT NOT NULL,
       checked INTEGER NOT NULL DEFAULT 0
     );
+    -- Keys that sign one-time passes for anonymous reports, one for each month
+    CREATE TABLE IF NOT EXISTS pass_keys (
+      id TEXT PRIMARY KEY,
+      spki TEXT NOT NULL,
+      pkcs8 TEXT NOT NULL,
+      valid_from INTEGER NOT NULL UNIQUE,
+      valid_until INTEGER NOT NULL
+    );
+    -- Who lately asked for passes, and a hash of what they asked. It does not say which passes they got.
+    CREATE TABLE IF NOT EXISTS pass_requests (
+      pubkey TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      count INTEGER NOT NULL,
+      asked TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pass_requests_by_pubkey ON pass_requests (pubkey, at);
     CREATE TABLE IF NOT EXISTS reference (
       region TEXT NOT NULL,
       fuel TEXT NOT NULL,
@@ -139,5 +155,7 @@ export function openDb(path: string): Db {
       PRIMARY KEY (region, fuel, valid_from)
     );
   `);
+  const columns = db.pragma('table_info(reports)') as { name: string }[];
+  if (!columns.some((c) => c.name === 'anonymous')) db.exec('ALTER TABLE reports ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0');
   return db;
 }

@@ -66,6 +66,7 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 - `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
 - `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.
 - `alt`: optional. What the report says in words, for Nostr apps that do not know this kind. Not read by the scorer. Pledges may carry one too.
+- `pass`: only in an anonymous report. See [Anonymous reports](#anonymous-reports).
 - `evidence`: required. `["evidence", "none"]` when the reporter typed every price. Otherwise one tag for each kind of evidence with the fuels it is for, such as `["evidence", "receipt", "regular"]` and `["evidence", "photo", "midgrade", "premium"]`. `receipt` is a receipt, `photo` a photo of the pump and `sign` a photo of the station's price sign. A fuel has at most one kind, and fuels without any were typed. See [Receipts and photos](#receipts-and-photos). `station` is reserved for later.
 - `pump`: optional, only for a fuel with a receipt. What the pump showed for that fuel, such as `["pump", "regular", "3.899"]`, whether or not it is the same.
 
@@ -131,6 +132,7 @@ Each `price` line is judged separately. A line is rejected with the first reason
 | `future` | `observed_at` is more than 600 seconds after `created_at` |
 | `too_old` | `observed_at` is more than 24 hours before `created_at` |
 | `out_of_band` | Amount is outside 0.5 to 1.6 times the reference price for that fuel and region; with no reference, outside $1.00 to $9.99 |
+| `pass_used` | The key of an anonymous report has sent one before. See [Anonymous reports](#anonymous-reports) |
 | `throttled` | The same key had a line accepted for the same station, fuel and payment type less than 30 minutes earlier. People photograph the sign, then the pump, and then get the receipt, so a line with a receipt only counts earlier ones with a receipt, and a line with a pump photo does not count earlier ones from a sign |
 
 The reference price is the EIA weekly regional average in effect at `created_at`. EIA does not publish one for `e85` or `unl88`, so those use the fixed limits. Kentucky is in EIA's Midwest region (PADD 2).
@@ -141,7 +143,7 @@ A cash price and a credit price for the same fuel are tracked separately. For ea
 
 Two amounts match when they differ by no more than $0.011. That treats 2.89 and 2.899 as the same price.
 
-A current price is `confirmed` when a different key has an accepted line that matches it, observed within 24 hours of it. Otherwise it is `reported`.
+A current price is `confirmed` when two people have accepted lines that match it, observed within 24 hours of it. Anonymous reports do not count. Otherwise it is `reported`.
 
 ### Freshness
 
@@ -270,6 +272,49 @@ Signed by the scorer, one per pledge won.
 
 The zap request for a claim carries `["e", "<claim event id>"]` and `["p", "<reporter pubkey>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
 
+
+## Anonymous reports
+
+Every report is public and names a station and a time, so the reports of one key say where that key's owner goes. Someone can report under a key that the app made and that is not their Nostr account, but those reports can still be linked to each other. An anonymous report cannot: it is signed with a key that is used once.
+
+A key that nobody knows also says nothing about whether to believe it. So an anonymous report carries a **pass**, which shows that it comes from a driver in good standing without showing which one. This is the idea behind [Privacy Pass](https://www.rfc-editor.org/rfc/rfc9576.html), with the blind signatures of [RFC 9474](https://www.rfc-editor.org/rfc/rfc9474.html).
+
+### Getting and using passes
+
+1. The app makes ten new keys, hides them, and asks the scorer to sign them. The request is signed by the person, in the manner of NIP-98.
+2. The scorer gives passes to someone who has had reports accepted on at least 3 different days (UTC) in the last 90, under any of their keys. One person gets 10 in 7 days. It signs without seeing the keys.
+3. The app removes the hiding. What is left is the scorer's signature on a key that the scorer has never seen.
+4. An anonymous report is signed with one of those keys and carries its pass:
+
+```json
+["pass", "<pass key id>", "<salt>", "<signature>"]
+```
+
+The signature is RSABSSA-SHA384-PSS-Randomized with a 2048-bit key, in base64url, over the 32-byte salt (in hex here) followed by the text `openfumes pass <public key of the report>`. `GET /v1/passes` gives the public keys. The id is the first 16 hex digits of the SHA-256 of the key in DER form. There is one for each calendar month, and its passes are good until the end of the next month. The scorer drops a report whose pass is not genuine or not good at its `created_at`.
+
+The app fetches passes before they are wanted, sends each anonymous report over a connection of its own, and gives its time to the minute.
+
+### What an anonymous report can do
+
+| | By name | Anonymous |
+| --- | --- | --- |
+| Set the current price | Yes | Yes, but not while a different price that two people confirmed is under 24 hours old |
+| Confirm a price, or count towards `confirmed` | Yes | No. It might be from someone who already reported it |
+| Earn points, or the bonus for a confirmed price | Yes | No |
+| Win a pledge | Yes | No |
+| Warn about a pump, or end a warning | Yes | No |
+| Post to a Nostr feed | If they want | No |
+
+A pass is good for one report. Another report with the same key is rejected as `pass_used`, also when the first was rejected. Names and charging prices cannot be reported anonymously yet.
+
+### What this protects, and what it does not
+
+- The public and other relays cannot link an anonymous report to a person, or two of them to each other.
+- The scorer cannot either, from the passes. All it can tell is that the report came from someone who got passes in that month or the one before. With few such people, that says a lot. The app gets passes for everyone who can have them, to make that group larger.
+- Whoever runs the server, or a login in front of it, can see the internet address a report comes from. So can the relay. Someone who needs to hide from them should use Tor or a VPN.
+- A report at a small station at an odd hour, or one minute after a report by name nearby, can give someone away whatever the key.
+- A pass cannot be taken away from one person, because nobody knows whose it is. That is why passes are few and why an anonymous report can do less.
+- Three days of reporting make it slow to collect passes with many keys, not impossible. The same is true of reporting by name with many keys.
 
 ## Moving to another key
 

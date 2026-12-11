@@ -26,6 +26,14 @@ export const OUTRANKS_S = 3600;
 /** How long a pump that charged something other than it showed is warned about, after it was last seen */
 export const PUMP_WARNING_S = 604_800; // 7 days
 
+/** Someone who had reports accepted on this many different days, in UTC, can get passes for anonymous reports */
+export const PASS_MIN_DAYS = 3;
+/** Only days this recent count */
+export const PASS_DAYS_WINDOW_S = 7_776_000; // 90 days
+/** How many passes one person gets in any PASS_PERIOD_S */
+export const PASSES_PER_PERIOD = 10;
+export const PASS_PERIOD_S = 604_800; // 7 days
+
 export const FRESH_S = 86_400;
 export const AGING_S = 259_200;
 export const STALE_S = 1_209_600;
