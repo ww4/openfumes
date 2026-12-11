@@ -12,8 +12,8 @@ export const MIRROR_DELAY_S = 604_800; // 7 days
 /** How much goes to one relay in one go. Public relays limit how fast events may come. */
 const BATCH = 200;
 const PAUSE_MS = 250;
-/** How many ids one list names. A relay takes events of up to about 128 KB. */
-const LIST_SIZE = 500;
+/** How many ids one list names. Some relays take no more than a few hundred tags. */
+const LIST_SIZE = 200;
 /** How many copies to look for at once, to see that a relay keeps them */
 const SAMPLE = 50;
 const TIMEOUT_MS = 10_000;
@@ -26,6 +26,8 @@ export interface MirrorState {
   refused: number;
   /** Events old enough to be copied that it does not have yet */
   waiting: number;
+  /** Copies that no list there names yet, as when a relay refuses the lists. A rebuild would leave them out. */
+  unlisted: number;
 }
 
 export interface MirrorDeps {
@@ -98,7 +100,8 @@ export class Mirror {
 
   state(): MirrorState[] {
     const counts = this.#deps.db.prepare(`
-      SELECT count(*) FILTER (WHERE m.id IS NULL) AS waiting, count(m.refusal) AS refused, count(*) FILTER (WHERE m.id IS NOT NULL AND m.refusal IS NULL) AS copied
+      SELECT count(*) FILTER (WHERE m.id IS NULL) AS waiting, count(m.refusal) AS refused, count(*) FILTER (WHERE m.id IS NOT NULL AND m.refusal IS NULL) AS copied,
+        count(*) FILTER (WHERE m.id IS NOT NULL AND m.refusal IS NULL AND m.listed = 0) AS unlisted
       FROM ${DUE} LEFT JOIN mirrored m ON m.relay = ? AND m.id = t.id`);
     return this.#deps.relays.map((relay) => ({ relay, ...(counts.get(this.#deps.now() - this.#delay, relay) as Omit<MirrorState, 'relay'>) }));
   }

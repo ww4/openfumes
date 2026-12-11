@@ -72,13 +72,13 @@ test('what people sent is copied a week after it arrived, once, with a signed li
   await s.mirror.run();
   expect(r.stored.size).toBe(0);
   s.setTime(NOW + WEEK);
-  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 0, refused: 0, waiting: 2 }]);
+  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 0, refused: 0, waiting: 2, unlisted: 0 }]);
   await s.mirror.run();
   expect(ids(r.stored)).toEqual([report.id, pledge.id].sort());
   const [list] = [...r.stored.values()].filter((e) => e.kind === KIND_COPIED);
   expect(list).toMatchObject({ pubkey: SCORER });
   expect(list!.tags.filter((t) => t[0] === 'e').map((t) => t[1]).sort()).toEqual([report.id, pledge.id].sort());
-  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 2, refused: 0, waiting: 0 }]);
+  expect(s.mirror.state()).toEqual([{ relay: r.url, copied: 2, refused: 0, waiting: 0, unlisted: 0 }]);
   await s.mirror.run();
   expect(r.stored.size).toBe(3);
 
@@ -152,15 +152,16 @@ test('what was blocked in time is not copied, and nothing goes while copying is 
 
 test('a relay that does not want an event is not asked again, and one that is busy is', async () => {
   const picky = await relay((e) => (e.kind === KIND_COPIED ? null : 'blocked: kind not allowed'));
+  const noLists = await relay((e) => (e.kind === KIND_COPIED ? 'blocked: kind not allowed' : null));
   let busy = true;
   const limited = await relay(() => (busy ? 'rate-limited: slow down' : null));
-  const s = setup([picky.url, limited.url, 'ws://127.0.0.1:1']);
+  const s = setup([picky.url, limited.url, 'ws://127.0.0.1:1', noLists.url]);
   await s.scorer.handleEvent(reportEvent(keys.a));
   await s.mirror.run();
   s.setTime(NOW + WEEK);
   const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
   await s.mirror.run();
-  expect(s.mirror.state().map(({ copied, refused, waiting }) => [copied, refused, waiting])).toEqual([[0, 1, 0], [0, 0, 1], [0, 0, 1]]);
+  expect(s.mirror.state().map(({ copied, refused, waiting, unlisted }) => [copied, refused, waiting, unlisted])).toEqual([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [1, 0, 0, 1]]);
   expect(picky.stored.size).toBe(0);
   busy = false;
   await s.mirror.run();

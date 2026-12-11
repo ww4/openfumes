@@ -23,6 +23,7 @@ export async function gather(scorer: string, urls: string[]): Promise<Event[]> {
       try {
         // nostr-tools checks each signature, and that the event matches what was asked for
         for (const list of await fetchAll(relay, { kinds: [KIND_COPIED], authors: [scorer] })) {
+          if (list.pubkey !== scorer || list.kind !== KIND_COPIED) continue; // whatever the relay sends
           for (const [name, id] of list.tags) if (name === 'e' && id) vouched.add(id);
         }
         for (const kind of Object.keys(PARSERS).map(Number)) {
