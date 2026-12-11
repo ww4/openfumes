@@ -185,6 +185,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     },
   );
 
+  const isBlocked = db.prepare('SELECT 1 FROM blocked WHERE id = ?');
   const awards = db.prepare(`
     SELECT report_id AS reportId, station_id AS stationId, fuel, payment, points, reason
     FROM awards WHERE pubkey = ? ORDER BY seq DESC LIMIT 50`);
@@ -200,13 +201,14 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     (req): ReporterView => {
       const { pubkey } = req.params;
       const now = scorer.currentKey(pubkey);
+      const mine = (query: typeof awards) => (isBlocked.get(pubkey) ? [] : query.all(pubkey));
       return {
         movedTo: now === pubkey ? null : now,
         days: scorer.passes.daysReported(scorer.keysOf(pubkey)),
         ...(scorer.totals().get(pubkey) ?? { points: 0, accepted: 0 }),
-        awards: awards.all(pubkey) as ReporterView['awards'],
-        nameAwards: nameAwards.all(pubkey) as ReporterView['nameAwards'],
-        chargeAwards: chargeAwards.all(pubkey) as ReporterView['chargeAwards'],
+        awards: mine(awards) as ReporterView['awards'],
+        nameAwards: mine(nameAwards) as ReporterView['nameAwards'],
+        chargeAwards: mine(chargeAwards) as ReporterView['chargeAwards'],
       };
     },
   );

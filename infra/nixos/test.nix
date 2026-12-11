@@ -116,6 +116,14 @@ pkgs.testers.runNixOSTest {
         machine.fail("openfumes-block npub1oops")
         machine.fail("openfumes-block $(sed -n 's/^SCORER_PUBKEY=//p' /var/lib/openfumes-secrets/relay.env)")
         machine.succeed("openfumes-block osm:node/1")
+        # Someone who moved to another key is blocked under both.
+        old, new = "c" * 64, "d" * 64
+        machine.succeed(f"${pkgs.lib.getExe pkgs.sqlite} /var/lib/openfumes-scorer/scorer.sqlite \"insert into moves (from_key, to_key, after_report) values ('{old}', '{new}', 0)\"")
+        machine.succeed(f"openfumes-block {new}")
+        assert old in machine.succeed("openfumes-block")
+        machine.succeed(f"openfumes-block --undo {old}")
+        both = machine.succeed("openfumes-block")
+        assert old not in both and new not in both and person in both, both
         machine.succeed(f"openfumes-block --undo {npub}")
         machine.wait_for_open_port(7777)
         machine.succeed(send)

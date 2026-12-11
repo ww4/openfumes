@@ -66,6 +66,7 @@ export class PassBook {
     if (messages.length === 0 || messages.some((m) => m.length !== BYTES) || new Set(blinded).size !== blinded.length) throw new PassRefused(400, 'Those are not passes to sign');
 
     const keys = keysOf(auth.pubkey);
+    if (keys.some((k) => this.#db.prepare('SELECT 1 FROM blocked WHERE id = ?').get(k))) throw new PassRefused(403, 'This server gives no passes to this account');
     const days = this.daysReported(keys);
     if (days < PASS_MIN_DAYS) throw new PassRefused(403, `Report prices on ${PASS_MIN_DAYS} different days first. You have ${days}.`);
 

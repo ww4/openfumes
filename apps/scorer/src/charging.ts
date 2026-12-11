@@ -31,7 +31,7 @@ export class ChargeBook {
 
   /** Every accepted report in the order it was scored, with the number of the last move before it. */
   all(): { afterMove: number; event: Event }[] {
-    const rows = this.#db.prepare('SELECT after_move, json FROM charge_reports ORDER BY seq').all() as { after_move: number; json: string }[];
+    const rows = this.#db.prepare('SELECT after_move, json FROM charge_reports WHERE id NOT IN (SELECT id FROM blocked) AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq').all() as { after_move: number; json: string }[];
     return rows.map((r) => ({ afterMove: r.after_move, event: JSON.parse(r.json) as Event }));
   }
 }

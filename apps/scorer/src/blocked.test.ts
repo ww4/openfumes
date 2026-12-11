@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildMoveTemplate, buildStationNameTemplate, UNNAMED } from '@openfumes/protocol';
+import { buildMoveTemplate, buildStationNameTemplate, KIND_STATION_PRICE, UNNAMED } from '@openfumes/protocol';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
 import { block, loadBlocked } from './blocked.js';
@@ -15,11 +16,12 @@ const BLANK = { ...station('osm:node/2'), name: UNNAMED };
 /** A server that starts on a database with some entries blocked. */
 function start(db: Db, blocked: string[] = []) {
   const ctx = context([station('osm:node/1'), BLANK]);
-  const scorer = new Scorer({ db, ctx, publish: recorder().publish, now: () => NOW });
+  const out = recorder();
+  const scorer = new Scorer({ db, ctx, publish: out.publish, now: () => NOW });
   block(db, blocked, scorer.moves.all());
   scorer.replay();
   const api = buildApi({ scorer, db, stations: ctx.stations, reference, router: noRouter, now: () => NOW });
-  return { scorer, get: async (url: string) => (await api.inject(url)).json(), text: async (url: string) => (await api.inject(url)).body };
+  return { scorer, published: out.published, get: async (url: string) => (await api.inject(url)).json(), text: async (url: string) => (await api.inject(url)).body };
 }
 const nameEvent = (key: Uint8Array, name: string) =>
   finalizeEvent(buildStationNameTemplate({ stationId: BLANK.id, lat: BLANK.lat, lon: BLANK.lon, name, evidence: { from: 'sign' }, createdAt: NOW }), key);
@@ -37,6 +39,9 @@ test('what a blocked person reported stops counting, and comes back when they ar
   expect(await blocked.text('/v1/export/reports.ndjson')).not.toContain(A);
   expect(await blocked.scorer.handleEvent(reportEvent(keys.a, { at: NOW + 1 }))).toBe('blocked');
   expect(blocked.scorer.problems.skipped).toBe(0);
+  expect(await blocked.get(`/v1/reporters/${A}`)).toMatchObject({ points: 0, awards: [] });
+  await blocked.scorer.republishBlocked();
+  expect(blocked.published.map((e) => [e.kind, e.tags.find((t) => t[0] === 'price')?.[2]])).toEqual([[KIND_STATION_PRICE, '2.899']]);
 
   expect(start(db).scorer.station('osm:node/1')?.prices[0]?.mills).toBe(2599);
 });
@@ -49,6 +54,7 @@ test('one bad name can be removed without blocking who gave it', async () => {
   expect(scorer.naming(BLANK.id).name).toBe('Rude Words');
   const after = start(db, [bad.id]).scorer;
   expect(after.naming(BLANK.id).name).toBeNull();
+  expect(after.names.all()).toEqual([]);
   expect(await after.handleEvent(bad)).toBe('blocked');
   expect(await after.handleEvent(nameEvent(keys.a, 'Corner Market'))).toBe('processed');
 });
@@ -67,6 +73,26 @@ test('a blocked person has no pledges, and nobody owes them', async () => {
   expect(await start(db).get(`/v1/claims?pledger=${C}`)).toHaveLength(1);
 });
 
+test('blocking a single report or pledge takes its claim along', async () => {
+  const db = openDb(':memory:');
+  const { scorer } = start(db);
+  const [pledge, other, report] = [pledgeEvent(keys.c, { at: NOW - 100, fuel: 'regular' }), pledgeEvent(keys.c, { at: NOW - 99, fuel: 'diesel' }), reportEvent(keys.a, { at: NOW - 50 })];
+  for (const event of [pledge, other, report]) await scorer.handleEvent(event);
+  for (const id of [pledge.id, report.id]) expect(await start(db, [id]).get(`/v1/claims?pledger=${C}`)).toEqual([]);
+  expect(await start(db, [other.id]).get(`/v1/pledges?pledger=${C}`)).toEqual([]);
+  expect(await start(db).get(`/v1/claims?pledger=${C}`)).toHaveLength(1);
+});
+
+test('a blocked person gets no passes for anonymous reports, with any of their keys', () => {
+  const db = openDb(':memory:');
+  const passes = start(db, [A]).scorer.passes;
+  const keyId = passes.keys()[0]!.id;
+  const blinded = [Buffer.alloc(256, 1).toString('base64url')];
+  const payload = createHash('sha256').update(JSON.stringify([keyId, blinded])).digest('hex');
+  const auth = finalizeEvent({ kind: 27235, created_at: NOW, content: '', tags: [['u', 'https://x.example/v1/passes'], ['method', 'POST'], ['payload', payload]] }, keys.b);
+  expect(() => passes.issue(auth, keyId, blinded, () => [A, B])).toThrow(/no passes to this account/);
+});
+
 test('blocking one key of a person covers the others, and a blocked key cannot move', async () => {
   const db = openDb(':memory:');
   const { scorer } = start(db);
@@ -80,12 +106,15 @@ test('blocking one key of a person covers the others, and a blocked key cannot m
   expect(start(db, [B]).scorer.station('osm:node/1')).toBeNull();
 });
 
-test('reads the list, and refuses to start with one it cannot read', () => {
+test('reads the list, and passes over a line it cannot read', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'blocked-')), 'blocked.txt');
   writeFileSync(file, `# spam\n${A}  2026-12-11 made-up prices\n\n${B}\n`);
   expect(loadBlocked(file)).toEqual([A, B]);
   expect(loadBlocked(`${file}.missing`)).toEqual([]);
   expect(loadBlocked(null)).toEqual([]);
-  writeFileSync(file, 'npub1oops\n');
-  expect(() => loadBlocked(file)).toThrow(/line 1/);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  writeFileSync(file, `npub1oops\n${A}\n`);
+  expect(loadBlocked(file)).toEqual([A]);
+  expect(log.mock.calls[0]?.[0]).toContain('line 1');
+  log.mockRestore();
 });

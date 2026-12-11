@@ -30,21 +30,37 @@ esac
 [ "$entry" != "$(sed -n 's/^SCORER_PUBKEY=//p' "$secrets/relay.env" 2> /dev/null)" ] || refuse "that is this server's own key"
 shift
 
+# With every key this person has moved to or from
+db=$state/openfumes-scorer/scorer.sqlite
+entries=$entry
+if [ -f "$db" ] && [ -n "$(sqlite3 -readonly "$db" "SELECT 1 FROM sqlite_master WHERE name = 'moves'")" ]; then
+  entries=$(sqlite3 -readonly "$db" "WITH RECURSIVE k(id) AS (SELECT '$entry'
+    UNION SELECT CASE WHEN m.from_key = k.id THEN m.to_key ELSE m.from_key END FROM moves m JOIN k ON k.id IN (m.from_key, m.to_key)) SELECT id FROM k")
+fi
+
 if [ -n "$undo" ]; then
-  grep -q "^$entry" "$list" || refuse "that is not blocked"
-  { grep -v "^$entry" "$list" || true; } > "$list.tmp"
+  grep -qF "$entries" "$list" || refuse "that is not blocked"
+  { grep -vF "$entries" "$list" || true; } > "$list.tmp"
   mv "$list.tmp" "$list"
 else
   ! grep -q "^$entry" "$list" || refuse "that is blocked already"
-  printf '%s  %s %s\n' "$entry" "$(date +%F)" "$(printf '%s' "$*" | tr -d '\n\r')" >> "$list"
+  note="$(date +%F) $(printf '%s' "$*" | tr -d '\n\r')"
+  for id in $entries; do
+    grep -q "^$id" "$list" || printf '%s  %s\n' "$id" "$note" >> "$list"
+  done
 fi
 # The relay first, so that nothing more from them gets in.
 systemctl restart openfumes-relay openfumes-scorer
 if [ -n "$undo" ]; then
   echo "OK unblocked. What they sent before counts again, and the relay takes new events from them"
 else
-  for filter in "{\"authors\":[\"$entry\"]}" "{\"ids\":[\"$entry\"]}"; do
-    setpriv --reuid=openfumes-relay --regid=openfumes-relay --clear-groups strfry --config="$strfry_config" delete --filter="$filter" 2> /dev/null
+  mapfile -t ids <<< "$entries"
+  json=$(printf '"%s",' "${ids[@]}")
+  json=${json%,}
+  # What they sent, and the points and claims they were given
+  for filter in "{\"authors\":[$json]}" "{\"ids\":[$json]}" "{\"kinds\":[1574,1576],\"#p\":[$json]}" "{\"kinds\":[1574,1576],\"#e\":[$json]}"; do
+    setpriv --reuid=openfumes-relay --regid=openfumes-relay --clear-groups strfry --config="$strfry_config" delete --filter="$filter" 2> /dev/null ||
+      { echo "They are BLOCKED, but the relay still has what they sent. Undo it and block them again" >&2; exit 1; }
   done
-  echo "OK blocked $entry"
+  echo "OK blocked ${ids[*]}"
 fi

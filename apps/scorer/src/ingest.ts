@@ -172,6 +172,21 @@ export class Scorer {
     await this.checkReceipts();
   }
 
+  /**
+   * Publish the prices again at stations where something is blocked, so that relays do not keep one that came from there.
+   * Call it once after `replay`.
+   */
+  async republishBlocked(): Promise<void> {
+    const ids = this.#deps.db
+      .prepare('SELECT DISTINCT a.station_id FROM awards a JOIN reports r ON r.id = a.report_id WHERE r.pubkey IN (SELECT id FROM blocked) OR r.id IN (SELECT id FROM blocked)')
+      .pluck()
+      .all() as StationId[];
+    for (const id of ids) {
+      const station = this.station(id);
+      if (station) await this.#publishStation(station);
+    }
+  }
+
   /** How many stored events the last replay left out, and how many new ones wait to be tried again. */
   get problems(): { skipped: number; failed: number } {
     return { skipped: this.#skipped, failed: this.#failed.size };

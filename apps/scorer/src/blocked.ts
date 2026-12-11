@@ -11,8 +11,9 @@ export function loadBlocked(path: string | null): string[] {
   return readFileSync(path, 'utf8').split('\n').flatMap((line, i) => {
     const entry = line.trim().split(/\s/)[0]!;
     if (entry === '' || entry.startsWith('#')) return [];
-    if (!/^[0-9a-f]{64}$/.test(entry)) throw new Error(`${path}, line ${i + 1}: not 64 hex digits`);
-    return [entry];
+    if (/^[0-9a-f]{64}$/.test(entry)) return [entry];
+    console.error(`${path}, line ${i + 1}: not 64 hex digits, so it blocks nothing`);
+    return [];
   });
 }
 

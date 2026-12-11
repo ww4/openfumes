@@ -80,7 +80,9 @@ On the NixOS server, as root:
 
 Blocking a person covers every key they moved to or from. Their prices, names, pledges and points stop counting, the relay deletes their events and refuses new ones, and nobody is asked to pay them. A pledge they had won stays closed. The scorer keeps what they sent, so undoing it brings their reports back, but not their events on the relay.
 
-Elsewhere, put the keys and events in a file, one on each line, and set `BLOCKED_PATH` to it for the scorer and the relay. Restart both after a change.
+They get no more passes for anonymous reports. Those they already had, at most 10 for each week, still work until the end of the month after they got them, because nobody can tell whose they are.
+
+Elsewhere, put the keys and events in a file, one on each line, and set `BLOCKED_PATH` to it for the scorer and the relay. Restart both after a change. Add every key of a person there: the scorer finds the ones they moved to or from, but the relay does not.
 
 A new key costs nothing, so this stops a person who keeps one, not one who makes another.
 

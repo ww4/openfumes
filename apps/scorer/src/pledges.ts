@@ -7,6 +7,11 @@ import type { ClaimView, PledgerRecord } from './views.js';
 /** Enough for now, and few enough to ask a public relay about at once */
 const MAX_AWAITED = 200;
 
+/** SQL for leaving out the pledges and claims of people, reports and pledges that are blocked */
+const BLOCKED = '(SELECT id FROM blocked)';
+const COUNTS = `id NOT IN ${BLOCKED} AND pubkey NOT IN ${BLOCKED}`;
+const CLAIM_COUNTS = `reporter NOT IN ${BLOCKED} AND report_id NOT IN ${BLOCKED} AND pledge_id NOT IN ${BLOCKED}`;
+
 interface PledgeRow {
   id: string;
   pubkey: string;
@@ -73,7 +78,7 @@ export class PledgeBook {
   /** Record the claims a report wins. Call it in the transaction that stores the report, with the station's new state. */
   claim(report: Report, accepted: PriceLine[], station: StationState | null): PublishedClaim[] {
     if (accepted.length === 0 || report.pubkey === this.#ctx.scorerPubkey) return [];
-    const open = this.#db.prepare("SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq").all(report.stationId) as PledgeRow[];
+    const open = this.#db.prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND ${COUNTS} ORDER BY seq`).all(report.stationId) as PledgeRow[];
     const insert = this.#db.prepare(
       'INSERT INTO claims (id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, fuel, payment, mills, confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
@@ -136,7 +141,7 @@ export class PledgeBook {
     // Counting people rather than payments makes it harder to earn by paying yourself.
     const rows = this.#db
       .prepare(`
-        SELECT pledger FROM claims WHERE reporter <> pledger AND reporter NOT IN (SELECT id FROM blocked) GROUP BY pledger
+        SELECT pledger FROM claims WHERE reporter <> pledger AND ${CLAIM_COUNTS} GROUP BY pledger
         HAVING count(DISTINCT CASE WHEN paid_at IS NOT NULL THEN reporter END) >= ?
           AND count(paid_at) >= ? * sum(paid_at IS NOT NULL OR created_at < ?)`)
       .pluck()
@@ -148,7 +153,7 @@ export class PledgeBook {
   pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number }> {
     const verified = this.verified(now);
     const rows = this.#db
-      .prepare("SELECT station_id, pubkey, sats FROM pledges WHERE status = 'open' AND expires_at > ? AND pubkey NOT IN (SELECT id FROM blocked)")
+      .prepare(`SELECT station_id, pubkey, sats FROM pledges WHERE status = 'open' AND expires_at > ? AND ${COUNTS}`)
       .all(now) as { station_id: string; pubkey: string; sats: number }[];
     const pots = new Map<StationId, { sats: number; verifiedSats: number; count: number }>();
     for (const { station_id, pubkey, sats } of rows) {
@@ -164,22 +169,22 @@ export class PledgeBook {
   /** One person's open pledges, newest first. */
   openBy(pubkey: string, now: number): Pledge[] {
     const rows = this.#db
-      .prepare("SELECT * FROM pledges WHERE pubkey = ? AND status = 'open' AND expires_at > ? ORDER BY seq DESC LIMIT 200")
+      .prepare(`SELECT * FROM pledges WHERE pubkey = ? AND status = 'open' AND expires_at > ? AND ${COUNTS} ORDER BY seq DESC LIMIT 200`)
       .all(pubkey, now) as PledgeRow[];
     return rows.map(toPledge);
   }
 
   openAt(stationId: StationId, now: number): Pledge[] {
     const rows = this.#db
-      .prepare("SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND expires_at > ? AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY sats DESC, seq")
+      .prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND expires_at > ? AND ${COUNTS} ORDER BY sats DESC, seq`)
       .all(stationId, now) as PledgeRow[];
     return rows.map(toPledge);
   }
 
   record(pubkey: string, now: number): PledgerRecord {
-    const open = this.#db.prepare("SELECT count(*) FROM pledges WHERE pubkey = ? AND status = 'open' AND expires_at > ?").pluck().get(pubkey, now);
+    const open = this.#db.prepare(`SELECT count(*) FROM pledges WHERE pubkey = ? AND status = 'open' AND expires_at > ? AND ${COUNTS}`).pluck().get(pubkey, now);
     const claims = this.#db
-      .prepare('SELECT count(paid_at) AS paid, coalesce(sum(paid_at IS NULL AND created_at < ?), 0) AS lapsed FROM claims WHERE pledger = ? AND reporter <> pledger AND reporter NOT IN (SELECT id FROM blocked)')
+      .prepare(`SELECT count(paid_at) AS paid, coalesce(sum(paid_at IS NULL AND created_at < ?), 0) AS lapsed FROM claims WHERE pledger = ? AND reporter <> pledger AND ${CLAIM_COUNTS}`)
       .get(now - CLAIM_PAY_WINDOW_S, pubkey) as { paid: number; lapsed: number };
     return { open: open as number, ...claims, verified: this.verified(now).has(pubkey) };
   }
@@ -193,7 +198,7 @@ export class PledgeBook {
           SELECT 1 FROM awards a
           WHERE a.report_id = c.report_id AND a.reason = 'confirmed_bonus' AND a.fuel = c.fuel AND a.payment = c.payment
         ) AS confirmed
-        FROM claims c WHERE c.${side} = ? AND c.reporter <> c.pledger AND c.reporter NOT IN (SELECT id FROM blocked) ORDER BY c.seq DESC LIMIT 200`)
+        FROM claims c WHERE c.${side} = ? AND c.reporter <> c.pledger AND ${CLAIM_COUNTS} ORDER BY c.seq DESC LIMIT 200`)
       .all(pubkey) as ClaimRow[];
     return rows.map((row) => ({
       ...toClaim(row),

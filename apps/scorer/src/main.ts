@@ -64,6 +64,8 @@ const scorer = new Scorer({
 block(db, loadBlocked(config.blockedPath), scorer.moves.all());
 scorer.replay();
 
+void scorer.republishBlocked();
+
 const newest = db
   .prepare('SELECT max(at) FROM (SELECT max(created_at) AS at FROM reports UNION ALL SELECT max(created_at) FROM pledges UNION ALL SELECT max(created_at) FROM names UNION ALL SELECT max(created_at) FROM charge_reports)')
   .pluck().get() as number | null;
