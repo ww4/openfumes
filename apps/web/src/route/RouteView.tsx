@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, getChargerRoute, getRoute, type Cached, type ChargerFilter } from '../api/client.js';
 import { findPlaces, type Place } from '../api/geocode.js';
 import { ChargerFilters } from '../charge/ChargerFilters.js';
-import { hasOf, TruckFilter } from '../map/TruckFilter.js';
+import { TruckNote } from '../map/TruckNote.js';
+import { hasOf } from '../truckMode.js';
 import { ChargerRow } from '../charge/ChargerRow.js';
 import { formatAge, formatDuration, formatMiles, unixNow } from '../format.js';
 import { currentPosition } from '../position.js';
@@ -16,7 +17,6 @@ interface Props {
   fuel: Fuel;
   /** Whether to show only stations that semis can use */
   trucks: boolean;
-  onTrucks: (trucks: boolean) => void;
   /** Set when looking for chargers instead of gas */
   charging: ChargerFilter | null;
   onFilter: (filter: ChargerFilter) => void;
@@ -37,7 +37,7 @@ async function locate({ text, place }: PlaceValue): Promise<Place> {
   return first;
 }
 
-export function RouteView({ fuel, trucks, onTrucks, charging, onFilter, onSelect, onSelectCharger, onReport, onResult }: Props) {
+export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelectCharger, onReport, onResult }: Props) {
   const [from, setFrom] = useState(EMPTY);
   const [to, setTo] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -115,7 +115,7 @@ export function RouteView({ fuel, trucks, onTrucks, charging, onFilter, onSelect
         <PlaceField label="To" value={to} onChange={setTo} />
         <button type="submit" className="button" disabled={busy}>{charging ? 'Find chargers' : 'Find gas'}</button>
       </form>
-      {charging ? <ChargerFilters filter={charging} onChange={onFilter} /> : <TruckFilter trucks={trucks} onChange={onTrucks} />}
+      {charging ? <ChargerFilters filter={charging} onChange={onFilter} /> : trucks && <TruckNote />}
 
       {error && <p className="error" role="alert">{error}</p>}
 

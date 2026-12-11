@@ -1,8 +1,8 @@
-import { FUELS } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import type { ReactNode } from 'react';
 import { EXTRA_FUELS, formatAge, FUEL_NAMES } from '../format.js';
 import { PotDetails } from '../pledge/PotDetails.js';
+import { fuelOrder } from '../truckMode.js';
 import { directionsUrl } from '../position.js';
 import { Address } from '../ui/Address.js';
 import { StationFacts } from './StationFacts.js';
@@ -10,6 +10,7 @@ import { NoPrice, Price } from '../ui/Price.js';
 
 interface Props {
   station: StationView;
+  trucks?: boolean;
   onReport: () => void;
   onPledge: () => void;
   /** Asks for the station's name, when there is something to ask */
@@ -20,7 +21,7 @@ interface Props {
   now: () => number;
 }
 
-export function StationSheet({ station, onReport, onPledge, onClose, now, children, facts }: Props) {
+export function StationSheet({ station, trucks = false, onReport, onPledge, onClose, now, children, facts }: Props) {
   const prices = station.prices.filter((p) => p.freshness !== 'expired');
   return (
     <section className="stack" aria-label={station.name}>
@@ -42,10 +43,10 @@ export function StationSheet({ station, onReport, onPledge, onClose, now, childr
       <PotDetails station={station} />
       {prices.length === 0 && <p>No reports yet</p>}
       <dl className="prices">
-        {FUELS.flatMap((fuel) => {
+        {fuelOrder(trucks).flatMap((fuel) => {
           const reported = prices.filter((p) => p.fuel === fuel);
           if (reported.length === 0) {
-            if (EXTRA_FUELS.includes(fuel) && !(fuel === 'def' && station.facilities?.def)) return [];
+            if (EXTRA_FUELS.includes(fuel) && !(fuel === 'def' && (station.facilities?.def ?? trucks))) return [];
             return (
               <div key={fuel} className="price-row none">
                 <dt>{FUEL_NAMES[fuel]}</dt>

@@ -101,3 +101,8 @@ test('a station known to sell DEF has a line for its price', () => {
   show({ ...base, facilities: { def: true } });
   expect(screen.getAllByText('No price')).toHaveLength(5);
 });
+
+test('in truck mode diesel and DEF come first', () => {
+  render(<StationSheet station={base} trucks onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+  expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual(['Diesel', 'DEF', 'Regular', 'Midgrade', 'Premium']);
+});

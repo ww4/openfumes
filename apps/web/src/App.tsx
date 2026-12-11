@@ -13,7 +13,6 @@ import { formatAge, FUEL_NAMES, unixNow } from './format.js';
 import { loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
 import type { Bbox } from './map/MapView.js';
 import { chargerMark, stationMark } from './map/marks.js';
-import { hasOf } from './map/TruckFilter.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
@@ -34,6 +33,8 @@ import { shareReport } from './report/share.js';
 import { ScanSign } from './report/ScanSign.js';
 import { RouteView } from './route/RouteView.js';
 import type { Scanned } from './scan/understand.js';
+import { fuelOrder, hasOf } from './truckMode.js';
+import { TruckIcon } from './ui/TruckIcon.js';
 import { loadSetting, saveSetting } from './settings.js';
 import { closeYouPage, useYouPage } from './address.js';
 import { Address } from './ui/Address.js';
@@ -207,9 +208,19 @@ export function App() {
     setOpen(null);
     setListing(false);
   };
-  const chooseTrucks = (on: boolean) => {
+  const chooseFuel = (value: string) => {
+    const picked = FUELS.find((f) => f === value);
+    if (picked) setFuel(picked);
+    setElectric(!picked);
+    if (!picked !== electric) setOpen(null);
+    saveSetting('fuel', value);
+  };
+  /** Truck mode starts with diesel. Leaving it goes back to the fuel from before. */
+  const chooseTrucks = (on: boolean, next = on ? 'diesel' : loadSetting('fuel-before-trucks')) => {
+    if (on) saveSetting('fuel-before-trucks', electric ? ELECTRIC : fuel);
     setTrucks(on);
     saveSetting('trucks', on ? 'yes' : 'no');
+    if (next) chooseFuel(next);
   };
   const report = (station: StationView) => setOpen({ kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
@@ -243,19 +254,20 @@ export function App() {
         {!panelOpen && (
           <button type="button" className="toggle" onClick={() => setListing(!listing)}>{listing ? 'Map' : 'List'}</button>
         )}
+        <button type="button" className="truck-mode" aria-pressed={trucks} aria-label="Truck mode" title="Truck mode: stations for semi trucks, diesel and DEF first" onClick={() => chooseTrucks(!trucks)}>
+          <TruckIcon />
+        </button>
         <label className="fuel">
           <span className="visually-hidden">Fuel</span>
           <select
             value={electric ? ELECTRIC : fuel}
             onChange={(e) => {
-              const picked = FUELS.find((f) => f === e.target.value);
-              if (picked) setFuel(picked);
-              setElectric(!picked);
-              if (!picked !== electric) setOpen(null);
-              saveSetting('fuel', e.target.value);
+              // There are no chargers for semis here.
+              if (trucks && e.target.value === ELECTRIC) chooseTrucks(false, ELECTRIC);
+              else chooseFuel(e.target.value);
             }}
           >
-            {FUELS.map((f) => <option key={f} value={f}>{FUEL_NAMES[f]}</option>)}
+            {fuelOrder(trucks).map((f) => <option key={f} value={f}>{FUEL_NAMES[f]}</option>)}
             <option value={ELECTRIC}>Electric</option>
           </select>
         </label>
@@ -272,9 +284,6 @@ export function App() {
             onMove={loadStations}
           />
         </Suspense>
-        {!electric && (
-          <button type="button" className="trucks-only" aria-pressed={trucks} onClick={() => chooseTrucks(!trucks)}>Semi trucks</button>
-        )}
         {loginEnded && (
           <div className="map-note" role="alert">
             <p>Your login has ended. Reports you have not sent are saved.</p>
@@ -313,6 +322,7 @@ export function App() {
         {open?.kind === 'station' && (
           <StationSheet
             station={refreshed(open.station)}
+            trucks={trucks}
             now={unixNow}
             onReport={() => report(refreshed(open.station))}
             onPledge={() => setOpen({ kind: 'pledge', station: open.station })}
@@ -331,7 +341,7 @@ export function App() {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? false} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? false} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
           </section>
         )}
         {open?.kind === 'pledge' && (
@@ -358,7 +368,7 @@ export function App() {
 
         {/* Kept while hidden, so opening a station does not lose the route. */}
         <div hidden={tab !== 'route' || open !== null}>
-          <RouteView fuel={fuel} trucks={trucks} onTrucks={chooseTrucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
+          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
         </div>
         {tab === 'profile' && !open && identity && (
           <Profile
@@ -385,7 +395,7 @@ export function App() {
           <ChargerList here={here} isDevice={isDevice} filter={filter} onFilter={setFilter} onSelect={showCharger} />
         )}
         {tab === 'map' && !open && here && !electric && (
-          <NearbyList here={here} isDevice={isDevice} fuel={fuel} trucks={trucks} onTrucks={chooseTrucks} version={version} onSelect={showStation} onReport={report} />
+          <NearbyList here={here} isDevice={isDevice} fuel={fuel} trucks={trucks} version={version} onSelect={showStation} onReport={report} />
         )}
       </aside>
 

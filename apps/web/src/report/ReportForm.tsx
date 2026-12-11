@@ -1,4 +1,4 @@
-import { FUELS, formatMills, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
+import { formatMills, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -7,6 +7,7 @@ import type { Identity } from '../identity/identity.js';
 import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES } from '../format.js';
 import type { ReportDraft } from '../outbox/outbox.js';
 import { currentPosition, distanceM } from '../position.js';
+import { fuelOrder } from '../truckMode.js';
 import { sameStreet } from '../scan/receipt.js';
 import type { Scanned } from '../scan/understand.js';
 import { whenSeen } from '../scan/when.js';
@@ -26,6 +27,8 @@ interface Props {
   station: StationView;
   /** The fuel chosen in the app */
   selectedFuel: Fuel;
+  /** Whether diesel and DEF come first */
+  trucks?: boolean;
   /** Whether the person has a Nostr account to post to */
   canShare: boolean;
   /** Who the person is, for getting passes */
@@ -62,12 +65,12 @@ interface Paid extends Seen {
   explained: boolean | null;
 }
 
-export function ReportForm({ station, selectedFuel, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = false }: Props) {
+export function ReportForm({ station, selectedFuel, trucks = false, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = false }: Props) {
   const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   // Shown from the start when the station is known to sell them.
   const [extras, setExtras] = useState<readonly Fuel[]>(() =>
-    EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel) || (fuel === 'def' && station.facilities?.def)),
+    EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel) || (fuel === 'def' && (station.facilities?.def ?? trucks))),
   );
   const [share, setShare] = useState(() => loadSetting('share') === 'yes');
   const [anonymous, setAnonymous] = useState(false);
@@ -166,7 +169,7 @@ export function ReportForm({ station, selectedFuel, canShare, identity = null, o
     const prices: PriceLine[] = [];
     const found: typeof errors = {};
     let observedAt = now();
-    for (const fuel of FUELS) {
+    for (const fuel of fuelOrder(trucks)) {
       const field = fields[fuel];
       if (!field?.text.trim()) continue;
       const check = validatePriceInput(field.text, station.estimate[fuel] ?? null);
@@ -235,7 +238,7 @@ export function ReportForm({ station, selectedFuel, canShare, identity = null, o
         </section>
       )}
       <p className="muted">Fill in the prices you can see. Leave the rest empty.</p>
-      {FUELS.filter((fuel) => !EXTRA_FUELS.includes(fuel) || extras.includes(fuel)).map((fuel) => {
+      {fuelOrder(trucks).filter((fuel) => !EXTRA_FUELS.includes(fuel) || extras.includes(fuel)).map((fuel) => {
         const field = fields[fuel] ?? { text: '', cash: false };
         const error = errors[fuel];
         const current = station.prices.find((p) => p.fuel === fuel && p.payment === (field.cash ? 'cash' : 'credit'));

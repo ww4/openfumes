@@ -20,7 +20,7 @@ function server(route: () => Response | Promise<Response>, geocode: () => Respon
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/v1/route') ? route() : geocode())));
 }
 const view = (props: Partial<Parameters<typeof RouteView>[0]> = {}) => (
-  <RouteView fuel="regular" trucks={false} onTrucks={() => {}} charging={null} onFilter={() => {}} onSelect={() => {}} onSelectCharger={() => {}} onReport={() => {}} onResult={() => {}} {...props} />
+  <RouteView fuel="regular" trucks={false} charging={null} onFilter={() => {}} onSelect={() => {}} onSelectCharger={() => {}} onReport={() => {}} onResult={() => {}} {...props} />
 );
 async function search(props: Parameters<typeof view>[0] = {}) {
   const user = userEvent.setup();

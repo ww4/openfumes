@@ -11,11 +11,10 @@ const station = (n: number, lat: number, mills?: number): StationView => ({
 const stations = [station(1, 38.6, 2899), station(2, 38.51), station(3, 38.45, 3099), station(4, 38.53)];
 
 function show(trucks = false) {
-  const onTrucks = vi.fn();
   const onReport = vi.fn();
   const onSelect = vi.fn();
-  render(<NearbyList here={[-89.8, 38.5]} isDevice fuel="regular" trucks={trucks} onTrucks={onTrucks} version={0} onSelect={onSelect} onReport={onReport} />);
-  return { onReport, onSelect, onTrucks, user: userEvent.setup() };
+  render(<NearbyList here={[-89.8, 38.5]} isDevice fuel="regular" trucks={trucks} version={0} onSelect={onSelect} onReport={onReport} />);
+  return { onReport, onSelect, user: userEvent.setup() };
 }
 const names = () => screen.getAllByRole('listitem').map((li) => /Stop \d/.exec(li.textContent ?? '')?.[0]);
 
@@ -55,10 +54,8 @@ test('looks further out where there are few stations', async () => {
 test('can list only stations for semi trucks, and says that some are missing', async () => {
   const fetch = vi.fn(async (_url: string) => Response.json([]));
   vi.stubGlobal('fetch', fetch);
-  const { user, onTrucks } = show(true);
+  show(true);
   await screen.findByText('No truck stops found within about 25 miles.');
   expect(fetch.mock.calls.every(([url]) => String(url).endsWith('&has=trucks'))).toBe(true);
-  expect(screen.getByText(/Some truck stops are not marked yet/)).toBeTruthy();
-  await user.click(screen.getByRole('checkbox', { name: 'Only stations for semi trucks' }));
-  expect(onTrucks).toHaveBeenCalledWith(false);
+  expect(screen.getByText(/If one is missing/)).toBeTruthy();
 });

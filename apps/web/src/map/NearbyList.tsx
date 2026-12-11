@@ -7,7 +7,8 @@ import { direction } from '../position.js';
 import { bestPrice } from '../prices.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { StationRow } from '../ui/StationRow.js';
-import { hasOf, TruckFilter } from './TruckFilter.js';
+import { hasOf } from '../truckMode.js';
+import { TruckNote } from './TruckNote.js';
 
 const MAX_ROWS = 50;
 type Sort = 'distance' | 'price';
@@ -20,7 +21,6 @@ interface Props {
   fuel: Fuel;
   /** Whether to list only stations that semis can use */
   trucks: boolean;
-  onTrucks: (trucks: boolean) => void;
   /** Changes when prices may have */
   version: number;
   onSelect: (station: StationView) => void;
@@ -28,7 +28,7 @@ interface Props {
 }
 
 /** Stations around a point, nearest or cheapest first. */
-export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, onSelect, onReport }: Props) {
+export function NearbyList({ here, isDevice, fuel, trucks, version, onSelect, onReport }: Props) {
   const [found, setFound] = useState<Awaited<ReturnType<typeof nearestStations>> | 'failed' | null>(null);
   const [sort, setSort] = useState<Sort>(() => (loadSetting('sort') === 'price' ? 'price' : 'distance'));
   const [lon, lat] = here;
@@ -63,7 +63,7 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
           </select>
         </label>
       </header>
-      <TruckFilter trucks={trucks} onChange={onTrucks} />
+      {trucks && <TruckNote />}
       {found.fromCache && <p className="notice">Showing saved prices from {formatAge(found.fetchedAt, unixNow())}.</p>}
       {rows.length === 0 && <p>{trucks ? 'No truck stops found within about 25 miles.' : 'No stations within about 25 miles.'}</p>}
       <ol className="rows">
