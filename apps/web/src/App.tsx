@@ -31,7 +31,7 @@ import { FacilitiesForm } from './report/FacilitiesForm.js';
 import { NameStation } from './report/NameStation.js';
 import { ReportForm } from './report/ReportForm.js';
 import { shareReport } from './report/share.js';
-import { ScanSign } from './report/ScanSign.js';
+import { ScanSign, type Found } from './report/ScanSign.js';
 import { RouteView } from './route/RouteView.js';
 import type { Scanned } from './scan/understand.js';
 import { fuelOrder, hasOf } from './truckMode.js';
@@ -56,8 +56,8 @@ const NEAR_DEVICE_M = 8000;
 /** What the panel shows on top of the current tab */
 type Open =
   | { kind: 'station' | 'pledge'; station: StationView }
-  | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: boolean }
-  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick' } | null;
+  | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: Found }
+  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | null;
 
 export function App() {
   const [tab, setTab] = useState<Tab>('map');
@@ -343,7 +343,7 @@ export function App() {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? false} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
           </section>
         )}
         {open?.kind === 'pledge' && (
@@ -364,7 +364,7 @@ export function App() {
               <h2>Which station?</h2>
               <button type="button" className="link" onClick={() => setOpen(null)}>Cancel</button>
             </header>
-            <ScanSign onPick={(station, scanned, found) => setOpen({ kind: 'report', station, scanned, found })} />
+            <ScanSign auto={!open.manual} onPick={(station, scanned, found) => setOpen({ kind: 'report', station, scanned, found })} />
           </section>
         )}
 

@@ -42,8 +42,10 @@ interface Props {
   scan?: (photo: Blob) => Promise<Scanned>;
   /** A photo that was read before the station was known */
   scanned?: Scanned | null;
-  /** Whether the app chose the station, from where that photo was taken */
-  found?: boolean;
+  /** How the app chose the station, if it did: from where that photo was taken, or because the person is there */
+  found?: 'photo' | 'here' | null;
+  /** Choose another station than the one the app chose */
+  onOtherStation?: () => void;
 }
 
 interface Field {
@@ -65,7 +67,7 @@ interface Paid extends Seen {
   explained: boolean | null;
 }
 
-export function ReportForm({ station, selectedFuel, trucks = false, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = false }: Props) {
+export function ReportForm({ station, selectedFuel, trucks = false, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation }: Props) {
   const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   // Shown from the start when the station is known to sell them.
@@ -223,7 +225,12 @@ export function ReportForm({ station, selectedFuel, trucks = false, canShare, id
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      {found && <p className="notice">The app chose this station from where the photo was taken. If it is another one, cancel and choose it.</p>}
+      {found && (
+        <p className="notice">
+          {found === 'here' ? 'You are at this station, so the app chose it.' : 'The app chose this station from where the photo was taken.'}{' '}
+          {onOtherStation ? <button type="button" className="link" onClick={onOtherStation}>Choose another station</button> : 'If it is another one, cancel and choose it.'}
+        </p>
+      )}
       {awayM > FAR_M && !early && <p className="warning" role="status">Is this the right station? You are {formatMiles(awayM)} away.</p>}
       {otherStreet && <p className="warning" role="status">Is this the right station? Your receipt says {otherStreet}.</p>}
       <ScanPhoto key={first} hint="Of the pump, your receipt, or one after the other. Photos are read on this device and never sent." driving={driving} first={first} onScanned={takeIn} scan={scan} />

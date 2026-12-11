@@ -10,13 +10,17 @@ import { StationPicker } from './StationPicker.js';
 import { useTrail } from './useTrail.js';
 
 interface Props {
-  /** `found` says that the app chose the station, from where the photo was taken */
-  onPick: (station: StationView, scanned: Scanned | null, found: boolean) => void;
+  /** `found` says how the app chose the station, if it did: from where a photo was taken, or because the person is there */
+  onPick: (station: StationView, scanned: Scanned | null, found: Found) => void;
+  /** Whether to choose the station the person is at without asking. False once they said it is another one. */
+  auto?: boolean;
   scan?: (photo: Blob) => Promise<Scanned>;
 }
 
 /** Choose a station to report on, or take a photo of a sign and let the app find the station. */
-export function ScanSign({ onPick, scan }: Props) {
+export type Found = 'photo' | 'here' | null;
+
+export function ScanSign({ onPick, scan, auto = false }: Props) {
   const { trail, driving } = useTrail();
   const [scanned, setScanned] = useState<Scanned | null>(null);
   const [choices, setChoices] = useState<NearbyStation[] | null>(null);
@@ -32,7 +36,7 @@ export function ScanSign({ onPick, scan }: Props) {
     const near = at ? await nearestStations(at).then((r) => r.stations, () => []) : [];
     const { sure, choices: options } = findStation(near, photo.kind === 'sign' ? photo.words : []);
     if (sure) {
-      onPick(sure.station, kept, true);
+      onPick(sure.station, kept, 'photo');
       return '';
     }
     if (options.length === 0) return 'Read the prices. The photo does not say where it was taken, so choose the station.';
@@ -48,7 +52,7 @@ export function ScanSign({ onPick, scan }: Props) {
           <ul className="picker">
             {choices.map(({ station, awayM }) => (
               <li key={station.id}>
-                <button type="button" onClick={() => onPick(station, scanned, false)}>
+                <button type="button" onClick={() => onPick(station, scanned, null)}>
                   <span>{station.name}</span>
                   <span className="muted">{formatMiles(awayM)} from the photo</span>
                 </button>
@@ -58,7 +62,7 @@ export function ScanSign({ onPick, scan }: Props) {
           <button type="button" className="link" onClick={() => setChoices(null)}>Another station</button>
         </>
       ) : (
-        <StationPicker onPick={(station) => onPick(station, scanned, false)} />
+        <StationPicker onPick={(station) => onPick(station, scanned, null)} onAtStation={auto && !scanned ? (station) => onPick(station, null, 'here') : undefined} />
       )}
     </>
   );

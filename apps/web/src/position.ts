@@ -1,13 +1,13 @@
 import type { LonLat } from '@openfumes/scorer/views';
 
-/** The device's position. Rejects when it is refused or unavailable. */
-export function currentPosition(): Promise<LonLat> {
+/** The device's position. Rejects when it is refused or unavailable. `fresh` asks for a recent, precise one, at some cost in time. */
+export function currentPosition(fresh = false): Promise<LonLat> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('No geolocation'));
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve([coords.longitude, coords.latitude]),
       reject,
-      { timeout: 10_000, maximumAge: 60_000 },
+      fresh ? { timeout: 10_000, maximumAge: 10_000, enableHighAccuracy: true } : { timeout: 10_000, maximumAge: 60_000 },
     );
   });
 }

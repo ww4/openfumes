@@ -269,7 +269,7 @@ describe('photos', () => {
   });
 
   test('a photo read before the station was known fills in the form at once', () => {
-    render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => NOW} scanned={sign(3099)} found />);
+    render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => NOW} scanned={sign(3099)} found="photo" />);
     expect(value('Regular')).toBe('3.09');
     expect(screen.getByText(/Read 1 price from the sign/)).toBeTruthy();
     expect(screen.getByText(/The app chose this station/)).toBeTruthy();
@@ -280,4 +280,13 @@ test('DEF has a field from the start where the station is known to sell it', () 
   setup(false, { ...station, facilities: { def: true } });
   expect(screen.getByLabelText('DEF')).toBeTruthy();
   expect(screen.queryByLabelText('E85')).toBeNull();
+});
+
+test('a station chosen because the person is there can be swapped for another', async () => {
+  const other = vi.fn();
+  const user = userEvent.setup();
+  render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => 1796850000} found="here" onOtherStation={other} />);
+  expect(screen.getByText(/You are at this station/)).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Choose another station' }));
+  expect(other).toHaveBeenCalled();
 });

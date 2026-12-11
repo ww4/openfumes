@@ -44,7 +44,7 @@ test('a photo of a sign finds its station, and where it was taken goes no furthe
   await vi.waitFor(() => expect(onPick).toHaveBeenCalledOnce());
   const [picked, scanned, found] = onPick.mock.calls[0]!;
   expect(picked.name).toBe('Shell');
-  expect(found).toBe(true);
+  expect(found).toBe('photo');
   expect(scanned).toMatchObject({ kind: 'sign', at: null, words: [] });
 });
 
@@ -53,7 +53,7 @@ test('with two stations at the crossing, it asks', async () => {
   await user.upload(screen.getByLabelText('Choose a photo'), photo());
   expect(await screen.findByText(/Which station are they from/)).toBeTruthy();
   await user.click(screen.getByRole('button', { name: /^BP/ }));
-  expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ name: 'BP' }), expect.objectContaining({ kind: 'sign' }), false);
+  expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ name: 'BP' }), expect.objectContaining({ kind: 'sign' }), null);
 });
 
 test('without a place in the photo, the person chooses', async () => {

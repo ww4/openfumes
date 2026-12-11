@@ -5,11 +5,19 @@ import { formatMiles } from '../format.js';
 import { currentPosition } from '../position.js';
 
 const COUNT = 10;
+/** Nearer than this, the person is at the station: on its forecourt, or passing its sign. */
+export const AT_STATION_M = 150;
 
 type State = { step: 'locating' } | { step: 'no-position' } | { step: 'failed' } | { step: 'ready'; stations: NearbyStation[] };
 
+interface Props {
+  onPick: (station: StationView) => void;
+  /** Given when the person is at a station, which is then chosen without asking */
+  onAtStation?: (station: StationView) => void;
+}
+
 /** The stations nearest to the device, for choosing which one to report on. */
-export function StationPicker({ onPick }: { onPick: (station: StationView) => void }) {
+export function StationPicker({ onPick, onAtStation }: Props) {
   const [state, setState] = useState<State>({ step: 'locating' });
 
   useEffect(() => {
@@ -18,12 +26,15 @@ export function StationPicker({ onPick }: { onPick: (station: StationView) => vo
     void (async () => {
       let here;
       try {
-        here = await currentPosition();
+        here = await currentPosition(onAtStation !== undefined);
       } catch {
         return update({ step: 'no-position' });
       }
       try {
-        update({ step: 'ready', stations: (await nearestStations(here)).stations.slice(0, COUNT) });
+        const stations = (await nearestStations(here)).stations.slice(0, COUNT);
+        const nearest = stations[0];
+        if (current && onAtStation && nearest && nearest.awayM <= AT_STATION_M) return onAtStation(nearest.station);
+        update({ step: 'ready', stations });
       } catch {
         update({ step: 'failed' });
       }
