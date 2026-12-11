@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { createSign, generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeLoginCheck } from './beta/access.mjs';
+import { makeNotifier } from './beta/notify.mjs';
 
 const NOW = 1796850000;
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -37,4 +41,53 @@ test('lets nobody else in', async () => {
   };
   for (const [why, value] of Object.entries(refused)) assert.equal(await whoIs(value), null, why);
   assert.equal(asked.length, 1);
+});
+
+function notifier(over = {}) {
+  const file = join(mkdtempSync(join(tmpdir(), 'openfumes-beta-')), 'notified.json');
+  const state = { mails: [], answer: { success: true }, requests: [], feedback: [] };
+  const make = () => makeNotifier({
+    account: 'a', token: 't', from: 'notify@example.org', to: 'owner@example.org', file, page: 'https://admin.example.org',
+    lists: { requests: () => state.requests, feedback: () => state.feedback },
+    fetch: async (url, { body }) => { state.mails.push(JSON.parse(body)); return { json: async () => state.answer }; }, ...over,
+  });
+  return { state, make };
+}
+
+test('emails what is new once, also after a restart', async () => {
+  const { state, make } = notifier();
+  const first = make();
+  await first.check();
+  assert.equal(state.mails.length, 0);
+  state.requests.push({ email: 'a@example.com', area: 'Springfield' });
+  state.feedback.push({ message: 'Slow map', contact: 'npub1x', device: 'Phone' }, { message: 'Nice', contact: '', device: '' });
+  await first.check();
+  await make().check();
+  assert.equal(state.mails.length, 1);
+  const [{ to, from, subject, text }] = state.mails;
+  assert.deepEqual([to, from.address, subject], ['owner@example.org', 'notify@example.org', 'OpenFumes: 2 new feedback messages, 1 new beta request']);
+  for (const part of ['Slow map', 'npub1x', 'Nice', 'a@example.com, Springfield', 'https://admin.example.org']) assert.ok(text.includes(part), part);
+});
+
+test('an email that fails is tried again, and the page can say why', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { state, make } = notifier();
+  const it = make();
+  state.requests.push({ email: 'a@example.com', area: '' });
+  state.answer = { success: false, errors: [{ message: 'not verified' }] };
+  await it.check();
+  assert.equal(it.problem(), 'Cloudflare: not verified');
+  state.answer = { success: true };
+  await it.check();
+  assert.equal(it.problem(), null);
+  assert.equal(state.mails.length, 2);
+});
+
+test('without an address it sends nothing and says so', async () => {
+  const { state, make } = notifier({ to: undefined });
+  state.requests.push({ email: 'a@example.com', area: '' });
+  const it = make();
+  await it.check();
+  assert.equal(state.mails.length, 0);
+  assert.match(it.problem(), /No address/);
 });

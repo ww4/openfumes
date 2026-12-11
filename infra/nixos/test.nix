@@ -105,6 +105,17 @@ pkgs.testers.runNixOSTest {
         machine.succeed("curl -fsS -d '{\"email\":\"new@example.com\"}' http://127.0.0.1:8081/request")
         assert emails(post("restore", "asked@example.com")["waiting"]) == ["asked@example.com", "new@example.com"]
 
+    with subtest("feedback from the app arrives on the page and by email, once"):
+        machine.succeed("curl -fsS -d '{\"message\":\"The map is slow\",\"contact\":\"npub1x\",\"device\":\"Phone\"}' http://127.0.0.1:8080/feedback")
+        machine.wait_until_succeeds("grep 'The map is slow' /run/mail.jsonl", timeout=90)
+        machine.succeed("grep new@example.com /run/mail.jsonl")
+        mail = [json.loads(l) for l in machine.succeed("cat /run/mail.jsonl").splitlines()]
+        assert all(m["to"] == "owner@example.com" for m in mail), mail
+        assert sum("The map is slow" in m["text"] for m in mail) == 1, mail
+        seen = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
+        assert seen["emailProblem"] is None and [f["message"] for f in seen["feedback"]] == ["The map is slow"], seen
+        machine.succeed("stat -c %a /var/lib/openfumes-beta/feedback.jsonl | grep 640")
+
     with subtest("it makes its nightly copy, and all of it comes back after a restart"):
         machine.succeed("systemctl start openfumes-backup && ls /var/lib/openfumes-backup/*/events.jsonl.gz")
         machine.shutdown()

@@ -1,15 +1,18 @@
-// The page for approving beta testers. Run by openfumes-admin.service, reached only through Cloudflare Access.
+// The page for approving beta testers and reading their feedback. Run by openfumes-admin.service, reached only through Cloudflare Access.
 // Approving someone adds them to the Access group whose members may open the app. Cloudflare holds that list, so a
 // change made there shows here too.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
+import { makeNotifier } from './notify.mjs';
 
 const { env } = process;
 const need = (name) => env[name] || (() => { throw new Error(`${name} is not set`); })();
 const PORT = Number(env.PORT || 4191);
 const REQUESTS = need('REQUESTS_FILE');
+const FEEDBACK = need('FEEDBACK_FILE');
 const DECLINED = need('DECLINED_FILE');
+const DONE = need('DONE_FILE');
 const APP_URL = need('APP_URL');
 const VERSION = env.VERSION || 'unknown';
 const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[^\s@<>"',;:\\()[\]]{2,}$/;
@@ -19,6 +22,12 @@ const testers = makeTesters({ account: need('CF_ACCOUNT_ID'), token: need('CF_AP
 
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '').split('\n').flatMap((line) => {
   try { return [JSON.parse(line)]; } catch { return []; /* a blank or half-written line */ }
+});
+
+const notifier = makeNotifier({
+  account: need('CF_ACCOUNT_ID'), token: need('CF_API_TOKEN'), from: need('NOTIFY_FROM'), to: env.NOTIFY_TO, api: env.CF_API,
+  file: need('NOTIFIED_FILE'), page: env.ADMIN_URL,
+  lists: { requests: () => read(REQUESTS), feedback: () => read(FEEDBACK) },
 });
 
 async function overview() {
@@ -33,8 +42,16 @@ async function overview() {
     waiting: left.filter((r) => !declined.get(r.email.toLowerCase())),
     approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '' })),
     declined: left.filter((r) => declined.get(r.email.toLowerCase())),
+    feedback: withDone(read(FEEDBACK)),
+    emailProblem: notifier.problem(),
     appUrl: APP_URL, version: VERSION,
   };
+}
+
+/** The newest word counts here too. */
+function withDone(feedback) {
+  const done = new Map(read(DONE).map((d) => [d.id, d.done]));
+  return feedback.map((f) => ({ ...f, done: done.get(f.id) === true }));
 }
 
 const mark = (email, declined) => appendFileSync(DECLINED, `${JSON.stringify({ at: new Date().toISOString(), email, declined })}\n`, { mode: 0o600, flush: true });
@@ -44,6 +61,7 @@ const actions = {
   decline: async (email) => mark(email, true),
   restore: async (email) => mark(email, false),
 };
+const setDone = (id, done) => appendFileSync(DONE, `${JSON.stringify({ at: new Date().toISOString(), id, done })}\n`, { mode: 0o600, flush: true });
 
 const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css']]
   .map(([path, name, type]) => [path, { type, body: readFileSync(new URL(name, import.meta.url)) }]));
@@ -62,13 +80,20 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && files[req.url]) return answer(200, files[req.url].body, files[req.url].type);
     if (req.method === 'GET' && req.url === '/list') return answer(200, await overview());
     const act = req.method === 'POST' && Object.hasOwn(actions, req.url.slice(1)) ? actions[req.url.slice(1)] : null;
-    if (!act) return answer(404, { error: 'Not found' });
+    const finish = req.method === 'POST' && (req.url === '/done' || req.url === '/reopen');
+    if (!act && !finish) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
     for await (const chunk of req) if ((body += chunk).length > 1000) return answer(413, { error: 'Too long' });
-    let email;
-    try { email = JSON.parse(body).email; } catch { /* refused below */ }
+    let sent;
+    try { sent = JSON.parse(body); } catch { /* refused below */ }
+    if (finish) {
+      if (!read(FEEDBACK).some((f) => f.id === sent?.id)) return answer(400, { error: 'There is no such feedback' });
+      setDone(sent.id, req.url === '/done');
+      return answer(200, await overview());
+    }
+    let email = sent?.email;
     if (typeof email !== 'string' || email.length > 200 || !EMAIL.test(email = email.trim())) return answer(400, { error: 'That is not an email address' });
     await act(email);
     return answer(200, await overview());
@@ -76,4 +101,7 @@ createServer(async (req, res) => {
     if (!(error instanceof CloudflareError)) console.error(error);
     return answer(502, { error: error instanceof CloudflareError ? `Cloudflare: ${error.message}` : 'Something went wrong. See the log' });
   }
-}).listen(PORT, '127.0.0.1', () => console.log('Ready'));
+}).listen(PORT, '127.0.0.1', () => {
+  console.log('Ready');
+  notifier.start();
+});

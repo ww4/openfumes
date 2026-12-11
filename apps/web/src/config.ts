@@ -14,6 +14,8 @@ export const config = {
   geocoderUrl: env.VITE_GEOCODER_URL || 'https://photon.komoot.io/api/',
   /** The app's public address, linked from posts. Left out of posts when the public cannot open it. */
   publicUrl: env.VITE_PUBLIC_URL || null,
+  /** Whether the server takes feedback at /feedback */
+  feedback: env.VITE_FEEDBACK === 'yes',
   /** Where this deployment's source code can be downloaded. The AGPL requires offering it. */
   sourceUrl: env.VITE_SOURCE_URL || null,
 };

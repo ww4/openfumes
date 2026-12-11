@@ -1,0 +1,22 @@
+name: Something does not work
+description: A bug in the app or the server
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out keys, wallet links, receipts and where you live.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and browser
+      placeholder: Pixel 8, Chrome

@@ -81,6 +81,18 @@ in
       default = "OpenFumes testers";
       description = "The Cloudflare Access group of the people who may open the app.";
     };
+    admin.url = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "https://[a-z0-9.-]+");
+      default = null;
+      example = "https://admin.example.org";
+      description = "The address of the admin page, for the link in emails.";
+    };
+    admin.from = lib.mkOption {
+      type = lib.types.str;
+      default = "notify@${lib.removePrefix "https://" cfg.publicUrl}";
+      defaultText = lib.literalMD "`notify@` and the host of `publicUrl`";
+      description = "The sender of the emails about new requests and feedback. Its domain must be in the Cloudflare account, with Email Routing on.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -145,7 +157,7 @@ in
       openfumes-beta = {
         description = "OpenFumes requests for beta access";
         wantedBy = [ "multi-user.target" ];
-        environment = { NODE_ENV = "production"; PORT = "4190"; REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl"; };
+        environment = { NODE_ENV = "production"; PORT = "4190"; REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl"; FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl"; };
         serviceConfig = hardened // {
           User = "openfumes-beta";
           ExecStart = "${node} --max-old-space-size=48 ${../splash/server/requests.mjs}";
@@ -165,6 +177,11 @@ in
           NODE_ENV = "production";
           PORT = "4191";
           REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl";
+          FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl";
+          DONE_FILE = "${state}/openfumes-admin/done.jsonl";
+          NOTIFIED_FILE = "${state}/openfumes-admin/notified.json";
+          NOTIFY_FROM = cfg.admin.from;
+          ADMIN_URL = lib.mkIf (cfg.admin.url != null) cfg.admin.url;
           DECLINED_FILE = "${state}/openfumes-admin/declined.jsonl";
           APP_URL = cfg.appUrl;
           ACCESS_GROUP = cfg.admin.group;

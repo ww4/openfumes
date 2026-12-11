@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>OpenFumes testers</title>
+<title>OpenFumes beta</title>
 <link rel="stylesheet" href="admin.css">
 <script src="admin.js" type="module"></script>
 </head>
 <body>
-<header><h1>Beta testers</h1></header>
+<header><h1>OpenFumes beta</h1></header>
 <main>
 <p id="message" role="status" hidden></p>
+<p id="email-problem" class="bad" hidden></p>
+<section><h2>Feedback <span id="feedback-count"></span></h2><ul id="feedback"></ul>
+  <details><summary>Done <span id="done-count"></span></summary><ul id="done"></ul></details></section>
 <section><h2>Waiting <span id="waiting-count"></span></h2><ul id="waiting"></ul></section>
 <section>
   <h2>Can open the app <span id="approved-count"></span></h2>

@@ -7,7 +7,7 @@ DynamicUser=true
 StateDirectory=openfumes-beta
 StateDirectoryMode=0700
 UMask=0077
-Environment=NODE_ENV=production REQUESTS_FILE=/var/lib/openfumes-beta/requests.jsonl PORT=4190
+Environment=NODE_ENV=production REQUESTS_FILE=/var/lib/openfumes-beta/requests.jsonl FEEDBACK_FILE=/var/lib/openfumes-beta/feedback.jsonl PORT=4190
 ExecStart=/opt/openfumes/bin/node --max-old-space-size=48 /opt/openfumes-splash/requests.mjs
 Restart=on-failure
 RestartSec=5

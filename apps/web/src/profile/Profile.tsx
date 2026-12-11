@@ -9,6 +9,7 @@ import { Person } from '../ui/Person.js';
 import { Verified } from '../ui/Verified.js';
 import { WalletSettings } from '../wallet/WalletSettings.js';
 import { EarlierKeys } from './EarlierKeys.js';
+import { Feedback } from './Feedback.js';
 import { Leaderboard } from './Leaderboard.js';
 import { LightningAddress } from './LightningAddress.js';
 import { SignerApp } from './SignerApp.js';
@@ -84,6 +85,8 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
       ) : (
         <KeyBackup onIdentity={onIdentity} />
       )}
+
+      <Feedback />
 
       <h2>About</h2>
       <p>OpenFumes has no ads, and we don't follow you around. We don't save your searches or your trips. Anyone can copy the data and run their own.</p>

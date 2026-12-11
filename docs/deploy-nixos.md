@@ -43,11 +43,22 @@ The admin page lists who asked on the splash page. Approving someone adds them t
 To set it up:
 
 1. In Cloudflare, make an Access application for the admin page's address, with a policy that allows only you. Do this before giving the tunnel that address. Copy its Application Audience (AUD) tag.
-2. Make an API token with only the account permission **Access: Groups Edit**.
+2. Make an API token with only the account permission **Access: Groups Edit**, and **Email Sending: Edit** for [emails](#feedback-from-testers).
 3. In the container, run `openfumes-admin-setup`. It asks for the account ID, the team name, the AUD tag, your own email and the token, checks them with Cloudflare, and makes the group `OpenFumes testers`.
 4. In the app's Access policy, include that group.
 
 The page checks Cloudflare's signature on every request, so it cannot be reached around the login. The token can change every Access group in the account, so use an account where that is acceptable.
+
+## Feedback from testers
+
+The app has a form under **You**. What people write is kept in `/var/lib/openfumes-beta/feedback.jsonl` and shows on the admin page. Nothing in the app says who wrote it, unless they give a way to reach them.
+
+New feedback and new requests for access also come by email, at most one a minute. Emails go through Cloudflare to your own address, which is free:
+
+1. In Cloudflare, switch on Email Routing for the domain, and add and confirm your own address as a destination address.
+2. Give the admin page's API token a second account permission, **Email Sending: Edit**.
+
+If emails do not go out, the admin page says why. Nothing is lost, and they are tried again every minute.
 
 ## When something is wrong
 

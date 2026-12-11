@@ -9,6 +9,7 @@
     enable = true;
     publicUrl = "https://openfumes.org";
     appUrl = "https://app.openfumes.org";
+    admin.url = "https://admin.openfumes.org";
   };
 
   services.comin = {

@@ -49,6 +49,18 @@ async function request<T>(path: string, body?: object): Promise<Cached<T>> {
   }
 }
 
+/** Write to whoever runs this copy. Throws when it did not arrive. */
+export async function sendFeedback(feedback: { message: string; contact: string; device: string }): Promise<void> {
+  const res = await fetch(`${config.apiUrl}/feedback`, {
+    method: 'POST',
+    body: JSON.stringify(feedback),
+    headers: { 'content-type': 'application/json', ...(config.apiUrl === '' && ASK_FOR_401) },
+    signal: AbortSignal.timeout(20_000),
+  });
+  setLoginEnded(res.status === 401);
+  if (!res.ok) throw new Error(`The server answered ${res.status}`);
+}
+
 /** Boxes are widened to a tenth of a degree, so small pans ask the same question and can be answered offline. */
 function widen([west, south, east, north]: Bbox): string {
   const down = (n: number) => Math.floor(n * 10 + 1e-6) / 10;

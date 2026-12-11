@@ -1,6 +1,6 @@
 // Stands in for Cloudflare in the test: the keys of an Access team, and its groups. Writes a valid login to /run/login.
 import { createSign, generateKeyPairSync } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 
 const { AUD, TEAM } = process.env;
@@ -17,6 +17,10 @@ createServer({ key: readFileSync('cf.key'), cert: readFileSync('cf.crt') }, asyn
   if (req.headers.authorization !== `Bearer ${'t'.repeat(40)}`) return answer({ success: false, errors: [{ message: 'Authentication error' }] });
   let body = '';
   for await (const chunk of req) body += chunk;
+  if (req.url.endsWith('/email/sending/send')) {
+    appendFileSync('mail.jsonl', `${body}\n`);
+    return answer({ success: true, result: {} });
+  }
   if (req.method === 'POST') groups.push({ id: 'g1', exclude: [], require: [], ...JSON.parse(body) });
   if (req.method === 'PUT') groups = groups.map((g) => (req.url.endsWith(`/${g.id}`) ? { id: g.id, ...JSON.parse(body) } : g));
   writeFileSync('group.json', JSON.stringify(groups));

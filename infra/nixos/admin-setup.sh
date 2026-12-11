@@ -14,11 +14,11 @@ account='' team='' audience='' first='' token=''
 ask account "Cloudflare account ID" '^[0-9a-f]{32}$'
 ask team "Access team name, the part before .cloudflareaccess.com" '^[a-z0-9-]+$'
 ask audience "Application Audience (AUD) tag of the admin page" '^[0-9a-f]{64}$'
-ask first "Your own email, the group's first member" '^[^@]+@[^@]+\.[^@]+$'
+ask first "Your own email. You are the first tester, and emails about requests and feedback go here" '^[^@]+@[^@]+\.[^@]+$'
 ask token "API token" '^[A-Za-z0-9_-]{30,200}$' hidden
 file=$secrets/admin.env
 trap 'rm -f "$file.tmp"' EXIT
-printf '%s=%s\n' CF_ACCOUNT_ID "$account" ACCESS_TEAM "$team" ACCESS_AUD "$audience" CF_API_TOKEN "$token" > "$file.tmp"
+printf '%s=%s\n' CF_ACCOUNT_ID "$account" ACCESS_TEAM "$team" ACCESS_AUD "$audience" CF_API_TOKEN "$token" NOTIFY_TO "$first" > "$file.tmp"
 ACCESS_GROUP=$group FIRST=$first "$node" --env-file="$file.tmp" "$package/infra/beta/setup.mjs" || refuse "Cloudflare did not accept it, and nothing was changed here"
 mv "$file.tmp" "$file"
 systemctl restart openfumes-admin

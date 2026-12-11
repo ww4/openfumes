@@ -23,7 +23,7 @@ trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
 
 # The public copy's own build, since its address is built in, and so is where its source code is. Running a changed
 # copy? Then the AGPL asks you to point SOURCE_URL at yours.
-VITE_PUBLIC_URL=$PUBLIC_URL VITE_SOURCE_URL=${SOURCE_URL:-https://github.com/ww4/openfumes} RELEASE_ROOT=$work/built "$repo/infra/release.sh" "$commit"
+VITE_FEEDBACK=$([ "${SPLASH:-yes}" = no ] || echo yes) VITE_PUBLIC_URL=$PUBLIC_URL VITE_SOURCE_URL=${SOURCE_URL:-https://github.com/ww4/openfumes} RELEASE_ROOT=$work/built "$repo/infra/release.sh" "$commit"
 
 pkg=$work/openfumes-$commit
 mkdir "$pkg"

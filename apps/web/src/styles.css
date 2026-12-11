@@ -161,7 +161,8 @@ a.button { display: grid; place-items: center; text-decoration: none; }
 .stale .price, .no-price { color: var(--quiet); }
 .no-price { font-weight: 700; white-space: nowrap; }
 
-input:not([type='checkbox']) { width: 100%; min-height: 3rem; padding: 0.5rem 0.75rem; background: var(--ground); border: 2px solid var(--line); border-radius: 8px; }
+input:not([type='checkbox']), textarea { width: 100%; min-height: 3rem; padding: 0.5rem 0.75rem; background: var(--ground); border: 2px solid var(--line); border-radius: 8px; }
+textarea { font: inherit; color: inherit; resize: vertical; }
 input[aria-invalid] { border-color: var(--error); }
 input[type='checkbox'] { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--sign); }
 .check { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }

@@ -1,0 +1,20 @@
+name: A station is wrong or missing
+description: A wrong name or place, a station that is gone, or a new one
+labels: [stations]
+body:
+  - type: markdown
+    attributes:
+      value: A station without a name can be named in the app. Stations come from [OpenStreetMap](https://www.openstreetmap.org), so a fix there reaches everyone who uses it.
+  - type: input
+    id: where
+    attributes:
+      label: Which station, and where?
+      placeholder: Marathon, Main Street and 2nd, Springfield, IL
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong?
+    validations:
+      required: true

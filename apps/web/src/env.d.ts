@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_MAP_STYLE_DARK_URL?: string;
   readonly VITE_GEOCODER_URL?: string;
   readonly VITE_PUBLIC_URL?: string;
+  readonly VITE_FEEDBACK?: string;
   readonly VITE_SOURCE_URL?: string;
 }
 
