@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { followDevice, useDark } from '../theme.js';
 import { Appearance } from './Appearance.js';
 
@@ -42,7 +43,7 @@ test('the choice is there on the next visit, before the app has loaded', async (
   await user.click(screen.getByLabelText('Light'));
   unmount();
   delete document.documentElement.dataset.theme;
-  new Function(readFileSync('public/theme.js', 'utf8'))();
+  new Function(readFileSync(join(import.meta.dirname, '../../public/theme.js'), 'utf8'))();
   expect(shown()).toBe('light');
   render(<Appearance />);
   expect((screen.getByLabelText('Light') as HTMLInputElement).checked).toBe(true);
