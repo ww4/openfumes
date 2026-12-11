@@ -19,6 +19,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       (lib.fileset.difference ../../apps (lib.fileset.fileFilter (f: lib.hasInfix ".test." f.name) ../../apps))
       ../../packages
       ../../tools
+      ../../examples
       ../../infra/write-policy.mjs
       ../../infra/splash
       ../../infra/beta

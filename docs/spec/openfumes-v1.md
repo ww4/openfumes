@@ -206,13 +206,14 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 1. A user picks a station, an amount and an expiry, and publishes a pledge. Open pledges on one station add up to its pot, which the map shows.
 2. The scorer watches accepted reports. A pledge is won by the first accepted price line at that station, observed after the pledge was created and before it expires, from a key other than the pledger's. If the pledge names a fuel, the line must be for that fuel. The scorer publishes a claim.
 3. The next time the pledger's app is open, it sees the claim. It pays through the pledger's connected wallet (Nostr Wallet Connect, NIP-47) without asking when the auto-pay rule is met; otherwise it asks the pledger to approve.
-4. The payment is a standard zap (NIP-57) to the reporter's Lightning address, tagged with the claim. The zap receipt marks the claim paid.
+4. The app shows its payment request to the pledger's other devices and looks for theirs, as [Paying once](#paying-once) describes. The payment is a standard zap (NIP-57) to the reporter's Lightning address, tagged with the claim. The zap receipt marks the claim paid.
 
 ### Rules
 
 | Rule | Value |
 | --- | --- |
 | Pledge amount | 21 to 50,000 sats |
+| Who decides | Only the scorer that the pledge names. Others ignore it |
 | Pledge lifetime | Up to 30 days; the form defaults to 7 |
 | Cancelling | A deletion event (kind 5) from the pledger, honoured only before a claim exists |
 | Auto-pay rule (default, the pledger can change it) | The reported price is `confirmed`, or the reporter has 100 or more points |
@@ -239,6 +240,7 @@ Signed by the pledger. `content` may hold a short note.
   "tags": [
     ["station", "osm:node/123456789"],
     ["g", "dngy5k"],
+    ["p", "<scorer pubkey>", "", "scorer"],
     ["fuel", "diesel"],
     ["amount", "500"],
     ["expires_at", "1797454800"]
@@ -246,7 +248,7 @@ Signed by the pledger. `content` may hold a short note.
 }
 ```
 
-`fuel` is optional; without it any fuel wins. `amount` is whole sats.
+`fuel` is optional; without it any fuel wins. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
 
 ### Kind 1576: claim
 
@@ -270,8 +272,17 @@ Signed by the scorer, one per pledge won.
 
 `created_at` is that of the winning report, so publishing a claim again produces the same event id. Reports signed by the scorer key win nothing.
 
-The zap request for a claim carries `["e", "<claim event id>"]` and `["p", "<reporter pubkey>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
+The zap request for a claim carries `["e", "<claim event id>"]`, `["p", "<reporter pubkey>"]`, `["k", "1576"]` and `["q", "<pledge event id>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
 
+### Paying once
+
+A pledge is paid at most once.
+
+- **One winner.** Only the scorer that a pledge names issues a claim for it, and only one.
+- **One browser.** The app remembers what it paid by pledge, not by claim. It records a payment before it asks the wallet. While the outcome is unknown, it tries only the same invoice again.
+- **Several devices.** Before the app asks the wallet, it publishes its zap request (kind 9734) on the server's relay, and then looks there for other requests by the same person for the same pledge. If there is one, it does not pay, and asks the person to look in their wallet. When two devices begin at the same moment, at least one of them sees the other. If the relay does not answer, nothing is paid.
+
+Another app that pays claims has to do the same.
 
 ## Anonymous reports
 

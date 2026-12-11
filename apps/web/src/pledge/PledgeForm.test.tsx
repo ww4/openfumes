@@ -11,7 +11,13 @@ vi.mock('../outbox/publish.js', async (original) => ({
   publish: async (e: Event) => { sent.events.push(e); return sent.ok; },
   publishNow: async (e: Event) => { sent.events.push(e); if (!sent.ok) throw new Error('refused'); },
 }));
-beforeEach(() => { sent.events = []; sent.ok = true; });
+const SCORER = 'f'.repeat(64);
+const scorer = vi.hoisted(() => ({ isUp: true }));
+vi.mock('../api/client.js', async (original) => ({
+  ...(await original<typeof import('../api/client.js')>()),
+  getScorer: async () => { if (!scorer.isUp) throw new TypeError('Failed to fetch'); return { pubkey: SCORER, rules: 'v1' }; },
+}));
+beforeEach(() => { sent.events = []; sent.ok = true; scorer.isUp = true; });
 
 const key = generateSecretKey();
 const identity = { pubkey: getPublicKey(key), source: 'local' as const, fresh: true, sign: async (t: Parameters<typeof finalizeEvent>[0]) => finalizeEvent(t, key) };
@@ -55,11 +61,17 @@ test.each<[string, Error, RegExp]>([
   expect(screen.getByLabelText<HTMLInputElement>('Sats').value).toBe('500');
 });
 
-test('publishes one pledge event with the amount, fuel and expiry', async () => {
+test('publishes nothing when the server does not say who the scorer is', async () => {
+  scorer.isUp = false;
+  await expect(publishPledge(identity, { ...station, fuel: null, sats: 500, days: 7 }, () => 1000)).rejects.toThrow(NotPublished);
+  expect(sent.events).toEqual([]);
+});
+
+test('publishes one pledge event with the scorer, amount, fuel and expiry', async () => {
   await publishPledge(identity, { ...station, fuel: 'diesel', sats: 500, days: 7 }, () => 1000);
   expect(sent.events).toHaveLength(1);
   expect(sent.events[0]).toMatchObject({ kind: 1575, created_at: 1000 });
-  expect(sent.events[0]!.tags).toEqual(expect.arrayContaining([['amount', '500'], ['fuel', 'diesel'], ['expires_at', String(1000 + 604_800)]]));
+  expect(sent.events[0]!.tags).toEqual(expect.arrayContaining([['p', SCORER, '', 'scorer'], ['amount', '500'], ['fuel', 'diesel'], ['expires_at', String(1000 + 604_800)]]));
   sent.ok = false;
   await expect(publishPledge(identity, { ...station, fuel: null, sats: 500, days: 7 }, () => 1000)).rejects.toThrow();
 });

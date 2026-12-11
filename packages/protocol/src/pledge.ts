@@ -2,7 +2,7 @@ import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { FUEL_NAMES } from './describe.js';
 import { KIND_DELETION, KIND_PLEDGE } from './kinds.js';
 import { stationGeohash } from './report.js';
-import { fail, geohashTag, integer, one, parseEvent, sats } from './tags.js';
+import { fail, geohashTag, hex64, integer, one, parseEvent, sats } from './tags.js';
 import { isFuel, isStationId, type Fuel, type Result, type StationId } from './types.js';
 
 /** A promise to pay the first person who reports a price at a station. */
@@ -12,6 +12,8 @@ export interface Pledge {
   createdAt: number;
   stationId: StationId;
   geohash: string;
+  /** Public key of the one scorer that may say who won it */
+  scorer: string;
   /** The fuel that must be reported, or null for any */
   fuel: Fuel | null;
   sats: number;
@@ -23,6 +25,7 @@ export function buildPledgeTemplate(input: {
   stationId: StationId;
   lat: number;
   lon: number;
+  scorer: string;
   fuel: Fuel | null;
   sats: number;
   expiresAt: number;
@@ -38,6 +41,7 @@ export function buildPledgeTemplate(input: {
     tags: [
       ['station', input.stationId],
       ['g', stationGeohash(input.lat, input.lon)],
+      ['p', input.scorer, '', 'scorer'],
       ...(input.fuel ? [['fuel', input.fuel]] : []),
       ['amount', String(input.sats)],
       ['expires_at', String(input.expiresAt)],
@@ -61,6 +65,7 @@ export function parsePledge(event: Event): Result<Pledge> {
       createdAt: event.created_at,
       stationId,
       geohash: geohashTag(event),
+      scorer: hex64(one(event, 'p'), 'scorer'),
       fuel,
       sats: sats(event),
       expiresAt: integer(one(event, 'expires_at'), 'expires_at'),

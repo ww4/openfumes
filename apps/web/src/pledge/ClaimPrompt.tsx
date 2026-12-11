@@ -10,6 +10,7 @@ const MESSAGES: Partial<Record<SettleOutcome, string>> = {
   address_unreachable: 'Their wallet service did not answer. Nothing was paid. Try again later.',
   invoice_mismatch: 'Their wallet service asked for a different amount, so nothing was paid.',
   pay_failed: 'Your wallet did not make the payment. Check its balance and spending limit, then try again.',
+  server_unreachable: 'The server did not answer, so nothing was paid. Another device of yours might be paying this. Try again later.',
   already_in_progress: 'Waiting for your wallet to answer. Do not pay this another way.',
 };
 
@@ -46,9 +47,9 @@ export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve,
       </p>
       {claim.status === 'lapsed' && <p className="muted">This is more than 14 days old and counts as unpaid on your record until you pay it.</p>}
 
-      {outcome === 'check_wallet' ? (
+      {outcome === 'check_wallet' || outcome === 'other_device' ? (
         <>
-          <p className="error" role="status">Your wallet never answered. Look in it for a payment of {sats}.</p>
+          <p className="error" role="status">{outcome === 'check_wallet' ? 'Your wallet never answered.' : 'Another device or browser of yours began to pay this.'} Look in your wallet for a payment of {sats}.</p>
           <div className="actions">
             <button type="button" className="button" disabled={busy} onClick={() => void run(() => onResolve(true))}>It was paid</button>
             <button type="button" className="button secondary" disabled={busy} onClick={() => void run(() => onResolve(false))}>It was not paid</button>

@@ -11,4 +11,5 @@ export const KIND_MOVE = 1578;
 export const KIND_CHARGE_REPORT = 1579;
 /** Defined by NIP-09 and NIP-57 */
 export const KIND_DELETION = 5;
+export const KIND_ZAP_REQUEST = 9734;
 export const KIND_ZAP_RECEIPT = 9735;

@@ -47,10 +47,10 @@ export function recorder(): { published: EventTemplate[]; publish: (t: EventTemp
 
 export function pledgeEvent(
   key: Uint8Array,
-  opts: { stationId?: StationId; at?: number; sats?: number; fuel?: Fuel | null; days?: number } = {},
+  opts: { stationId?: StationId; at?: number; sats?: number; fuel?: Fuel | null; days?: number; scorer?: string } = {},
 ): Event {
-  const { stationId = 'osm:node/1', at = NOW, sats = 500, fuel = null, days = 7 } = opts;
-  const template = buildPledgeTemplate({ stationId, lat: 38.5267, lon: -89.8419, fuel, sats, createdAt: at, expiresAt: at + days * 86_400 });
+  const { stationId = 'osm:node/1', at = NOW, sats = 500, fuel = null, days = 7, scorer = SCORER_PUBKEY } = opts;
+  const template = buildPledgeTemplate({ stationId, lat: 38.5267, lon: -89.8419, scorer, fuel, sats, createdAt: at, expiresAt: at + days * 86_400 });
   return JSON.parse(JSON.stringify(finalizeEvent(template, key)));
 }
 

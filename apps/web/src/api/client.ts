@@ -1,5 +1,5 @@
 import type { Fuel, Plug } from '@openfumes/protocol';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, StationView } from '@openfumes/scorer/views';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
 import { readCache, writeCache } from './cache.js';
@@ -93,6 +93,11 @@ export function getChargerRoute(from: LonLat, to: LonLat, { plug, fast }: Charge
 
 export function getRoute(from: LonLat, to: LonLat, fuel: Fuel): Promise<Cached<RouteView>> {
   return request('/v1/route', { from, to, fuel });
+}
+
+/** The key of this server's scorer, which a pledge has to name. */
+export function getScorer(): Promise<ScorerView> {
+  return requestNow('/v1/scorer');
 }
 
 export function getPledges(by: { station: string } | { pledger: string }): Promise<Cached<PledgeView[]>> {

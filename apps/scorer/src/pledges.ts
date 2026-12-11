@@ -198,9 +198,10 @@ export class PledgeBook {
 
 function toPledge(row: PledgeRow): Pledge {
   const event = JSON.parse(row.json) as Event;
+  const tag = (name: string) => event.tags.find((t) => t[0] === name)?.[1] ?? '';
   return {
     id: row.id, pubkey: row.pubkey, createdAt: row.created_at, stationId: row.station_id, fuel: row.fuel, sats: row.sats,
-    expiresAt: row.expires_at, geohash: event.tags.find((t) => t[0] === 'g')?.[1] ?? '', note: event.content,
+    expiresAt: row.expires_at, geohash: tag('g'), scorer: tag('p'), note: event.content,
   };
 }
 

@@ -3,7 +3,7 @@ import { buildPledgeTemplate, parseDeletion, parsePledge } from './index.js';
 
 const sk = generateSecretKey();
 const input = {
-  stationId: 'osm:node/123', lat: 38.5267, lon: -89.8419, fuel: 'diesel' as const, sats: 500,
+  stationId: 'osm:node/123', lat: 38.5267, lon: -89.8419, scorer: 'f'.repeat(64), fuel: 'diesel' as const, sats: 500,
   expiresAt: 1797454800, createdAt: 1796850000, note: 'Heading this way Friday',
 };
 
@@ -13,6 +13,7 @@ test('builds the tags the spec describes', () => {
     tags: [
       ['station', 'osm:node/123'],
       ['g', expect.stringMatching(/^[0-9b-hjkmnp-z]{6}$/)],
+      ['p', 'f'.repeat(64), '', 'scorer'],
       ['fuel', 'diesel'],
       ['amount', '500'],
       ['expires_at', '1797454800'],
@@ -32,7 +33,7 @@ test('parses what it builds, with and without a fuel', () => {
     ok: true,
     value: {
       id: event.id, pubkey: getPublicKey(sk), createdAt: 1796850000, stationId: 'osm:node/123',
-      geohash: expect.any(String), fuel: 'diesel', sats: 500, expiresAt: 1797454800, note: 'Heading this way Friday',
+      geohash: expect.any(String), scorer: 'f'.repeat(64), fuel: 'diesel', sats: 500, expiresAt: 1797454800, note: 'Heading this way Friday',
     },
   });
   const any = buildPledgeTemplate({ ...input, fuel: null, note: undefined });
@@ -51,6 +52,9 @@ test.each<[string, (t: EventTemplate) => void]>([
   ['no sats', replace('amount', '0')],
   ['part of a sat', replace('amount', '12.5')],
   ['an amount that is not a number', replace('amount', 'abc')],
+  ['no scorer', replace('p')],
+  ['a scorer that is not a key', replace('p', 'openfumes')],
+  ['two scorers', (t) => { t.tags.push(['p', 'e'.repeat(64), '', 'scorer']); }],
   ['no expiry', replace('expires_at')],
 ])('rejects %s', (_name, change) => {
   const tpl = buildPledgeTemplate(input);
@@ -60,7 +64,7 @@ test.each<[string, (t: EventTemplate) => void]>([
 
 test('rejects a bad signature', () => {
   const event = JSON.parse(JSON.stringify(finalizeEvent(buildPledgeTemplate(input), sk)));
-  event.tags[3][1] = '50000';
+  event.tags.find((t: string[]) => t[0] === 'amount')[1] = '50000';
   expect(parsePledge(event)).toEqual({ ok: false, error: 'bad signature' });
 });
 

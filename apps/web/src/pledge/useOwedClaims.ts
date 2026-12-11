@@ -32,10 +32,10 @@ export function useOwedClaims(identity: Identity | null) {
       const left: OwedClaim[] = [];
       for (const claim of unpaid) {
         // Only a claim that was never tried is paid without asking.
-        if (mayPay && claim.status === 'unpaid' && (await paymentState(claim.id)) === null && shouldAutoPay(rule, claim)) {
+        if (mayPay && claim.status === 'unpaid' && (await paymentState(claim)) === null && shouldAutoPay(rule, claim)) {
           outcomes.current.set(claim.id, await payClaim(identity, claim));
         }
-        if ((await paymentState(claim.id)) !== 'paid') left.push({ claim, outcome: outcomes.current.get(claim.id) ?? null });
+        if ((await paymentState(claim)) !== 'paid') left.push({ claim, outcome: outcomes.current.get(claim.id) ?? null });
       }
       setOwed(left);
     } catch (error) {
@@ -62,7 +62,7 @@ export function useOwedClaims(identity: Identity | null) {
     /** The person's answer after checking their wallet */
     resolve: async (claim: ClaimView, wasPaid: boolean) => {
       outcomes.current.delete(claim.id);
-      await (wasPaid ? markPaid(claim.id, unixNow()) : forgetPayment(claim.id));
+      await (wasPaid ? markPaid(claim, unixNow()) : forgetPayment(claim));
       await refresh();
     },
   };

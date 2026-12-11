@@ -8,8 +8,8 @@ const MAX_WRITE_RELAYS = 6;
 /** Every relay the app knows, its own first. */
 export const allRelays = () => [...new Set([...config.relayUrls, ...config.profileRelayUrls])];
 
-/** The newest event matching a filter on each relay, with which relays answered. A relay that fails is left out. */
-async function newest(urls: string[], filter: Filter): Promise<{ url: string; event: Event | null }[]> {
+/** The events matching a filter on each relay. A relay that fails is left out. */
+export async function ask(urls: string[], filter: Filter): Promise<{ url: string; events: Event[] }[]> {
   const answers = await Promise.all(
     urls.map(async (url) => {
       let relay: Relay | undefined;
@@ -18,7 +18,7 @@ async function newest(urls: string[], filter: Filter): Promise<{ url: string; ev
         const events: Event[] = [];
         await withTimeout(
           new Promise<void>((resolve, reject) => {
-            relay!.subscribe([{ ...filter, limit: 1 }], {
+            relay!.subscribe([filter], {
               onevent: (e) => events.push(e),
               oneose: resolve,
               onclose: (reason) => reject(new Error(reason)),
@@ -26,7 +26,7 @@ async function newest(urls: string[], filter: Filter): Promise<{ url: string; ev
             });
           }),
         );
-        return [{ url, event: events.sort((a, b) => b.created_at - a.created_at)[0] ?? null }];
+        return [{ url, events }];
       } catch {
         return [];
       } finally {
@@ -35,6 +35,12 @@ async function newest(urls: string[], filter: Filter): Promise<{ url: string; ev
     }),
   );
   return answers.flat();
+}
+
+/** The newest event matching a filter on each relay, with which relays answered. */
+async function newest(urls: string[], filter: Filter): Promise<{ url: string; event: Event | null }[]> {
+  const answers = await ask(urls, { ...filter, limit: 1 });
+  return answers.map(({ url, events }) => ({ url, event: events.sort((a, b) => b.created_at - a.created_at)[0] ?? null }));
 }
 
 export interface FoundProfile {

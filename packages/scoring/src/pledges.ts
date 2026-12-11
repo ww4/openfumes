@@ -2,10 +2,12 @@ import type { Claim, Pledge, PriceLine, Report } from '@openfumes/protocol';
 import { PLEDGE_MAX_SATS, PLEDGE_MAX_TTL_S, PLEDGE_MIN_SATS } from './constants.js';
 import type { ScoringContext } from './types.js';
 
-export type PledgeRejection = 'unknown_station' | 'amount' | 'lifetime';
+export type PledgeRejection = 'other_scorer' | 'unknown_station' | 'amount' | 'lifetime';
 
 /** The first reason to ignore a pledge, or null if it counts. */
 export function judgePledge(p: Pledge, ctx: ScoringContext): PledgeRejection | null {
+  // Two scorers could pick two winners for one pledge, and the pledger would owe both.
+  if (p.scorer !== ctx.scorerPubkey) return 'other_scorer';
   if (!ctx.stations.has(p.stationId)) return 'unknown_station';
   if (p.sats < PLEDGE_MIN_SATS || p.sats > PLEDGE_MAX_SATS) return 'amount';
   const lifetime = p.expiresAt - p.createdAt;

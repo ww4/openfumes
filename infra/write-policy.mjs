@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 
 /** Reports, pledges, station names, charging prices and account moves, which anyone may send if the date is right */
 const DATED_KINDS = new Set([1573, 1575, 1577, 1578, 1579]);
+/** A promise to pay whoever the scorer says won */
+const PLEDGE = 1575;
+/** Says that a pledger is about to pay a claim (kind 1576), so that their other devices do not pay it too */
+const ZAP_REQUEST = 9734;
+const CLAIM = '1576';
 /** Profiles, deletions and zap receipts, which anyone may send */
 const OPEN_KINDS = new Set([0, 5, 9735]);
 /** Points, claims and station prices */
@@ -23,6 +28,12 @@ export function decide({ event, receivedAt, sourceType }, scorerPubkey) {
     if (LIVE_SOURCES.has(sourceType) && difference > MAX_CLOCK_DIFFERENCE_S) {
       return reject('invalid: the date is more than 10 minutes off. Check your clock');
     }
+    const judges = event.kind === PLEDGE ? event.tags.filter((t) => t[0] === 'p') : null;
+    if (judges && LIVE_SOURCES.has(sourceType) && (judges.length !== 1 || judges[0][1] !== scorerPubkey)) {
+      return reject(judges.length === 0 ? 'invalid: this app is out of date. Close it, open it again and retry' : 'blocked: this pledge names another server');
+    }
+  } else if (event.kind === ZAP_REQUEST) {
+    if (!event.tags.some((t) => t[0] === 'k' && t[1] === CLAIM)) return reject('blocked: this relay only takes fuel price events');
   } else if (!OPEN_KINDS.has(event.kind) && !SCORER_KINDS.has(event.kind)) {
     return reject('blocked: this relay only takes fuel price events');
   } else if (SCORER_KINDS.has(event.kind) && event.pubkey !== scorerPubkey) {

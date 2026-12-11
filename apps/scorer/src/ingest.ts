@@ -175,6 +175,11 @@ export class Scorer {
     }
   }
 
+  /** The key that signs everything this scorer publishes. */
+  get pubkey(): string {
+    return this.#deps.ctx.scorerPubkey;
+  }
+
   station(id: StationId): StationState | null {
     return stationState(this.#state, id);
   }

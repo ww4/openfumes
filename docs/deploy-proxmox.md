@@ -100,7 +100,7 @@ Build a package from the new commit, copy it over, and run step 2 again. Keys, d
 The container copies its data every night to `/var/lib/openfumes-backup`. It keeps two weeks, or fewer if they pass 2 GB. That covers mistakes, not the loss of the container, so a second copy should be kept elsewhere. No login is needed for one, because the reports are public. With strfry on another machine:
 
 ```sh
-strfry --config=strfry.conf sync wss://openfumes.org/relay --dir down
+strfry --config=strfry.conf sync wss://app.openfumes.org/relay --dir down
 ```
 
 Its write policy must be ours, with this copy's `SCORER_PUBKEY` from `/etc/openfumes/relay.env`. [The runbook](runbook.md#backups) says how to restore. In the container, the settings are in `/etc/openfumes/strfry.conf` and the services are `openfumes-relay` and `openfumes-scorer`.

@@ -1,8 +1,8 @@
 import type { ClaimView } from '@openfumes/scorer/views';
-import { del, get, set } from 'idb-keyval';
+import { get, set } from 'idb-keyval';
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { AUTOPAY_MIN_POINTS } from '@openfumes/scoring';
-import { KIND_CLAIM } from '@openfumes/protocol';
+import { KIND_CLAIM, KIND_ZAP_REQUEST } from '@openfumes/protocol';
 import { PaymentRefused } from '../wallet/nwc.js';
 
 /** When to pay a claim without asking. With neither set, it always asks. */
@@ -25,44 +25,69 @@ export type SettleOutcome =
   | 'pay_failed'
   | 'already_in_progress'
   /** The wallet never answered and the invoice has expired: only the person can tell whether it was paid */
-  | 'check_wallet';
+  | 'check_wallet'
+  /** Another device or browser of this person began to pay it. Only the person can tell what came of that */
+  | 'other_device'
+  /** The relay did not answer, so nobody can tell whether another device is paying */
+  | 'server_unreachable';
 
 export interface SettleDeps {
   lightningAddress: (pubkey: string) => Promise<string | null>;
   fetchJson: (url: string) => Promise<unknown>;
   decodeInvoice: (bolt11: string) => { satoshi: number; expiresAt: number } | null;
   sign: (template: EventTemplate) => Promise<Event>;
+  /** This person's payment requests for a pledge, from any device. Throws when the relay does not answer. */
+  findRequests: (pledgeId: string) => Promise<Event[]>;
+  /** Show a payment request to this person's other devices. Throws when the relay does not take it. */
+  announce: (request: Event) => Promise<void>;
   payInvoice: (bolt11: string) => Promise<{ preimage: string }>;
   /** Where the reporter's wallet service should publish its receipt */
   relays: string[];
   now: () => number;
 }
 
-/** What this browser knows about paying a claim. Written before the wallet is asked to pay. */
+/** What this browser knows about paying a pledge. Written before the wallet is asked to pay. */
 interface Payment {
-  /** `sent`: the wallet was asked and has not answered. `refused`: it said no. */
-  state: 'sent' | 'refused' | 'paid';
+  /**
+   * `ready`: there is an invoice, and the wallet was not asked. `sent`: it was asked and has not answered. `refused`: it
+   * said no. `elsewhere`: another device began to pay. `cleared`: the person has looked and it was not paid.
+   */
+  state: 'ready' | 'sent' | 'refused' | 'paid' | 'elsewhere' | 'cleared';
   bolt11: string;
   expiresAt: number;
   at: number;
+  /** Payment requests that are no reason to stop: this browser's own, and those the person has looked into */
+  known: string[];
 }
 
 const RETRY_AFTER_S = 600;
-const key = (claimId: string) => `payment ${claimId}`;
+// By pledge and not by claim, because a server that had to rebuild its records can pick another winner for a pledge.
+const key = (pledgeId: string) => `pledge payment ${pledgeId}`;
 
-export async function paymentState(claimId: string): Promise<Payment['state'] | null> {
-  return (await get<Payment>(key(claimId)))?.state ?? null;
+type Claimed = Pick<ClaimView, 'id' | 'pledgeId'>;
+
+async function load({ id, pledgeId }: Claimed): Promise<Payment | undefined> {
+  // Payments were once kept by claim.
+  const saved = (await get<Payment>(key(pledgeId))) ?? (await get<Payment>(`payment ${id}`));
+  return saved && { ...saved, known: saved.known ?? [] };
 }
 
-/** Forget a payment attempt, after the person has checked that their wallet did not pay. */
-export function forgetPayment(claimId: string): Promise<void> {
-  return del(key(claimId));
+/** What came of trying to pay, or null when this browser has not asked its wallet and knows of no other that did. */
+export async function paymentState(claim: Claimed): Promise<'sent' | 'refused' | 'paid' | 'elsewhere' | null> {
+  const state = (await load(claim))?.state ?? null;
+  return state === 'ready' || state === 'cleared' ? null : state;
+}
+
+/** Start over after the person has checked that their wallet did not pay. */
+export async function forgetPayment(claim: Claimed): Promise<void> {
+  const before = await load(claim);
+  await set(key(claim.pledgeId), { state: 'cleared', bolt11: '', expiresAt: 0, at: 0, known: before?.known ?? [] } satisfies Payment);
 }
 
 /** Record that a claim was paid, after the person has seen the payment in their wallet. */
-export async function markPaid(claimId: string, now: number): Promise<void> {
-  const before = await get<Payment>(key(claimId));
-  await set(key(claimId), { bolt11: '', expiresAt: 0, at: now, ...before, state: 'paid' } satisfies Payment);
+export async function markPaid(claim: Claimed, now: number): Promise<void> {
+  const before = await load(claim);
+  await set(key(claim.pledgeId), { bolt11: '', expiresAt: 0, at: now, known: [], ...before, state: 'paid' } satisfies Payment);
 }
 
 let last: Promise<unknown> = Promise.resolve();
@@ -70,10 +95,12 @@ let last: Promise<unknown> = Promise.resolve();
 /**
  * Pay a claim from the pledger's wallet with a zap (NIP-57).
  *
- * A claim must never be paid twice. Three things see to that: payments run one at a time, across tabs where the
- * browser supports it; each is recorded before the wallet is asked; and while the outcome is unknown, only the same
- * invoice is tried again, because an invoice can be paid once. The server is not asked, since it learns of a payment
- * only from a receipt that may come late or never.
+ * A pledge must never be paid twice. In one browser, three things see to that: payments run one at a time, across tabs
+ * where the browser supports it; each is recorded before the wallet is asked; and while the outcome is unknown, only the
+ * same invoice is tried again, because an invoice can be paid once. Between a person's devices, each shows the others its
+ * payment request on the relay and then looks for theirs, before it asks the wallet. When two do so at once, at least
+ * one of them sees the other and leaves it to the person. The server's word that a claim is unpaid is not enough, since
+ * it learns of a payment only from a receipt that may come late or never.
  */
 export function settleClaim(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome> {
   const work = () => settle(claim, deps);
@@ -83,18 +110,51 @@ export function settleClaim(claim: ClaimView, deps: SettleDeps): Promise<SettleO
 }
 
 async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome> {
-  const before = await get<Payment>(key(claim.id));
+  const before = await load(claim);
   const now = deps.now();
   if (before?.state === 'paid') return 'paid';
+  if (before?.state === 'elsewhere') return 'other_device';
   if (before?.state === 'sent') {
     if (now - before.at < RETRY_AFTER_S) return 'already_in_progress';
     if (now >= before.expiresAt) return 'check_wallet';
   }
-  const invoice = before && now < before.expiresAt ? before : await requestInvoice(claim, deps);
-  if (typeof invoice === 'string') return invoice;
 
-  const payment: Payment = { state: 'sent', bolt11: invoice.bolt11, expiresAt: invoice.expiresAt, at: now };
-  await set(key(claim.id), payment);
+  /** Stop if another device has begun to pay. */
+  const others = async (known: string[]): Promise<SettleOutcome | null> => {
+    let found: string[];
+    try {
+      found = (await deps.findRequests(claim.pledgeId)).map((r) => r.id).filter((id) => !known.includes(id));
+    } catch (error) {
+      console.warn('Could not ask the relay about other devices:', error);
+      return 'server_unreachable';
+    }
+    if (found.length === 0) return null;
+    await set(key(claim.pledgeId), { state: 'elsewhere', bolt11: '', expiresAt: 0, at: now, known: [...known, ...found] } satisfies Payment);
+    return 'other_device';
+  };
+
+  let payment: Payment;
+  if (before && now < before.expiresAt && before.state !== 'ready') {
+    payment = before; // the same invoice, which the other devices know of
+  } else {
+    const known = before?.known ?? [];
+    const stop = await others(known);
+    if (stop) return stop;
+    const invoice = await requestInvoice(claim, deps);
+    if (typeof invoice === 'string') return invoice;
+    payment = { state: 'ready', bolt11: invoice.bolt11, expiresAt: invoice.expiresAt, at: now, known: [...known, invoice.request.id] };
+    await set(key(claim.pledgeId), payment);
+    try {
+      await deps.announce(invoice.request);
+    } catch (error) {
+      console.warn('Could not tell other devices about a payment:', error);
+      return 'server_unreachable';
+    }
+  }
+  const stop = await others(payment.known);
+  if (stop) return stop;
+  payment = { ...payment, state: 'sent', at: now };
+  await set(key(claim.pledgeId), payment);
   try {
     await deps.payInvoice(payment.bolt11);
   } catch (error) {
@@ -102,19 +162,20 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
       console.warn('The wallet did not say whether it paid:', error);
       return 'already_in_progress';
     }
-    await set(key(claim.id), { ...payment, state: 'refused' });
+    await set(key(claim.pledgeId), { ...payment, state: 'refused' });
     return 'pay_failed';
   }
-  await set(key(claim.id), { ...payment, state: 'paid' });
+  await set(key(claim.pledgeId), { ...payment, state: 'paid' });
   return 'paid';
 }
 
 async function requestInvoice(
   claim: ClaimView,
   deps: SettleDeps,
-): Promise<{ bolt11: string; expiresAt: number } | 'no_address' | 'address_unreachable' | 'invoice_mismatch'> {
+): Promise<{ bolt11: string; expiresAt: number; request: Event } | 'no_address' | 'address_unreachable' | 'invoice_mismatch'> {
   const msats = claim.sats * 1000;
   let bolt11: unknown;
+  let request: Event;
   try {
     const address = await deps.lightningAddress(claim.reporter);
     const [user, host] = address?.split('@') ?? [];
@@ -124,11 +185,11 @@ async function requestInvoice(
     };
     if (!service.allowsNostr || !service.nostrPubkey || !service.callback?.startsWith('https://')) return 'no_address';
 
-    const request = await deps.sign({
-      kind: 9734,
+    request = await deps.sign({
+      kind: KIND_ZAP_REQUEST,
       created_at: deps.now(),
       content: '',
-      tags: [['relays', ...deps.relays], ['amount', String(msats)], ['p', claim.reporter], ['e', claim.id], ['k', String(KIND_CLAIM)]],
+      tags: [['relays', ...deps.relays], ['amount', String(msats)], ['p', claim.reporter], ['e', claim.id], ['k', String(KIND_CLAIM)], ['q', claim.pledgeId]],
     });
     const url = new URL(service.callback);
     url.searchParams.set('amount', String(msats));
@@ -140,5 +201,5 @@ async function requestInvoice(
   }
   const invoice = typeof bolt11 === 'string' ? deps.decodeInvoice(bolt11) : null;
   if (!invoice || invoice.satoshi !== claim.sats) return 'invoice_mismatch';
-  return { bolt11: bolt11 as string, expiresAt: invoice.expiresAt };
+  return { bolt11: bolt11 as string, expiresAt: invoice.expiresAt, request };
 }

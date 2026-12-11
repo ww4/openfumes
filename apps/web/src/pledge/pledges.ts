@@ -1,18 +1,26 @@
 import { buildPledgeTemplate, KIND_DELETION, KIND_PLEDGE, type Fuel, type StationId } from '@openfumes/protocol';
+import { getScorer } from '../api/client.js';
 import type { Identity } from '../identity/identity.js';
-import { publish, publishNow } from '../outbox/publish.js';
+import { NotPublished, publish, publishNow } from '../outbox/publish.js';
 
 const DAY_S = 86_400;
 
-/** Promise sats to whoever first reports a price at a station. Throws NotPublished when no relay takes it. */
+/**
+ * Promise sats to whoever first reports a price at a station. The pledge names this server's scorer, so that no other
+ * server that comes to see it picks a winner too. Throws NotPublished when the server does not answer or take it.
+ */
 export async function publishPledge(
   identity: Identity,
   input: { stationId: StationId; lat: number; lon: number; fuel: Fuel | null; sats: number; days: number; stationName?: string },
   now: () => number,
 ): Promise<void> {
+  const { pubkey: scorer } = await getScorer().catch((error: unknown) => {
+    console.warn('Could not ask who the scorer is:', error);
+    throw new NotPublished(null);
+  });
   const createdAt = now();
   const { stationId, lat, lon, fuel, sats, days, stationName } = input;
-  const event = await identity.sign(buildPledgeTemplate({ stationId, lat, lon, fuel, sats, createdAt, stationName, expiresAt: createdAt + days * DAY_S }));
+  const event = await identity.sign(buildPledgeTemplate({ stationId, lat, lon, scorer, fuel, sats, createdAt, stationName, expiresAt: createdAt + days * DAY_S }));
   await publishNow(event);
 }
 

@@ -1,8 +1,11 @@
 import type { ClaimView } from '@openfumes/scorer/views';
-import type { Identity } from '../identity/identity.js';
+import { KIND_ZAP_REQUEST } from '@openfumes/protocol';
+import { config } from '../config.js';
+import { ownKeys, type Identity } from '../identity/identity.js';
 import { unixNow } from '../format.js';
+import { publish } from '../outbox/publish.js';
 import { getLightningAddress } from '../profile/lightning.js';
-import { allRelays } from '../relay/profile.js';
+import { allRelays, ask } from '../relay/profile.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { payInvoice } from '../wallet/nwc.js';
 import { forwardReceipt } from './receipt.js';
@@ -24,6 +27,16 @@ export async function payClaim(identity: Identity, claim: ClaimView): Promise<Se
       return invoice && { satoshi: invoice.millisatoshi / 1000, expiresAt: invoice.timestamp + (invoice.expiry ?? 3600) };
     },
     sign: (template) => identity.sign(template),
+    findRequests: async (pledgeId) => {
+      const authors = [...new Set([identity.pubkey, ...(await ownKeys())])];
+      const answers = await ask(config.relayUrls, { kinds: [KIND_ZAP_REQUEST], authors, '#q': [pledgeId] });
+      // A device tells any of the relays, so only all of them together can say that none did.
+      if (answers.length < config.relayUrls.length) throw new Error('A relay did not answer');
+      return answers.flatMap((a) => a.events);
+    },
+    announce: async (request) => {
+      if (!(await publish(request))) throw new Error('No relay took the payment request');
+    },
     payInvoice,
     relays: allRelays(),
     now: unixNow,

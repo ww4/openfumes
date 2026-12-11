@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
 import { FUELS, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Fuel, type StationId } from '@openfumes/protocol';
-import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, type ReferenceLookup, type Station } from '@openfumes/scoring';
+import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Db } from './db.js';
@@ -11,7 +11,7 @@ import type { NameLookup } from './people.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, StationView } from './views.js';
+import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
@@ -98,6 +98,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const ok = (deps.diskFree?.() ?? 1) >= MIN_DISK_FREE;
     return reply.code(ok ? 200 : 503).send({ ok, ...(!ok && { problem: 'The disk is nearly full' }), ...(counts.get() as object) });
   });
+
+  api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: RULES_VERSION }));
 
   api.get<{ Querystring: { bbox?: string } }>('/v1/stations', (req, reply) => {
     const box = parseBbox(req.query.bbox);

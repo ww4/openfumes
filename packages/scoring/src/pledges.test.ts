@@ -9,7 +9,7 @@ const ctx: ScoringContext = {
   scorerPubkey: 'f'.repeat(64),
 };
 const pledge = (over: Partial<Pledge> = {}): Pledge => ({
-  id: 'p1', pubkey: 'pledger', createdAt: T, stationId: 'osm:node/1', geohash: 'dngejx', fuel: null, sats: 500,
+  id: 'p1', pubkey: 'pledger', createdAt: T, stationId: 'osm:node/1', geohash: 'dngejx', scorer: 'f'.repeat(64), fuel: null, sats: 500,
   expiresAt: T + 7 * DAY, note: '', ...over,
 });
 const regular: PriceLine = { fuel: 'regular', mills: 2899, payment: 'credit' };
@@ -25,6 +25,7 @@ test.each<[string, Partial<Pledge>, string | null]>([
   ['30 days', { expiresAt: T + 30 * DAY }, null],
   ['30 days and a second', { expiresAt: T + 30 * DAY + 1 }, 'lifetime'],
   ['an expiry that is already past', { expiresAt: T }, 'lifetime'],
+  ['another scorer', { scorer: 'e'.repeat(64) }, 'other_scorer'],
   ['an unknown station', { stationId: 'osm:node/2' }, 'unknown_station'],
 ])('a pledge with %s', (_name, over, expected) => expect(judgePledge(pledge(over), ctx)).toBe(expected));
 

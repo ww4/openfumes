@@ -56,6 +56,7 @@ pnpm --filter @openfumes/scorer start
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
 | `POST /v1/route/chargers` with `from` and `to` | A driving route and the chargers within 2 km of it. `plug` and `fast` narrow it |
 | `GET /v1/reporters/:pubkey` | Points, accepted reports and the newest awards, for prices and for station names |
+| `GET /v1/scorer` | The scorer's public key, which a pledge has to name, and the version of the rules |
 | `GET /v1/pledges?station=id` or `?pledger=pubkey` | Open pledges on a station or by a person, with each pledger's record |
 | `GET /v1/claims?pledger=pubkey` or `?reporter=pubkey` | Claims, and whether each is `unpaid`, `paid` or `lapsed` |
 | `GET /v1/pledgers/:pubkey` | How many pledges a person has open, has paid and has let lapse |

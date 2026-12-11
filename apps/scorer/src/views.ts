@@ -116,6 +116,13 @@ export interface LeaderView {
   accepted: number;
 }
 
+/** Who does the scoring here. A pledge names this key, and only it can say who won. */
+export interface ScorerView {
+  pubkey: string;
+  /** The version of the scoring rules */
+  rules: string;
+}
+
 /** How a pledger has kept their promises. `lapsed` claims went 14 days without payment. */
 export interface PledgerRecord {
   open: number;

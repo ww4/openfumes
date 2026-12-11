@@ -15,7 +15,7 @@ This guide covers what an app needs to write. The [specification](spec/openfumes
 3. Have the driver's key sign it.
 4. Send it to the OpenFumes relay within 10 minutes of signing.
 
-Ask the driver first. A report is public and permanent, and it says that this key was at this station at this time. A fuel log that published every fill-up would publish where its user goes. Make publishing a choice, and leave it off until they turn it on.
+Ask the driver first. A report is public and permanent, and it says that this key was at this station at this time. A fuel log that published every fill-up would publish where its user goes. Make publishing a choice, and leave it off until they turn it on. OpenFumes also has [anonymous reports](spec/openfumes-v1.md#anonymous-reports), which cannot be linked to the driver and earn nothing.
 
 Publish only the price. Gallons, totals, odometer readings, card digits and pictures of the receipt stay in your app.
 
@@ -79,7 +79,7 @@ Use the key that the driver already has. In a browser, a [NIP-07](https://github
 const event = await window.nostr.signEvent(report);
 ```
 
-Elsewhere, let them paste the key that **Copy backup key** gives them in OpenFumes (it starts with `nsec1`), or use any other Nostr signer. If your app makes a new key, let the driver export it. They can then use it in OpenFumes too.
+Elsewhere, let them paste the key that **Copy backup key** gives them in OpenFumes (it starts with `nsec1`), or connect to a signer app such as Amber ([NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md)), which OpenFumes supports too. If your app makes a new key, let the driver export it. They can then use it in OpenFumes too.
 
 A driver who ends up with two keys can join them with a pair of [kind 1578 events](spec/openfumes-v1.md#moving-to-another-key). This moves their points and unpaid rewards to one key, and cannot be undone.
 
@@ -184,13 +184,15 @@ Anyone can run their own OpenFumes. Reports are signed by drivers and are the sa
 
 | Shared by all | Separate on each server |
 | --- | --- |
-| Price reports, station names, pledges | Current prices and which are confirmed |
+| Price reports and station names | Current prices and which are confirmed |
 | Drivers' keys and profiles | Points and the leaderboard |
-| | Who won a pledge |
+| | Pledges and who won them |
 
 To run a server that also uses the reports from OpenFumes, put both relays in the scorer's `RELAY_URLS`. The OpenFumes relay refuses your scorer's own events, which does no harm. Two servers with the same reports and the same version of the rules come to the same prices, apart from small differences when reports arrived in another order.
 
-To send your drivers' reports to OpenFumes as well, put both relays in `VITE_RELAY_URLS` when you build the OpenFumes web app. The web app sends pledges to the same relays as reports, so for now a server that offers pledges should list only its own. Each server that sees a pledge picks a winner and issues its own claim, and a pledger who connects a wallet on both sites could pay the same pledge twice.
+To send your drivers' reports to OpenFumes as well, put both relays in `VITE_RELAY_URLS` when you build the OpenFumes web app.
+
+A pledge belongs to one server. It names that server's scorer in a tag, `["p", "<scorer's public key>", "", "scorer"]`, and only that scorer picks the winner. Other servers ignore the pledge, and their relays refuse it. `/v1/scorer` gives the key. An app that offers pledges or pays them should read the [pledge rules](spec/openfumes-v1.md#pledges) first, because it has to make sure that a pledge is paid only once.
 
 ## Try it on your own machine
 

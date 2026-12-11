@@ -119,9 +119,16 @@ try {
 
   await step('a pledge shows on its station', async () => {
     const at = now();
-    await send(finalizeEvent(buildPledgeTemplate({ stationId: STATION.id, lat, lon, fuel: null, sats: 21, createdAt: at, expiresAt: at + 86_400 }), keys.pledger));
+    await send(finalizeEvent(buildPledgeTemplate({ stationId: STATION.id, lat, lon, scorer: getPublicKey(scorerKey), fuel: null, sats: 21, createdAt: at, expiresAt: at + 86_400 }), keys.pledger));
     await eventually<StationView[]>(BOX, (s) => first(s).potSats === 21);
     await sleep(1100); // a pledge is for reports made after it, counted in whole seconds
+  });
+
+  await step('a pledge that names another server is refused', async () => {
+    const { pubkey } = await eventually<{ pubkey: string }>('/scorer', () => true);
+    assert.equal(pubkey, getPublicKey(scorerKey));
+    const at = now();
+    await refused(finalizeEvent(buildPledgeTemplate({ stationId: STATION.id, lat, lon, scorer: pub('next'), fuel: null, sats: 21, createdAt: at, expiresAt: at + 86_400 }), keys.pledger));
   });
 
   await step('a report sets the price, earns points and wins the pledge', async () => {
@@ -129,6 +136,14 @@ try {
     await eventually<StationView[]>(BOX, (s) => regular(s)?.mills === 2999 && regular(s)?.status === 'reported' && first(s).potSats === 0);
     await reporter('first', (r) => r.points === 30);
     await eventually<ClaimView[]>(`/claims?pledger=${pub('pledger')}`, (c) => c.length === 1 && c[0]!.reporter === pub('first') && c[0]!.sats === 21 && c[0]!.status === 'unpaid');
+  });
+
+  await step('a payment request is on the relay for the other devices of the pledger', async () => {
+    const [claim] = await eventually<ClaimView[]>(`/claims?pledger=${pub('pledger')}`, (c) => c.length === 1);
+    const request = finalizeEvent({ kind: 9734, created_at: now(), content: '', tags: [['relays', relayUrl], ['amount', '21000'], ['p', claim!.reporter], ['e', claim!.id], ['k', '1576'], ['q', claim!.pledgeId]] }, keys.pledger);
+    await send(request);
+    const found = await pool.querySync([relayUrl], { kinds: [9734], authors: [pub('pledger')], '#q': [claim!.pledgeId] });
+    assert.deepEqual(found.map((e) => e.id), [request.id]);
   });
 
   await step('a second person confirms it', async () => {

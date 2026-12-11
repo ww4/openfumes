@@ -13,7 +13,7 @@ const SCORER = 'f'.repeat(64);
 const NOW = 1796850000;
 const request = (kind, over = {}) => ({
   type: 'new', receivedAt: NOW, sourceType: 'IP4', sourceInfo: '127.0.0.1',
-  event: { id: '1'.repeat(64), pubkey: 'a'.repeat(64), kind, created_at: NOW, ...over.event }, ...over.request,
+  event: { id: '1'.repeat(64), pubkey: 'a'.repeat(64), kind, created_at: NOW, tags: kind === 1575 ? [['p', SCORER, '', 'scorer']] : [], ...over.event }, ...over.request,
 });
 const action = (req) => decide(req, SCORER).action;
 
@@ -39,6 +39,21 @@ test('a report or a pledge must be dated within 10 minutes of when it arrives', 
   for (const [offset, expected] of [[-601, 'reject'], [-600, 'accept'], [600, 'accept'], [601, 'reject']]) {
     for (const kind of [1573, 1575, 1577, 1578, 1579]) assert.equal(action(request(kind, { event: { created_at: NOW + offset } })), expected, `${kind} ${offset}`);
   }
+});
+
+test('a pledge must name the scorer of this relay, so that no other server picks a winner too', () => {
+  const pledge = (...tags) => decide(request(1575, { event: { tags } }), SCORER);
+  assert.equal(pledge(['p', SCORER, '', 'scorer']).action, 'accept');
+  assert.match(pledge(['p', 'e'.repeat(64), '', 'scorer']).msg, /another server/);
+  assert.match(pledge(['p', SCORER], ['p', 'e'.repeat(64)]).msg, /another server/);
+  assert.match(pledge().msg, /out of date/);
+  // From a backup made before pledges named a scorer.
+  assert.equal(action(request(1575, { event: { tags: [] }, request: { sourceType: 'Import' } })), 'accept');
+});
+
+test('a zap request is taken only when it pays a claim', () => {
+  assert.equal(action(request(9734, { event: { tags: [['k', '1576']] } })), 'accept');
+  assert.equal(action(request(9734, { event: { tags: [['k', '1']] } })), 'reject');
 });
 
 test('the scorer may publish awards for older reports, as it does after downtime', () => {

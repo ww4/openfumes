@@ -4,14 +4,15 @@ import { buildApi } from './api.js';
 import { openDb, type Db } from './db.js';
 import { Scorer } from './ingest.js';
 import type { ProviderLookup } from './lightning.js';
-import { context, keys, noRouter, NOW, pledgeEvent, reference, reportEvent, station, zapReceipt } from './testing.js';
+import { context, keys, noRouter, NOW, pledgeEvent as anyPledge, reference, reportEvent, station, zapReceipt } from './testing.js';
 
 const DAY = 86_400;
-const scorerKey = generateSecretKey();
+const ourKey = generateSecretKey();
 const provider = generateSecretKey();
+const pledgeEvent: typeof anyPledge = (key, opts) => anyPledge(key, { scorer: getPublicKey(ourKey), ...opts });
 const [A, B, C] = [keys.a, keys.b, keys.c].map(getPublicKey) as [string, string, string];
 
-function setup(db: Db = openDb(':memory:'), providerOf: ProviderLookup = async () => getPublicKey(provider)) {
+function setup(db: Db = openDb(':memory:'), providerOf: ProviderLookup = async () => getPublicKey(provider), scorerKey = ourKey) {
   const ctx = { ...context([station('osm:node/1'), station('osm:node/2')]), scorerPubkey: getPublicKey(scorerKey) };
   let time = NOW;
   const published: Event[] = [];
@@ -69,6 +70,18 @@ test('a pledge outside the limits, or for an unknown station, is ignored', async
   expect(await s.pot()).toEqual([0, 0]);
 });
 
+test('a pledge that two servers see is won only on the one it names', async () => {
+  const [ours, other] = [setup(), setup(undefined, undefined, generateSecretKey())];
+  for (const s of [ours, other]) {
+    await s.scorer.handleEvent(pledgeEvent(keys.a));
+    await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 60 }));
+    expect((await s.get('/v1/stations?bbox=-90,38,-89,39')).some((v: { prices: unknown[] }) => v.prices.length > 0)).toBe(true);
+  }
+  expect(ours.claims()).toHaveLength(1);
+  expect(other.claims()).toEqual([]);
+  expect(await other.get(`/v1/claims?pledger=${A}`)).toEqual([]);
+});
+
 test('the same pledge twice is one pledge', async () => {
   const s = setup();
   const pledge = pledgeEvent(keys.a);
@@ -111,7 +124,7 @@ test('the scorer key wins nothing', async () => {
   const s = setup();
   await s.scorer.handleEvent(pledgeEvent(keys.a));
   s.setTime(NOW + 60);
-  await s.scorer.handleEvent(reportEvent(scorerKey, { at: NOW + 60 }));
+  await s.scorer.handleEvent(reportEvent(ourKey, { at: NOW + 60 }));
   expect(s.claims()).toEqual([]);
 });
 

@@ -3,7 +3,7 @@ import { buildApi } from './api.js';
 import { openDb } from './db.js';
 import { Scorer } from './ingest.js';
 import { osrmRouter, RouterBusy } from './router.js';
-import { context, keys, noRouter, NOW, recorder, reference, reportEvent, station } from './testing.js';
+import { context, keys, noRouter, NOW, recorder, reference, reportEvent, SCORER_PUBKEY, station } from './testing.js';
 import type { RouteStation, StationView } from './views.js';
 
 const stations = [
@@ -215,6 +215,11 @@ test('exports let someone else replay the scoring', async () => {
   );
   db.prepare("INSERT INTO reference VALUES ('PADD2', 'regular', 100, 3000)").run();
   expect((await api.inject('/v1/export/references.ndjson')).json()).toEqual({ region: 'PADD2', fuel: 'regular', validFrom: 100, mills: 3000 });
+});
+
+test('says which key a pledge has to name', async () => {
+  const { api } = setup();
+  expect((await api.inject('/v1/scorer')).json()).toEqual({ pubkey: SCORER_PUBKEY, rules: 'v1' });
 });
 
 test('health says when the disk is nearly full', async () => {

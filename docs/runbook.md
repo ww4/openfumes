@@ -53,7 +53,7 @@ Then put the copy at `DB_PATH` and start both servers. The scorer picks up anyth
 
 ## Changing the scorer's key
 
-Do this only if the secret key has leaked or is lost. Points, claims and station prices are signed with it. Other apps that trust the old key have to be told about the new one. Keep the scorer's database: one rebuilt under a new key gives every claim a new id, and payments already made no longer match.
+Do this only if the secret key has leaked or is lost. Points, claims and station prices are signed with it. Other apps that trust the old key have to be told about the new one. Keep the scorer's database: one rebuilt under a new key gives every claim a new id, and payments already made no longer match. Pledges name the scorer's key. Those that the database already has stay open, and new ones name the new key.
 
 1. Stop the scorer and make a new key with `keygen.ts`.
 2. Set `SCORER_SECRET_KEY` for the scorer and `SCORER_PUBKEY` for the relay policy. They must change together, or the relay refuses the scorer's events.
