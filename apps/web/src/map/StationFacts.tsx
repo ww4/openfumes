@@ -19,8 +19,8 @@ export function StationFacts({ station, trucks = false, editor }: Props) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const facts = facilityOrder(trucks).flatMap((facility) => {
-    // The price list says whether there is diesel. Here it only matters that there is none.
-    if (facility === 'diesel' && facilities.diesel !== false) return [];
+    // The price list shows the usual fuels. Here it only matters that one is missing.
+    if (['regular', 'midgrade', 'premium', 'diesel'].includes(facility) && facilities[facility] !== false) return [];
     const known = facilities[facility];
     // Shown at once, like a new price is, and marked as the word of one driver.
     const has = known ?? facilitySuggestions.find((s) => s.facility === facility)?.has;

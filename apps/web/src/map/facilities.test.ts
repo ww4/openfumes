@@ -2,9 +2,9 @@ import { FACILITIES } from '@openfumes/protocol';
 import { changedAnswers, facilityOrder, nextAnswer, sectionsFor } from './facilities.js';
 
 test('what trucks need comes last, or first in truck mode', () => {
-  expect(sectionsFor(false).map((s) => s.name)).toEqual(['At the station', 'Paying', 'For trucks']);
-  expect(sectionsFor(true).map((s) => s.name)).toEqual(['For trucks', 'At the station', 'Paying']);
-  expect(facilityOrder(true).slice(0, 4)).toEqual(['trucks', 'diesel', 'def', 'showers']);
+  expect(sectionsFor(false).map((s) => s.name)).toEqual(['Fuels', 'At the station', 'Paying', 'For trucks']);
+  expect(sectionsFor(true).map((s) => s.name)).toEqual(['For trucks', 'Fuels', 'At the station', 'Paying']);
+  expect(facilityOrder(true).slice(0, 4)).toEqual(['trucks', 'showers', 'regular', 'midgrade']);
 });
 
 test('every facility is in exactly one section', () => {

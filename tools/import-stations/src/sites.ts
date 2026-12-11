@@ -23,13 +23,15 @@ const M_PER_DEGREE = 111_195;
 const HOURS = /^24\/7$|\d{1,2}:\d\d/;
 const ALWAYS = /^(24\/7|(Mo-Su )?00:00-24:00)$/;
 const SHOPS = new Set(['convenience', 'kiosk', 'general', 'supermarket', 'deli', 'food']);
-const YES = new Set(['yes', 'designated', 'only', 'customers', 'customer', 'permissive', 'separate']);
+const YES = new Set(['yes', 'true', 'designated', 'only', 'customers', 'customer', 'permissive', 'separate']);
 
 /** What the tags say a place has. https://wiki.openstreetmap.org/wiki/Tag:amenity%3Dfuel */
 export function readFacilities(tags: Tags): Facilities {
+  // Fuel keys are written with any capitals, such as fuel:Regular.
+  const lower = new Map(Object.entries(tags).map(([k, v]) => [k.toLowerCase(), v]));
   const says = (...keys: string[]): boolean | undefined => {
     const answers = keys.flatMap((key) => {
-      const value = tags[key]?.trim().toLowerCase();
+      const value = lower.get(key.toLowerCase())?.trim().toLowerCase();
       return value === 'no' ? [false] : value !== undefined && YES.has(value) ? [true] : [];
     });
     return answers.length === 0 ? undefined : answers.includes(true);
@@ -40,6 +42,17 @@ export function readFacilities(tags: Tags): Facilities {
     trucks: fastDiesel || says('hgv'),
     diesel: fastDiesel || says('fuel:diesel'),
     def: says('fuel:adblue', 'fuel:DEF', 'fuel:def', 'fuel:adblue:canister'),
+    // Only a yes for the grades of gasoline. Octanes differ by region: in the mountain states regular is 85 or 86, so
+    // octane_87=no there does not mean that the station has no regular.
+    regular: says('fuel:octane_85', 'fuel:octane_86', 'fuel:octane_87', 'fuel:regular', 'fuel:gasoline_87') || undefined,
+    midgrade: says('fuel:octane_89', 'fuel:midgrade', 'fuel:plus', 'fuel:gasoline_89') || undefined,
+    premium: says('fuel:octane_91', 'fuel:octane_92', 'fuel:octane_93', 'fuel:premium', 'fuel:gasoline_91', 'fuel:gasoline_93') || undefined,
+    taxfree_diesel: says('fuel:taxfree_diesel', 'fuel:off-road_diesel', 'fuel:offroad_diesel', 'fuel:offroaddiesel', 'fuel:dyed_diesel', 'fuel:red_diesel'),
+    ethanol_free: says('fuel:ethanol_free', 'fuel:ethanol-free', 'fuel:e0', 'fuel:no-ethanol'),
+    e85: says('fuel:e85'),
+    unl88: says('fuel:e15', 'fuel:octane_88', 'fuel:e15_octane_88'),
+    kerosene: says('fuel:kerosene'),
+    propane: says('fuel:propane'),
     open24: HOURS.test(tags.opening_hours ?? '') ? ALWAYS.test(tags.opening_hours!) : undefined,
     store: SHOPS.has(tags.shop ?? '') || says('shop'),
     toilets: says('toilets'),

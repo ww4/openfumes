@@ -51,12 +51,12 @@ test('asks for a change before sending, and can be closed', async () => {
 
 test('what trucks need comes last, or first in truck mode', () => {
   setup();
-  expect(sections()).toEqual(['At the station', 'Paying', 'For trucks']);
+  expect(sections()).toEqual(['Fuels', 'At the station', 'Paying', 'For trucks']);
 });
 
 test('in truck mode what trucks need comes first', () => {
   setup(true);
-  expect(sections()).toEqual(['For trucks', 'At the station', 'Paying']);
-  expect(within(screen.getAllByRole('group')[0]!).getByText('A driver says yes')).toBeTruthy();
+  expect(sections()).toEqual(['For trucks', 'Fuels', 'At the station', 'Paying']);
+  expect(within(screen.getAllByRole('group')[1]!).getByText('A driver says yes')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeTruthy();
 });

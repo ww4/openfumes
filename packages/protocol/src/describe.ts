@@ -1,7 +1,8 @@
 import type { Fuel, PriceLine } from './types.js';
 
 export const FUEL_NAMES: Record<Fuel, string> = {
-  regular: 'Regular', midgrade: 'Midgrade', premium: 'Premium', diesel: 'Diesel', def: 'DEF', e85: 'E85', unl88: 'UNL88',
+  regular: 'Regular', midgrade: 'Midgrade', premium: 'Premium', diesel: 'Diesel', def: 'DEF', taxfree_diesel: 'Off-road diesel',
+  ethanol_free: 'Ethanol-free', e85: 'E85', unl88: 'UNL88', kerosene: 'Kerosene', propane: 'Propane',
 };
 
 /** A fuel's name inside a sentence, such as `premium` or `E85`. */

@@ -1,5 +1,5 @@
 import type { StationView } from '@openfumes/scorer/views';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StationSheet } from './StationSheet.js';
 
@@ -84,7 +84,7 @@ test('warns about a pump that showed one price and charged another', () => {
 test('says what a truck stop has, and the way to its truck pumps', () => {
   show({ ...base, facilities: { trucks: true, def: true, showers: false }, facilitySuggestions: [{ facility: 'atm', has: true, by: 'x' }], truckPumps: { lat: 38.6, lon: -89.9 }, clearanceIn: 174, phone: '+1-502-555-0100', hours: 'Mo-Su 06:00-22:00' });
   const facts = screen.getByRole('region', { name: 'At this station' });
-  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['ATMOne driver says', 'Semi trucks', 'DEF', 'No showers']);
+  expect([...facts.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['DEF', 'ATMOne driver says', 'Semi trucks', 'No showers']);
   expect(facts.textContent).toContain('Truck pump clearance 14′ 6″');
   expect(facts.textContent).toContain('Daily 6 AM to 10 PM');
   expect(screen.getByRole('link', { name: '(502) 555-0100' }).getAttribute('href')).toBe('tel:+15025550100');
@@ -102,9 +102,18 @@ test('a station known to sell DEF has a line for its price', () => {
   expect(screen.getAllByText('No price')).toHaveLength(5);
 });
 
-test('in truck mode diesel and DEF come first', () => {
-  render(<StationSheet station={base} trucks onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+test('in truck mode diesel and DEF come first, DEF only where it is sold', () => {
+  const sheet = (station: StationView) => render(<StationSheet station={station} trucks onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+  sheet({ ...base, facilities: { def: true } });
   expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual(['Diesel', 'DEF', 'Regular', 'Midgrade', 'Premium']);
+  cleanup();
+  sheet(base);
+  expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual(['Diesel', 'Regular', 'Midgrade', 'Premium']);
+});
+
+test('a fuel is listed where it is sold, and a usual one is left out where it is not', () => {
+  show({ ...base, facilities: { diesel: false, kerosene: true }, facilitySuggestions: [{ facility: 'ethanol_free', has: true, by: 'x' }, { facility: 'propane', has: false, by: 'y' }] });
+  expect(screen.getAllByRole('term').map((t) => t.textContent)).toEqual(['Regular', 'Midgrade', 'Premium', 'Ethanol-free', 'Kerosene']);
 });
 
 test('in truck mode what trucks need comes first', () => {

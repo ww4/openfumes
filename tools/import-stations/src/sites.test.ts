@@ -83,3 +83,8 @@ test('reads what else is there', () => {
     .toEqual({ open24: true, store: true, air: true, atm: false, cards: true, selfService: false });
   expect(readFacilities({ opening_hours: 'Mo-Su 06:00-22:00', shop: 'gas' })).toEqual({ open24: false });
 });
+
+test('reads which fuels are sold, and never that a grade of gasoline is not', () => {
+  expect(readFacilities({ 'fuel:octane_87': 'no', 'fuel:octane_85': 'yes', 'fuel:Premium': 'yes', 'fuel:octane_89': 'no', 'fuel:e0': 'yes', 'fuel:Kerosene': 'yes', 'fuel:propane': 'no', 'fuel:dyed_diesel': 'yes', 'fuel:e15': 'yes' }))
+    .toEqual({ regular: true, premium: true, ethanol_free: true, kerosene: true, propane: false, taxfree_diesel: true, unl88: true });
+});

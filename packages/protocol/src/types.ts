@@ -2,8 +2,13 @@ import type { ChargerId } from './charger.js';
 import type { Speed } from './chargeReport.js';
 import type { Pass } from './pass.js';
 
-/** What prices are kept for. DEF, diesel exhaust fluid, is not a fuel, but trucks fill up with it at the same pumps. */
-export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'def', 'e85', 'unl88'] as const;
+/**
+ * What prices are kept for. DEF, diesel exhaust fluid, is not a fuel, but trucks fill up with it at the same pumps.
+ * `taxfree_diesel` is off-road diesel: dyed red and sold without road tax, for farm equipment and machines that stay off
+ * public roads. `propane` is the price per gallon to fill a tank, never the price to swap one. New names follow the `fuel:*`
+ * keys of OpenStreetMap; `def` and `unl88` came first and stay.
+ */
+export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'def', 'taxfree_diesel', 'ethanol_free', 'e85', 'unl88', 'kerosene', 'propane'] as const;
 export type Fuel = (typeof FUELS)[number];
 export type Payment = 'credit' | 'cash';
 /** `osm:node/123`, `osm:way/123` or `osm:relation/123` */

@@ -19,6 +19,17 @@ const TAGS = {
   trucks: yesNo('hgv'),
   diesel: yesNo('fuel:diesel'),
   def: yesNo('fuel:adblue', 'fuel:DEF', 'fuel:def'),
+  regular: yesNo('fuel:octane_87', 'fuel:regular', 'fuel:gasoline_87'),
+  midgrade: yesNo('fuel:octane_89', 'fuel:midgrade', 'fuel:plus', 'fuel:gasoline_89'),
+  // Premium is 91, 92 or 93 octane depending on the region, so it is not written.
+  // The most used of the keys for it, also in the US.
+  taxfree_diesel: yesNo('fuel:taxfree_diesel', 'fuel:off-road_diesel', 'fuel:offroad_diesel', 'fuel:dyed_diesel', 'fuel:red_diesel'),
+  ethanol_free: yesNo('fuel:ethanol_free', 'fuel:ethanol-free', 'fuel:e0', 'fuel:no-ethanol'),
+  e85: yesNo('fuel:e85'),
+  unl88: yesNo('fuel:e15', 'fuel:octane_88', 'fuel:e15_octane_88'),
+  kerosene: yesNo('fuel:kerosene'),
+  // Not fuel:lpg, which is autogas at the pump
+  propane: yesNo('fuel:propane'),
   open24: { tag: 'opening_hours', value: (has) => (has ? '24/7' : null), is: (tags) => tags.opening_hours === '24/7' },
   store: { tag: 'shop', value: (has) => (has ? 'convenience' : null), is: (tags) => tags.shop !== undefined && tags.shop !== 'no' },
   toilets: yesNo('toilets'),

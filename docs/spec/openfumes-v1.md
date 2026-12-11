@@ -66,7 +66,7 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 - `k`: `osm`, the sort of id in `i`. The scorer does not check it.
 - `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area.
 - `observed_at`: required. Unix seconds when the reporter saw the price. This can be earlier than `created_at` when a report was queued offline.
-- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
+- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `taxfree_diesel` (off-road diesel: dyed and untaxed, for machines that stay off public roads), `ethanol_free`, `e85`, `unl88` (88 octane with 15% ethanol, also sold as E15), `kerosene` or `propane` (filling a tank by the gallon, never a tank exchange). Names added later follow OpenStreetMap's `fuel:*` keys. Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
 - `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.
 - `alt`: optional. What the report says in words, for Nostr apps that do not know this kind. Not read by the scorer. Pledges may carry one too.
 - `t`: optional, always `openfumes`. It is how reports are found on relays that carry everything, even if another app should pick the same numbers. Names, pledges, charging prices and account moves have it too.
@@ -146,7 +146,7 @@ Each `price` line is judged separately. A line is rejected with the first reason
 | `pass_used` | The key of an anonymous report has sent one before. See [Anonymous reports](#anonymous-reports) |
 | `throttled` | The same key had a line accepted for the same station, fuel and payment type less than 30 minutes earlier. People photograph the sign, then the pump, and then get the receipt, so a line with a receipt only counts earlier ones with a receipt, and a line with a pump photo does not count earlier ones from a sign |
 
-The reference price is the EIA weekly regional average in effect at `created_at`. EIA does not publish one for `def`, `e85` or `unl88`, so those use the fixed limits. Kentucky is in EIA's Midwest region (PADD 2).
+The reference price is the EIA weekly regional average in effect at `created_at`. EIA publishes one only for regular, midgrade, premium and diesel, so the other fuels use the fixed limits. Kentucky is in EIA's Midwest region (PADD 2).
 
 ### Current price
 
@@ -262,7 +262,7 @@ Signed by the pledger. `content` may hold a short note.
 }
 ```
 
-`fuel` is optional; without it any fuel wins, but not DEF. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
+`fuel` is optional; without it any fuel wins, but not DEF, kerosene or propane. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
 
 ### Kind 3663: claim
 
@@ -401,8 +401,15 @@ The station list has what OpenStreetMap says about each station, and drivers can
 | Facility | Tags in OpenStreetMap |
 | --- | --- |
 | `trucks` | [`hgv`](https://wiki.openstreetmap.org/wiki/Key:hgv) is `yes`, `designated` or `only`, or `fuel:HGV_diesel=yes` |
+| `regular`, `midgrade`, `premium` | `fuel:octane_87`, `fuel:octane_89`, `fuel:octane_91` to `93`, or `fuel:regular` and the like |
 | `diesel` | `fuel:diesel`, `fuel:HGV_diesel=yes` |
 | `def` | `fuel:adblue`, `fuel:DEF` |
+| `taxfree_diesel` | `fuel:taxfree_diesel`, `fuel:off-road_diesel`, `fuel:dyed_diesel` |
+| `ethanol_free` | `fuel:ethanol_free`, `fuel:e0` |
+| `e85`, `unl88` | `fuel:e85`, `fuel:e15` or `fuel:octane_88` |
+| `kerosene` | `fuel:kerosene` |
+| `propane` | `fuel:propane`: filling a tank by the gallon |
+| `propane_exchange` | None, so it is known only from drivers: swapping an empty tank for a full one, which has no price here |
 | `open24` | `opening_hours=24/7` |
 | `store` | `shop` is `convenience`, or another kind that sells food |
 | `toilets`, `showers` | `toilets`, `shower` |
@@ -411,6 +418,8 @@ The station list has what OpenStreetMap says about each station, and drivers can
 | `payAtPump` | None, so it is known only from drivers |
 | `cards`, `cash` | `payment:cards` or one for a kind of card, `payment:cash` |
 | `selfService` | `self_service` |
+
+Each fuel has a facility of the same name, which says whether the station sells it. Regular, midgrade, premium and diesel are asked for unless the station is marked as not selling them. Every other fuel is asked for only where it is marked as sold, by OpenStreetMap or by drivers.
 
 `phone`, `hours` (as in `opening_hours`), `address` and `clearanceIn` (`maxheight`, in inches) come from OpenStreetMap only.
 

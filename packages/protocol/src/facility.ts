@@ -5,11 +5,13 @@ import { agreesToOsm, fail, geohashTag, parseEvent, stationOf, stationTags, topi
 import type { Result, StationId } from './types.js';
 
 /**
- * What a station can have or be. `trucks` is room for semis to get in, fill up and get out again. `payAtPump` has no
+ * What a station can have or be. Each fuel has a facility of the same name: whether the station sells it.
+ * `propane` is filling a tank by the gallon. `propane_exchange`, swapping an empty tank for a full one, has no price. `trucks` is room for semis to get in, fill up and get out again. `payAtPump` has no
  * tag in OpenStreetMap, so it is only known from drivers.
  */
 export const FACILITIES = [
-  'trucks', 'diesel', 'def', 'open24', 'store', 'toilets', 'showers', 'air', 'carWash', 'atm', 'payAtPump', 'cards', 'cash', 'selfService',
+  'trucks', 'regular', 'midgrade', 'premium', 'diesel', 'def', 'taxfree_diesel', 'ethanol_free', 'e85', 'unl88', 'kerosene', 'propane', 'propane_exchange',
+  'open24', 'store', 'toilets', 'showers', 'air', 'carWash', 'atm', 'payAtPump', 'cards', 'cash', 'selfService',
 ] as const;
 export type Facility = (typeof FACILITIES)[number];
 

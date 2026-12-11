@@ -4,8 +4,14 @@ import type { Fuel } from '@openfumes/protocol';
 export const OTHER = 'other';
 
 const WORDS: [RegExp, Fuel | typeof OTHER][] = [
-  [/\bREC ?-?9\d|RECREATION|NON.?ETH|ETHANOL.?FREE|NO ETHANOL|\bE0\b|\bCLEAR\b|KEROSENE|\bRACING\b|\bPROPANE\b/, OTHER],
+  [/\bRACING\b/, OTHER],
+  [/\bREC ?-?9\d|RECREATION|NON.?ETH|ETHANOL.?FREE|NO ETHANOL|\bE0\b|\bCLEAR\b|PURE GAS/, 'ethanol_free'],
+  [/KEROSENE|\bK-?1\b/, 'kerosene'],
+  // A tank swap is priced per tank, never per gallon.
+  [/EXCHANGE|\bSWAP\b|BLUE ?RHINO|AMERIGAS|\bTANKS?\b/, OTHER],
+  [/PROPANE|\bLP ?GAS\b/, 'propane'],
   [/\bDEF\b|EXHAUST|ADBLUE/, 'def'], // before diesel, which is in its full name
+  [/\bOFF.?(ROAD|HWY|HIGHWAY)\b|\bDYED\b|\bRED DIESEL|\b(FARM|AG) DIESEL|NON.?HIGHWAY/, 'taxfree_diesel'],
   [/\bE-?85\b|FLEX.?FUEL/, 'e85'],
   [/\bUNL? ?-?88\b|UNLEADED 88|\bE-?15\b/, 'unl88'],
   [/DIESE|\bDSL\b|\bULSD\b/, 'diesel'],

@@ -2,7 +2,7 @@ import type { StationView } from '@openfumes/scorer/views';
 import type { ReactNode } from 'react';
 import { EXTRA_FUELS, formatAge, FUEL_NAMES } from '../format.js';
 import { PotDetails } from '../pledge/PotDetails.js';
-import { fuelOrder } from '../truckMode.js';
+import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
 import { directionsUrl } from '../position.js';
 import { Address } from '../ui/Address.js';
 import { StationFacts } from './StationFacts.js';
@@ -46,7 +46,8 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onCl
         {fuelOrder(trucks).flatMap((fuel) => {
           const reported = prices.filter((p) => p.fuel === fuel);
           if (reported.length === 0) {
-            if (EXTRA_FUELS.includes(fuel) && !(fuel === 'def' && (station.facilities?.def ?? trucks))) return [];
+            // The usual fuels unless marked as not sold here, the others only where they are known to be.
+            if (!isSold(station, fuel)) return [];
             return (
               <div key={fuel} className="price-row none">
                 <dt>{FUEL_NAMES[fuel]}</dt>

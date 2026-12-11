@@ -1,13 +1,13 @@
-import { formatMills, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
+import { formatMills, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { findAddress } from '../api/geocode.js';
 import type { Identity } from '../identity/identity.js';
-import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES } from '../format.js';
+import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES, fuelWord } from '../format.js';
 import type { ReportDraft } from '../outbox/outbox.js';
 import { currentPosition, distanceM } from '../position.js';
-import { fuelOrder } from '../truckMode.js';
+import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
 import { sameStreet } from '../scan/receipt.js';
 import type { Scanned } from '../scan/understand.js';
 import { whenSeen } from '../scan/when.js';
@@ -29,6 +29,8 @@ interface Props {
   selectedFuel: Fuel;
   /** Whether diesel and DEF come first */
   trucks?: boolean;
+  /** Records that the station sells a fuel that only some stations have, such as DEF */
+  onSells?: (facility: Facility) => Promise<unknown>;
   /** Whether the person has a Nostr account to post to */
   canShare: boolean;
   /** Who the person is, for getting passes */
@@ -61,19 +63,33 @@ interface Seen {
   seenAt: number;
 }
 
+/** What a driver may need told about a fuel they are asked to price */
+const ABOUT: Partial<Record<Fuel, ReactNode>> = {
+  taxfree_diesel: <>Off-road diesel is dyed red and sold without road tax, for farm equipment and machines that stay off public roads. <a href="https://www.irs.gov/publications/p510" target="_blank" rel="noopener noreferrer">The IRS rules</a></>,
+  propane: <>Propane: the price per gallon when they fill your tank. A tank exchange has no price here.</>,
+  ethanol_free: <>Ethanol-free: gasoline without ethanol, for boats, small engines and older cars.</>,
+};
+
 interface Paid extends Seen {
   fuel: Fuel;
   /** Whether something such as a discount explains a difference from the pump. Null until answered. */
   explained: boolean | null;
 }
 
-export function ReportForm({ station, selectedFuel, trucks = false, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation }: Props) {
+export function ReportForm({ station, selectedFuel, trucks = false, onSells = async () => {}, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation }: Props) {
   const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
+  /** Fuels such as DEF that this person just said the station sells */
+  const [sold, setSold] = useState<readonly Fuel[]>([]);
+  const priced = (fuel: Fuel) => station.prices.some((p) => p.fuel === fuel && p.freshness !== 'expired');
+  /** Whether a price for this fuel may be asked for. DEF and off-road diesel only where the station sells them. */
+  const sells = (fuel: Fuel) => isSold(station, fuel) || priced(fuel) || sold.includes(fuel);
   // Shown from the start when the station is known to sell them.
   const [extras, setExtras] = useState<readonly Fuel[]>(() =>
-    EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel) || (fuel === 'def' && (station.facilities?.def ?? trucks))),
+    EXTRA_FUELS.filter((fuel) => isSold(station, fuel) || priced(fuel)),
   );
+  /** A price from a photo for a fuel the station is not known to sell, waiting for the person to say whether it does */
+  const [unsure, setUnsure] = useState<{ fuel: Fuel; mills: number; from: NonNullable<Field['from']>; cash: boolean } | null>(null);
   const [share, setShare] = useState(() => loadSetting('share') === 'yes');
   const [anonymous, setAnonymous] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -105,9 +121,18 @@ export function ReportForm({ station, selectedFuel, trucks = false, canShare, id
   };
 
   const fill = (fuel: Fuel, mills: number, from: NonNullable<Field['from']>, cash = false) => {
+    if (!sells(fuel)) return setUnsure({ fuel, mills, from, cash });
     if (EXTRA_FUELS.includes(fuel)) setExtras((e) => (e.includes(fuel) ? e : [...e, fuel]));
     change(fuel, { text: formatPriceInput(formatMills(mills)), from, cash });
   };
+
+  /** Say that the station sells a fuel such as DEF, and ask for its price. */
+  function markSold(fuel: Fuel) {
+    setSold((s) => [...s, fuel]);
+    setExtras((e) => (e.includes(fuel) ? e : [...e, fuel]));
+    const facility = facilityOf(fuel);
+    if (facility) onSells(facility).catch(() => {}); // the price still counts without it
+  }
 
   /** Whether a price is near what this fuel costs here. A digit that was misread usually makes it far off. */
   const isUsual = (fuel: Fuel, mills: number) => {
@@ -245,7 +270,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, canShare, id
         </section>
       )}
       <p className="muted">Fill in the prices you can see. Leave the rest empty.</p>
-      {fuelOrder(trucks).filter((fuel) => !EXTRA_FUELS.includes(fuel) || extras.includes(fuel)).map((fuel) => {
+      {fuelOrder(trucks).filter((fuel) => (EXTRA_FUELS.includes(fuel) ? extras.includes(fuel) : sells(fuel))).map((fuel) => {
         const field = fields[fuel] ?? { text: '', cash: false };
         const error = errors[fuel];
         const current = station.prices.find((p) => p.fuel === fuel && p.payment === (field.cash ? 'cash' : 'credit'));
@@ -288,13 +313,31 @@ export function ReportForm({ station, selectedFuel, trucks = false, canShare, id
           </div>
         );
       })}
-      {extras.length < EXTRA_FUELS.length && (
+      {unsure && (
+        <section className="claim" aria-label="Is it sold here?">
+          <p>This photo shows {fuelWord(unsure.fuel)}. Does this station sell it?</p>
+          <div className="actions">
+            <button type="button" className="button secondary" onClick={() => { const { fuel, mills, from, cash } = unsure; setUnsure(null); markSold(fuel); change(fuel, { text: formatPriceInput(formatMills(mills)), from, cash }); }}>Yes</button>
+            <button type="button" className="button secondary" onClick={() => setUnsure(null)}>No</button>
+          </div>
+        </section>
+      )}
+      {extras.filter((fuel) => ABOUT[fuel]).map((fuel) => <p className="hint" key={fuel}>{ABOUT[fuel]}</p>)}
+      {EXTRA_FUELS.some((fuel) => !extras.includes(fuel) && sells(fuel)) && (
         <div className="add-fuel">
           <span>Add fuel type</span>
-          {EXTRA_FUELS.filter((fuel) => !extras.includes(fuel)).map((fuel) => (
+          {EXTRA_FUELS.filter((fuel) => !extras.includes(fuel) && sells(fuel)).map((fuel) => (
             <button type="button" className="chip" key={fuel} aria-label={`Add ${FUEL_NAMES[fuel]}`} onClick={() => setExtras((e) => [...e, fuel])}>
               {FUEL_NAMES[fuel]}
             </button>
+          ))}
+        </div>
+      )}
+      {EXTRA_FUELS.some((fuel) => !sells(fuel)) && (
+        <div className="add-fuel">
+          <span>Also sold here?</span>
+          {EXTRA_FUELS.filter((fuel) => !sells(fuel)).map((fuel) => (
+            <button type="button" className="chip" key={fuel} onClick={() => markSold(fuel)}>It sells {fuelWord(fuel)}</button>
           ))}
         </div>
       )}

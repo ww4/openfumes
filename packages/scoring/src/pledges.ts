@@ -2,6 +2,8 @@ import type { Claim, Pledge, PriceLine, Report } from '@openfumes/protocol';
 import { PLEDGE_MAX_SATS, PLEDGE_MAX_TTL_S, PLEDGE_MIN_SATS } from './constants.js';
 import type { ScoringContext } from './types.js';
 
+const NOT_FOR_ENGINES: readonly string[] = ['def', 'kerosene', 'propane'];
+
 export type PledgeRejection = 'other_scorer' | 'unknown_station' | 'amount' | 'lifetime';
 
 /** The first reason to ignore a pledge, or null if it counts. */
@@ -30,8 +32,8 @@ export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine
         report.observedAt > p.createdAt &&
         report.observedAt < p.expiresAt &&
         report.createdAt < p.expiresAt &&
-        // DEF is not a fuel, so its price alone does not win a pledge for any fuel.
-        accepted.some((line) => (p.fuel === null ? line.fuel !== 'def' : line.fuel === p.fuel)),
+        // A pledge for any fuel is for what goes in a car or truck, not DEF, kerosene or propane.
+        accepted.some((line) => (p.fuel === null ? !NOT_FOR_ENGINES.includes(line.fuel) : line.fuel === p.fuel)),
     )
     .map((p) => ({
       pledgeId: p.id, reportId: report.id, pledger: p.pubkey, reporter: report.pubkey, stationId: p.stationId, sats: p.sats,

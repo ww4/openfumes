@@ -133,7 +133,7 @@ describe('route', () => {
     expect(stations.some((s) => s.cheapest)).toBe(false);
   });
 
-  test.each([{ fuel: 'kerosene' }, { from: [0] }, { to: [-89, 91] }, { to: undefined }, { from: ['a', 'b'] }])(
+  test.each([{ fuel: 'jet_a' }, { from: [0] }, { to: [-89, 91] }, { to: undefined }, { from: ['a', 'b'] }])(
     'refuses %j',
     async (body) => expect((await setup().api.inject(route(body))).statusCode).toBe(400),
   );

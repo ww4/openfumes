@@ -27,7 +27,12 @@ test.each<[string, string[], object]>([
   ['a discount', [...receipt, 'REWARDS SAVED $0.10/GAL'], { discount: true }],
   ['DEF', swap('REGULAR', 'DEF BULK'), { fuel: 'def', mills: 3099 }],
   ['diesel and DEF together', [...swap('REGULAR', 'DIESEL'), 'DEF 5.000G', 'PRICE/GAL $4.299'], { fuel: null }],
-  ['a fuel that is not tracked', swap('REGULAR', 'REC 90'), { fuel: null }],
+  ['ethanol-free', swap('REGULAR', 'REC 90'), { fuel: 'ethanol_free' }],
+  ['kerosene', swap('REGULAR', 'KEROSENE'), { fuel: 'kerosene' }],
+  ['off-road diesel', swap('REGULAR', 'OFF ROAD DIESEL'), { fuel: 'taxfree_diesel' }],
+  ['a propane tank exchange, which is not per gallon', swap('REGULAR', 'PROPANE EXCHANGE'), { fuel: null }],
+  ['a fuel that is not tracked', swap('REGULAR', 'RACING'), { fuel: null }],
+  ['diesel and off-road diesel together', [...swap('REGULAR', 'DIESEL'), 'DYED DIESEL 5.000G', 'PRICE/GAL $3.299'], { fuel: null }],
 ])('reads %s', (_name, lines, expected) => {
   expect(readReceipt(lines)).toMatchObject(expected);
 });

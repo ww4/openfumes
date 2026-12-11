@@ -49,7 +49,7 @@ const replace = (name: string, ...values: string[]) => (t: EventTemplate) => {
 test.each<[string, (t: EventTemplate) => void]>([
   ['wrong kind', (t) => { t.kind = 3660; }],
   ['bad station id', replace('i', 'foo:1')],
-  ['unknown fuel', replace('fuel', 'kerosene')],
+  ['unknown fuel', replace('fuel', 'jet_a')],
   ['no sats', replace('amount', '0')],
   ['part of a sat', replace('amount', '12.5')],
   ['an amount that is not a number', replace('amount', 'abc')],

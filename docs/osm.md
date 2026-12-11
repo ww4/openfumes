@@ -15,7 +15,10 @@ The admin page lists a change when all of this is true:
 | --- | --- |
 | Name | `name` |
 | Semi trucks | `hgv` |
-| Diesel, DEF | `fuel:diesel`, `fuel:adblue` |
+| Regular, midgrade | `fuel:octane_87`, `fuel:octane_89`. Premium is not sent, because it is 91, 92 or 93 depending on the region |
+| Diesel, DEF, off-road diesel | `fuel:diesel`, `fuel:adblue`, `fuel:taxfree_diesel` |
+| Ethanol-free, E85, UNL88 | `fuel:ethanol_free`, `fuel:e85`, `fuel:e15` |
+| Kerosene, propane fill | `fuel:kerosene`, `fuel:propane` |
 | Open 24 hours | `opening_hours=24/7`. A no is not sent, because it does not say the hours |
 | Store | `shop=convenience`. A no is not sent |
 | Restrooms, showers | `toilets`, `shower` |
@@ -23,7 +26,7 @@ The admin page lists a change when all of this is true:
 | Takes cards, takes cash | `payment:credit_cards`, `payment:cash` |
 | Self-service | `self_service` |
 
-Pay at the pump has no tag there, so it stays in OpenFumes.
+Pay at the pump and propane tank exchange have no tag there, so they stay in OpenFumes.
 
 ## Setting it up
 

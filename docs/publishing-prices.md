@@ -59,7 +59,7 @@ Let the driver check the station when there are several nearby. A price at the w
 | `k` | Always `osm` |
 | `g` | Geohash of the station's `lat` and `lon`, exactly six characters |
 | `observed_at` | When the driver was at the pump, in Unix seconds |
-| `price` | `regular`, `midgrade`, `premium`, `diesel`, `def`, `e85` or `unl88`, then dollars per gallon with up to three decimals. Add `"cash"` as a fourth element for a cash price. Repeat the tag for other fuels |
+| `price` | `regular`, `midgrade`, `premium`, `diesel`, `def`, `taxfree_diesel`, `ethanol_free`, `e85`, `unl88`, `kerosene` or `propane` (by the gallon only), then dollars per gallon with up to three decimals. Add `"cash"` as a fourth element for a cash price. Repeat the tag for other fuels |
 | `currency`, `unit` | Always `USD` and `gal` |
 | `evidence` | `receipt`, `photo` (of the pump) or `sign`, then the fuels read from it. When the driver typed every price, `["evidence", "none"]` |
 | `client` | Your app's name. Optional, and the scorer does not read it |

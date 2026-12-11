@@ -110,7 +110,7 @@ test.each<[string, (t: EventTemplate) => void]>([
   ['missing observed_at', without('observed_at')],
   ['bad observed_at', replace('observed_at', '12.5')],
   ['no price', without('price')],
-  ['unknown fuel', replace('price', 'kerosene', '2.899')],
+  ['unknown fuel', replace('price', 'jet_a', '2.899')],
   ['bad amount', replace('price', 'regular', '2.8999')],
   ['unknown payment', replace('price', 'regular', '2.899', 'cheque')],
   ['wrong currency', replace('currency', 'CAD')],

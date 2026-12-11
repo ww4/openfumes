@@ -21,11 +21,11 @@ async function scan(path: string) {
   return understand(jpeg.decode(await open(path), { useTArray: true }), { takenAt: null, at: null }, reader);
 }
 
-test('reads every grade on the pump, and leaves out the fuel that is not tracked', async () => {
+test('reads every grade on the pump, ethanol-free REC 90 too', async () => {
   expect(await scan('./fixtures/pump.jpg')).toMatchObject({
     kind: 'pump',
     prices: expect.toSatisfy((prices: { fuel: string; mills: number }[]) => {
-      expect(Object.fromEntries(prices.map((p) => [p.fuel, p.mills]))).toEqual({ regular: 3899, midgrade: 4299, premium: 5099 });
+      expect(Object.fromEntries(prices.map((p) => [p.fuel, p.mills]))).toEqual({ ethanol_free: 5099, regular: 3899, midgrade: 4299, premium: 5099 });
       return true;
     }),
   });

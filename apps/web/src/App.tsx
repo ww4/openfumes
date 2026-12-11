@@ -187,8 +187,9 @@ export function App() {
     <NameStation key={station.id} station={station} mine={mine} receiptName={receiptName} onName={(name, evidence) => nameStation(station, name, evidence)} />
   );
 
-  async function reportFacilities(station: StationView, facilities: Facilities) {
-    await enqueue({ localId: crypto.randomUUID(), stationId: station.id, lat: station.lat, lon: station.lon, observedAt: unixNow(), facilities, forOsm: true });
+  /** `forOsm` only where the person was told that OpenStreetMap may get it. */
+  async function reportFacilities(station: StationView, facilities: Facilities, forOsm = true) {
+    await enqueue({ localId: crypto.randomUUID(), stationId: station.id, lat: station.lat, lon: station.lon, observedAt: unixNow(), facilities, forOsm });
     return identity ? send(identity) : { left: 1 };
   }
 
@@ -368,7 +369,7 @@ export function App() {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} onSells={(facility) => reportFacilities(open.station, { [facility]: true }, false)} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
           </section>
         )}
         {open?.kind === 'pledge' && (

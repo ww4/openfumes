@@ -1,10 +1,10 @@
-import { formatMills, type Fuel } from '@openfumes/protocol';
+import { formatMills, FUELS, type Fuel } from '@openfumes/protocol';
 import { npubEncode } from 'nostr-tools/nip19';
 
 export { FUEL_NAMES, fuelWord } from '@openfumes/protocol';
 
-/** Sold at few stations, so only shown where someone has reported or asked for them */
-export const EXTRA_FUELS: readonly Fuel[] = ['def', 'e85', 'unl88'];
+/** Fuels that only some stations sell, asked about only where the station is known to sell them */
+export const EXTRA_FUELS: readonly Fuel[] = FUELS.filter((f) => !['regular', 'midgrade', 'premium', 'diesel'].includes(f));
 
 const METRES_PER_MILE = 1609.344;
 

@@ -16,6 +16,16 @@ export const FACILITY_LOOKS: Record<Facility, Look> = {
   trucks: { short: 'Semi trucks', yes: 'Semi trucks', no: 'No semi trucks', ask: 'Room for semi trucks', icon: 'M2 6h12v10H2zM14 10h4l4 3.5V16h-8M6.5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17.5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z' },
   diesel: { short: 'Diesel', yes: 'Diesel', no: 'No diesel', icon: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-3' },
   def: { short: 'DEF', yes: 'DEF', no: 'No DEF', ask: 'DEF at the pump', icon: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5' },
+  regular: { short: 'Regular', yes: 'Regular', no: 'No regular', icon: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-3' },
+  midgrade: { short: 'Midgrade', yes: 'Midgrade', no: 'No midgrade', icon: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-3' },
+  premium: { short: 'Premium', yes: 'Premium', no: 'No premium', icon: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-3' },
+  taxfree_diesel: { short: 'Off-road diesel', yes: 'Off-road diesel', no: 'No off-road diesel', icon: 'M7 13.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM4 14V8h6l1.5 5H18l2 3.5M8 8V4h3.5v4M15 13V9' },
+  ethanol_free: { short: 'Ethanol-free', yes: 'Ethanol-free', no: 'No ethanol-free', icon: 'M5 18h14l-1.5-3h-11zM9 15V9l3-4 3 4v6M3 21c2 0 2-1 4.5-1S10 21 12 21s2-1 4.5-1 2.5 1 4.5 1' },
+  e85: { short: 'E85', yes: 'E85', no: 'No E85', icon: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-3' },
+  unl88: { short: 'UNL88', yes: 'UNL88', no: 'No UNL88', icon: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-3' },
+  kerosene: { short: 'Kerosene', yes: 'Kerosene', no: 'No kerosene', icon: 'M7 8h10v13H7zM9 8V5h6v3M12 12c-1.5 2-1.5 3.5 0 5 1.5-1.5 1.5-3 0-5z' },
+  propane: { short: 'Propane fill', yes: 'Propane fill', no: 'No propane fill', icon: 'M8 6h8a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM10 6V3h4v3M12 10v6M9.5 13.5 12 16l2.5-2.5' },
+  propane_exchange: { short: 'Tank exchange', yes: 'Propane tank exchange', no: 'No propane tank exchange', icon: 'M5 9h5v11H5zM14 9h5v11h-5zM6.5 9V6h2v3M15.5 9V6h2v3M8 4.5c2-2 6-2 8 0M16 2.5v2h-2' },
   open24: { short: '24 hours', yes: 'Open 24 hours', no: 'Not open all night', ask: 'Open 24 hours', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2' },
   store: { short: 'Store', yes: 'Store', no: 'No store', icon: 'M4 10v10h16V10M3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5' },
   toilets: { short: 'Restrooms', yes: 'Restrooms', no: 'No restrooms', icon: 'M7 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM17 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM4.5 9h5v6H8.5v6h-3v-6h-1zM17 9l-3 7h1.5v5h3v-5H20zM12 3v18' },
@@ -38,15 +48,16 @@ export function FacilityIcon({ facility }: { facility: Facility }) {
   );
 }
 
-/** The editor's sections, in the order of the page. What trucks need comes last, or first in truck mode. */
+/** The editor's sections, in the order of the page. Fuels first, and what trucks need last, or first in truck mode. */
 const SECTIONS: { name: string; facilities: Facility[] }[] = [
+  { name: 'Fuels', facilities: ['regular', 'midgrade', 'premium', 'diesel', 'def', 'taxfree_diesel', 'ethanol_free', 'e85', 'unl88', 'kerosene', 'propane', 'propane_exchange'] },
   { name: 'At the station', facilities: ['open24', 'store', 'toilets', 'air', 'carWash', 'atm'] },
   { name: 'Paying', facilities: ['payAtPump', 'cards', 'cash', 'selfService'] },
-  { name: 'For trucks', facilities: ['trucks', 'diesel', 'def', 'showers'] },
+  { name: 'For trucks', facilities: ['trucks', 'showers'] },
 ];
 
 export function sectionsFor(trucks: boolean): { name: string; facilities: Facility[] }[] {
-  return trucks ? [SECTIONS[2]!, SECTIONS[0]!, SECTIONS[1]!] : SECTIONS;
+  return trucks ? [SECTIONS[3]!, SECTIONS[0]!, SECTIONS[1]!, SECTIONS[2]!] : SECTIONS;
 }
 
 /** Every facility, in the order the page shows them. */

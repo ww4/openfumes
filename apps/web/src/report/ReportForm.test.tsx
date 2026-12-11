@@ -49,15 +49,28 @@ test('the decimal point is filled in and the last 9 cannot be changed', async ()
   expect(onSubmit.mock.calls[0]![0].prices).toEqual([{ fuel: 'regular', mills: 3059, payment: 'credit' }]);
 });
 
-test('E85 and UNL88 are added when needed', async () => {
-  const { onSubmit, user } = setup();
+test('a fuel that the station is not known to sell can be added, and says so', async () => {
+  const onSells = vi.fn(async () => {});
+  const onSubmit = vi.fn(async (_draft: ReportDraft) => ({ sent: 1, left: 0 }));
+  const user = userEvent.setup();
+  render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSells={onSells} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
   expect(screen.queryByLabelText('E85')).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Add E85' }));
+  await user.click(screen.getByRole('button', { name: 'It sells E85' }));
+  expect(onSells).toHaveBeenCalledWith('e85');
   await user.type(screen.getByLabelText('E85'), '229');
-  expect(screen.queryByRole('button', { name: 'Add E85' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Add UNL88' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'It sells E85' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'It sells propane' })).toBeTruthy();
   await user.click(send());
   expect(onSubmit.mock.calls[0]![0].prices).toEqual([{ fuel: 'e85', mills: 2299, payment: 'credit' }]);
+});
+
+test('only fuels that are sold are asked for', () => {
+  setup(false, { ...station, facilities: { premium: false, propane: true }, facilitySuggestions: [{ facility: 'taxfree_diesel', has: true, by: 'x' }] });
+  expect(screen.queryByLabelText('Premium')).toBeNull();
+  expect(screen.getByLabelText('Propane')).toBeTruthy();
+  expect(screen.getByLabelText('Off-road diesel')).toBeTruthy();
+  expect(screen.getByText(/dyed red and sold without road tax/)).toBeTruthy();
+  expect(screen.getByText(/not the price to swap|A tank exchange has no price here/)).toBeTruthy();
 });
 
 test('a price can be marked as cash', async () => {
@@ -289,4 +302,17 @@ test('a station chosen because the person is there can be swapped for another', 
   expect(screen.getByText(/You are at this station/)).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Choose another station' }));
   expect(other).toHaveBeenCalled();
+});
+
+test('a price from a photo for a fuel that is not known to be sold here is asked about first', async () => {
+  const onSells = vi.fn(async () => {});
+  const user = userEvent.setup();
+  const scanned: Scanned = { kind: 'pump', takenAt: null, prices: [{ fuel: 'taxfree_diesel', mills: 3299, sure: true }, { fuel: 'regular', mills: 2899, sure: true }] };
+  render(<ReportForm station={station} selectedFuel="regular" canShare={false} scanned={scanned} onSells={onSells} onSubmit={async () => ({ sent: 1, left: 0 })} onClose={() => {}} now={() => 1796850000} />);
+  expect(await screen.findByText('This photo shows off-road diesel. Does this station sell it?')).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>('Regular').value).toBe('2.89');
+  expect(screen.queryByLabelText('Off-road diesel')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Yes' }));
+  expect(onSells).toHaveBeenCalledWith('taxfree_diesel');
+  expect(screen.getByLabelText<HTMLInputElement>('Off-road diesel').value).toBe('3.29');
 });

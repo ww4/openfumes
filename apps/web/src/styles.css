@@ -217,7 +217,8 @@ input[type='checkbox'] { width: 1.25rem; height: 1.25rem; margin: 0; accent-colo
 .price-field .hint { grid-column: 2 / -1; justify-self: start; text-align: left; }
 .price-field .error { color: var(--error); }
 
-.add-fuel { display: flex; align-items: center; gap: 0.75rem; color: var(--quiet); }
+.add-fuel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; color: var(--quiet); }
+.add-fuel > span { flex-basis: 100%; }
 .chip { min-height: 2.75rem; padding: 0.25rem 1rem; font-weight: 600; color: var(--link); background: none; border: 2px solid var(--line); border-radius: 8px; }
 
 .from { position: relative; }
