@@ -1,6 +1,5 @@
 name: A station is wrong or missing
 description: A wrong name or place, a station that is gone, or a new one
-labels: [stations]
 body:
   - type: markdown
     attributes:
