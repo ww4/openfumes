@@ -63,7 +63,7 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 - `station`: required. `osm:node/<id>`, `osm:way/<id>` or `osm:relation/<id>`.
 - `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area.
 - `observed_at`: required. Unix seconds when the reporter saw the price. This can be earlier than `created_at` when a report was queued offline.
-- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
+- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `e85` or `unl88` (88 octane with 15% ethanol, also sold as E15). Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
 - `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.
 - `alt`: optional. What the report says in words, for Nostr apps that do not know this kind. Not read by the scorer. Pledges may carry one too.
 - `pass`: only in an anonymous report. See [Anonymous reports](#anonymous-reports).
@@ -137,7 +137,7 @@ Each `price` line is judged separately. A line is rejected with the first reason
 | `pass_used` | The key of an anonymous report has sent one before. See [Anonymous reports](#anonymous-reports) |
 | `throttled` | The same key had a line accepted for the same station, fuel and payment type less than 30 minutes earlier. People photograph the sign, then the pump, and then get the receipt, so a line with a receipt only counts earlier ones with a receipt, and a line with a pump photo does not count earlier ones from a sign |
 
-The reference price is the EIA weekly regional average in effect at `created_at`. EIA does not publish one for `e85` or `unl88`, so those use the fixed limits. Kentucky is in EIA's Midwest region (PADD 2).
+The reference price is the EIA weekly regional average in effect at `created_at`. EIA does not publish one for `def`, `e85` or `unl88`, so those use the fixed limits. Kentucky is in EIA's Midwest region (PADD 2).
 
 ### Current price
 
@@ -251,7 +251,7 @@ Signed by the pledger. `content` may hold a short note.
 }
 ```
 
-`fuel` is optional; without it any fuel wins. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
+`fuel` is optional; without it any fuel wins, but not DEF. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
 
 ### Kind 1576: claim
 

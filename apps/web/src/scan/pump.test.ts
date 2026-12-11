@@ -44,3 +44,7 @@ test('repeats are one character unless something is between them', () => {
   const steps = [1, 1, 0, 1, 2].flatMap((best) => [0, 1, 2].map((c) => (c === best ? 0.9 : 0)));
   expect(decode(new Float32Array(steps), 5, 3, 'ab')).toEqual({ text: 'aab', score: expect.closeTo(0.9), along: [0.1, 0.7, 0.9].map((n) => expect.closeTo(n)) });
 });
+
+test('DEF is told from the diesel beside it', () => {
+  expect(read(piece('DIESEL', 100, 100), piece('3.959', 100, 150), piece('DIESEL EXHAUST FLUID', 500, 100), piece('4.299', 500, 150))).toEqual({ diesel: 3959, def: 4299 });
+});

@@ -67,7 +67,7 @@ export function ReportForm({ station, selectedFuel, canShare, identity = null, o
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   // Shown from the start when the station is known to sell them.
   const [extras, setExtras] = useState<readonly Fuel[]>(() =>
-    EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel)),
+    EXTRA_FUELS.filter((fuel) => fuel === selectedFuel || station.prices.some((p) => p.fuel === fuel) || (fuel === 'def' && station.facilities?.def)),
   );
   const [share, setShare] = useState(() => loadSetting('share') === 'yes');
   const [anonymous, setAnonymous] = useState(false);
@@ -145,7 +145,7 @@ export function ReportForm({ station, selectedFuel, canShare, identity = null, o
         () => {}, // nothing to compare with
       );
     }
-    if (fuel === null || mills === null) return 'This receipt does not say which fuel it was for. Type the price instead.';
+    if (fuel === null || mills === null) return 'This receipt does not say which fuel the price is for. Type the price instead.';
     if (discount) return `This receipt has a discount on it. Enter the price that the pump showed for ${FUEL_NAMES[fuel]}.`;
     setPaid({ fuel, mills, seenAt, explained: null });
     fill(fuel, mills, { evidence: 'receipt', seenAt, sure: adds }, payment === 'cash');

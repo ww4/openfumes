@@ -11,9 +11,9 @@ const station: StationView = {
   estimate: { regular: 3000, midgrade: 3400, premium: 3800, diesel: 4000 }, potSats: 0, pumps: [], verifiedSats: 0, pledgeCount: 0, nameSource: 'osm', nameSuggestions: [], nameLinks: [],
 };
 
-function setup(canShare = false) {
+function setup(canShare = false, at: StationView = station) {
   const onSubmit = vi.fn(async (_draft: ReportDraft): Promise<{ sent: number; left: number; shared?: boolean | null }> => ({ sent: 1, left: 0 }));
-  render(<ReportForm station={station} selectedFuel="regular" canShare={canShare} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={at} selectedFuel="regular" canShare={canShare} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
   return { onSubmit, user: userEvent.setup() };
 }
 const send = () => screen.getByRole('button', { name: 'Report prices' });
@@ -274,4 +274,10 @@ describe('photos', () => {
     expect(screen.getByText(/Read 1 price from the sign/)).toBeTruthy();
     expect(screen.getByText(/The app chose this station/)).toBeTruthy();
   });
+});
+
+test('DEF has a field from the start where the station is known to sell it', () => {
+  setup(false, { ...station, facilities: { def: true } });
+  expect(screen.getByLabelText('DEF')).toBeTruthy();
+  expect(screen.queryByLabelText('E85')).toBeNull();
 });

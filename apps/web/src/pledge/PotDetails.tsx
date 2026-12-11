@@ -1,7 +1,7 @@
 import type { PledgerRecord, PledgeView, StationView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { getPledges } from '../api/client.js';
-import { FUEL_NAMES } from '../format.js';
+import { fuelWord } from '../format.js';
 import { Person } from '../ui/Person.js';
 import { Reward } from '../ui/Reward.js';
 import { Verified } from '../ui/Verified.js';
@@ -37,7 +37,7 @@ export function PotDetails({ station }: { station: StationView }) {
         {pledges.map((p) => (
           <li key={p.id}>
             <Person pubkey={p.pubkey}>{p.record.verified && <Verified />}</Person>
-            <span><Reward sats={p.sats} verified={p.record.verified} /> for {p.fuel ? FUEL_NAMES[p.fuel].toLowerCase() : 'any fuel'}</span>
+            <span><Reward sats={p.sats} verified={p.record.verified} /> for {p.fuel ? fuelWord(p.fuel) : 'any fuel'}</span>
             <span className="muted">{describeRecord(p.record)}</span>
           </li>
         ))}

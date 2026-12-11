@@ -79,7 +79,7 @@ test('the same fuel may have a cash and a credit price', () => {
   expect(parseReport(finalizeEvent(tpl, sk)).ok).toBe(true);
 });
 
-test.each(['e85', 'unl88'])('%s is a fuel', (fuel) => {
+test.each(['def', 'e85', 'unl88'])('%s is a fuel', (fuel) => {
   const tpl = template();
   tpl.tags.push(['price', fuel, '2.499']);
   expect(parseReport(finalizeEvent(tpl, sk)).ok).toBe(true);

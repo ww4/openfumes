@@ -1,6 +1,6 @@
 import type { ClaimView } from '@openfumes/scorer/views';
 import { useState } from 'react';
-import { formatSats, FUEL_NAMES } from '../format.js';
+import { formatSats, fuelWord } from '../format.js';
 import { Person } from '../ui/Person.js';
 import { Price } from '../ui/Price.js';
 import type { SettleOutcome } from './settle.js';
@@ -42,7 +42,7 @@ export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve,
     <section className="claim" aria-label={`Claim for ${sats}`}>
       <p><strong>Pay {sats} to <Person pubkey={claim.reporter} /></strong></p>
       <p>
-        They reported {FUEL_NAMES[claim.price.fuel].toLowerCase()} at <Price mills={claim.price.mills} /> at {claim.stationName}.{' '}
+        They reported {fuelWord(claim.price.fuel)} at <Price mills={claim.price.mills} /> at {claim.stationName}.{' '}
         {claim.confirmed ? 'A second person reported the same price.' : 'Nobody else has confirmed it yet.'}
       </p>
       {claim.status === 'lapsed' && <p className="muted">This is more than 14 days old and counts as unpaid on your record until you pay it.</p>}

@@ -46,4 +46,5 @@ test.each<[string, Pledge, Report, PriceLine[]]>([
   ['another station', pledge({ stationId: 'osm:node/3' }), report(), [regular]],
   ['another fuel', pledge({ fuel: 'diesel' }), report(), [regular]],
   ['a report with no accepted price', pledge(), report(), []],
+  ['the price of DEF, which is not a fuel', pledge(), report(), [{ ...regular, fuel: 'def' }]],
 ])('is not won by %s', (_name, p, r, accepted) => expect(matchPledges([p], r, accepted)).toEqual([]));

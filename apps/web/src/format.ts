@@ -1,10 +1,10 @@
 import { formatMills, type Fuel } from '@openfumes/protocol';
 import { npubEncode } from 'nostr-tools/nip19';
 
-export { FUEL_NAMES } from '@openfumes/protocol';
+export { FUEL_NAMES, fuelWord } from '@openfumes/protocol';
 
 /** Sold at few stations, so only shown where someone has reported or asked for them */
-export const EXTRA_FUELS: readonly Fuel[] = ['e85', 'unl88'];
+export const EXTRA_FUELS: readonly Fuel[] = ['def', 'e85', 'unl88'];
 
 const METRES_PER_MILE = 1609.344;
 

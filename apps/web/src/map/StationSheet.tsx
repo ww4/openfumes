@@ -43,7 +43,7 @@ export function StationSheet({ station, onReport, onPledge, onClose, now, childr
         {FUELS.flatMap((fuel) => {
           const reported = prices.filter((p) => p.fuel === fuel);
           if (reported.length === 0) {
-            if (EXTRA_FUELS.includes(fuel)) return [];
+            if (EXTRA_FUELS.includes(fuel) && !(fuel === 'def' && station.facilities?.def)) return [];
             return (
               <div key={fuel} className="price-row none">
                 <dt>{FUEL_NAMES[fuel]}</dt>

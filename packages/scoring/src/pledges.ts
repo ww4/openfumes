@@ -30,7 +30,8 @@ export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine
         report.observedAt > p.createdAt &&
         report.observedAt < p.expiresAt &&
         report.createdAt < p.expiresAt &&
-        (p.fuel === null || accepted.some((line) => line.fuel === p.fuel)),
+        // DEF is not a fuel, so its price alone does not win a pledge for any fuel.
+        accepted.some((line) => (p.fuel === null ? line.fuel !== 'def' : line.fuel === p.fuel)),
     )
     .map((p) => ({
       pledgeId: p.id, reportId: report.id, pledger: p.pubkey, reporter: report.pubkey, stationId: p.stationId, sats: p.sats,

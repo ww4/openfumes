@@ -93,3 +93,8 @@ test('says nothing about facilities when nothing is known', () => {
   show(base);
   expect(screen.queryByRole('region', { name: 'What is here' })).toBeNull();
 });
+
+test('a station known to sell DEF has a line for its price', () => {
+  show({ ...base, facilities: { def: true } });
+  expect(screen.getAllByText('No price')).toHaveLength(5);
+});

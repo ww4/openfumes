@@ -2,7 +2,8 @@ import type { ChargerId } from './charger.js';
 import type { Speed } from './chargeReport.js';
 import type { Pass } from './pass.js';
 
-export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'e85', 'unl88'] as const;
+/** What prices are kept for. DEF, diesel exhaust fluid, is not a fuel, but trucks fill up with it at the same pumps. */
+export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'def', 'e85', 'unl88'] as const;
 export type Fuel = (typeof FUELS)[number];
 export type Payment = 'credit' | 'cash';
 /** `osm:node/123`, `osm:way/123` or `osm:relation/123` */

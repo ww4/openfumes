@@ -25,6 +25,8 @@ test.each<[string, string[], object]>([
   ['another layout', ['SHELL', '500 MAIN ST', 'SPRINGFIELD IL 62701', '12/09/26 17:45', 'Pump Gallons Price', '04 10.000 $ 3.459', 'PRODUCT: DIESEL', 'Fuel Sale $ 34.59', 'VISA'], { fuel: 'diesel', mills: 3459, adds: true, name: 'Shell', street: '500 MAIN ST', payment: 'credit' }],
   ['the price on the line below', ['WELCOME TO', 'MARATHON', '12-09-2026 5:45 PM', 'UNLEADED PLUS', 'GALLONS', '10.000', 'PRICE/GAL', '3.459', 'TOTAL 34.59', 'CASH'], { fuel: 'midgrade', mills: 3459, adds: true, name: 'Marathon', payment: 'cash' }],
   ['a discount', [...receipt, 'REWARDS SAVED $0.10/GAL'], { discount: true }],
+  ['DEF', swap('REGULAR', 'DEF BULK'), { fuel: 'def', mills: 3099 }],
+  ['diesel and DEF together', [...swap('REGULAR', 'DIESEL'), 'DEF 5.000G', 'PRICE/GAL $4.299'], { fuel: null }],
   ['a fuel that is not tracked', swap('REGULAR', 'REC 90'), { fuel: null }],
 ])('reads %s', (_name, lines, expected) => {
   expect(readReceipt(lines)).toMatchObject(expected);

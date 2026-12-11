@@ -1,7 +1,7 @@
 import type { PledgeView } from '@openfumes/scorer/views';
 import { useCallback, useEffect, useState } from 'react';
 import { getPledges } from '../api/client.js';
-import { formatSats, FUEL_NAMES, unixNow } from '../format.js';
+import { formatSats, fuelWord, unixNow } from '../format.js';
 import type { Identity } from '../identity/identity.js';
 import { cancelPledge } from './pledges.js';
 
@@ -33,7 +33,7 @@ export function MyPledges({ identity }: { identity: Identity }) {
       <ul className="ledger">
         {open.map((p) => (
           <li key={p.id}>
-            <span><strong>{formatSats(p.sats)}</strong> for {p.fuel ? FUEL_NAMES[p.fuel].toLowerCase() : 'any fuel'}</span>
+            <span><strong>{formatSats(p.sats)}</strong> for {p.fuel ? fuelWord(p.fuel) : 'any fuel'}</span>
             <button type="button" className="link" onClick={() => void cancel(p.id)}>Cancel</button>
           </li>
         ))}

@@ -1,5 +1,5 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
-import { FUEL_NAMES } from './describe.js';
+import { fuelWord } from './describe.js';
 import { KIND_DELETION, KIND_PLEDGE } from './kinds.js';
 import { stationGeohash } from './report.js';
 import { fail, geohashTag, hex64, integer, one, parseEvent, sats } from './tags.js';
@@ -46,7 +46,7 @@ export function buildPledgeTemplate(input: {
       ['amount', String(input.sats)],
       ['expires_at', String(input.expiresAt)],
       ...(input.stationName
-        ? [['alt', `${input.sats} sats for the first ${input.fuel ? FUEL_NAMES[input.fuel].toLowerCase() : 'fuel'} price at ${input.stationName}`]]
+        ? [['alt', `${input.sats} sats for the first ${input.fuel ? fuelWord(input.fuel) : 'fuel'} price at ${input.stationName}`]]
         : []),
     ],
   };

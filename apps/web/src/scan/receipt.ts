@@ -46,7 +46,9 @@ export function readReceipt(lines: readonly string[]): Receipt | null {
   const mills = labelled.find(adds) ?? all.find(adds) ?? labelled.flatMap(zeroOrEight).find(adds) ?? labelled[0] ?? null;
   if (mills === null) return null;
 
-  const named = upper.map(fuelIn).find((f) => f !== null) ?? null;
+  const fuels = upper.flatMap((l) => fuelIn(l) ?? []);
+  // Truck stops print diesel and DEF on one receipt, and which price is whose depends on the layout.
+  const named = fuels.includes('def') && fuels.some((f) => f !== 'def') ? null : (fuels[0] ?? null);
   const at = upper.findIndex((l) => DATE.test(l));
   // The station is named at the top, above the date on nearly every receipt.
   const head = upper.slice(0, at > 0 ? at : 6);
