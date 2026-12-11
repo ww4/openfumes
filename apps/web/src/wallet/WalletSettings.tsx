@@ -46,7 +46,7 @@ export function WalletSettings({ connected, onChange }: Props) {
         <>
           <p>A wallet is connected for paying your pledges. The connection stays in this browser.</p>
           <fieldset>
-            <legend>Pay without asking when</legend>
+            <legend>Pay someone with a history here without asking when</legend>
             <label className="check">
               <input type="checkbox" checked={rule.whenConfirmed} onChange={(e) => update({ whenConfirmed: e.target.checked })} />
               someone else with a history here reported the same price
@@ -57,12 +57,12 @@ export function WalletSettings({ connected, onChange }: Props) {
                 checked={rule.minPoints !== null}
                 onChange={(e) => update({ minPoints: e.target.checked ? AUTOPAY_MIN_POINTS : null })}
               />
-              the reporter has a history here and at least {rule.minPoints ?? AUTOPAY_MIN_POINTS} points
+              they have at least {rule.minPoints ?? AUTOPAY_MIN_POINTS} points
             </label>
           </fieldset>
           {(rule.whenConfirmed || rule.minPoints !== null) && (
             <label>
-              At most this many sats in 24 hours
+              At most this many sats in 24 hours, in this browser
               <input
                 type="text"
                 inputMode="numeric"
@@ -76,8 +76,8 @@ export function WalletSettings({ connected, onChange }: Props) {
             </label>
           )}
           <p className="muted">
-            Otherwise you are asked first. A history here means prices reported on at least {ESTABLISHED_MIN_DAYS} different days. It makes
-            cheating harder, but it does not prove that someone was at the station. Payments only happen while OpenFumes is open.
+            Otherwise you are asked first. A history here means prices reported on at least {ESTABLISHED_MIN_DAYS} different days, over a week or more. It
+            makes cheating harder, but it does not prove that someone was at the station. Payments only happen while OpenFumes is open.
           </p>
           <button type="button" className="button secondary" onClick={() => void clearConnection().then(() => onChange(false))}>Disconnect wallet</button>
         </>

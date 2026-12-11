@@ -1,5 +1,5 @@
 import type { ClaimView } from '@openfumes/scorer/views';
-import { KIND_PLEDGE, KIND_ZAP_REQUEST } from '@openfumes/protocol';
+import { KIND_PLEDGE, KIND_REPORT, KIND_ZAP_REQUEST } from '@openfumes/protocol';
 import { config } from '../config.js';
 import { ownKeys, type Identity } from '../identity/identity.js';
 import { unixNow } from '../format.js';
@@ -48,10 +48,10 @@ export async function payClaim(identity: Identity, claim: ClaimView): Promise<Se
 /** Pay a claim if the person's rule allows it without asking. Null when it is for them to decide. */
 export function payIfAllowed(identity: Identity, claim: ClaimView, rule: AutoPayRule): Promise<SettleOutcome | null> {
   return autoPay(claim, rule, {
-    findPledge: async (id) => {
-      const answers = await ask(config.relayUrls, { kinds: [KIND_PLEDGE], ids: [id] });
+    findEvents: async (ids) => {
+      const answers = await ask(config.relayUrls, { kinds: [KIND_PLEDGE, KIND_REPORT], ids });
       if (answers.length === 0) throw new Error('No relay answered');
-      return answers.flatMap((a) => a.events)[0] ?? null;
+      return answers.flatMap((a) => a.events);
     },
     ownKeys: async () => new Set([identity.pubkey, ...(await ownKeys())]),
     pay: () => payClaim(identity, claim),

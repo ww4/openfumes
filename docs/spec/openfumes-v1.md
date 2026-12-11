@@ -83,7 +83,7 @@ The scorer publishes one per station, replacing the previous one whenever the st
     ["g", "dngy5k"],
     ["price", "regular", "2.899", "credit", "confirmed", "1796850000", "<report event id>"],
     ["price", "diesel", "3.459", "cash", "reported", "1796850000", "<report event id>"],
-    ["rules", "v1"]
+    ["rules", "v2"]
   ]
 }
 ```
@@ -105,14 +105,16 @@ A `["pump", "regular", "3.899", "credit", "3.099", "1796850000", "1"]` tag warns
     ["fuel", "regular"],
     ["points", "20"],
     ["reason", "price_change"],
-    ["rules", "v1"]
+    ["rules", "v2"]
   ]
 }
 ```
 
 `reason` is `price_change`, `confirmation` or `confirmed_bonus`. An award for a cash price also carries `["payment", "cash"]`; without it the award is for the credit price. `created_at` is that of the report that triggered the award, so publishing an award again produces the same event id and never counts twice. A reporter's point total is the sum of awards from the scorer key under a given `rules` version.
 
-## Scoring rules v1
+## Scoring rules v2
+
+Since v1, a report has to be sent, and not only observed, before a pledge expires to win it. Everything else is the same.
 
 Scoring is a pure function of three inputs: the reports in order, the station list, and a dated table of reference prices. The scorer processes reports in order of `created_at`, then event id. "Now" for any rule is the `created_at` of the report being processed, so a replay gives identical results.
 
@@ -216,8 +218,8 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 | Who decides | Only the scorer that the pledge names. Others ignore it |
 | Pledge lifetime | Up to 30 days; the form defaults to 7 |
 | Cancelling | A deletion event (kind 5) from the pledger, honoured only before a claim exists |
-| Auto-pay rule | Off until the pledger turns it on. Then, as they choose: an established person confirmed the price, or an established reporter has 100 or more points. At most 1,000 sats in 24 hours, which they can change |
-| Established | Had prices accepted on at least 3 different days. Keys cost nothing, so a second key alone proves nothing |
+| Auto-pay rule | Off until the pledger turns it on. It pays established reporters only, and as the pledger chooses: when another established person confirmed the price, or when the reporter has 100 or more points. At most 1,000 sats in 24 hours in one browser, which they can change |
+| Established | Had prices accepted on at least 3 different days, with a week or more from the first to the last. Keys cost nothing, so a second key alone proves nothing |
 | Time to pay | 14 days from the claim; after that the claim counts as unpaid |
 | Pledger record | Counts of paid and unpaid claims, shown beside every pledge |
 | Verified pledger | Has paid claims of at least 3 different established reporters, and at least 90% of the claims that were paid or went 14 days without payment. Shown with a badge beside their name, never beside an amount |
@@ -227,7 +229,7 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 
 - **A pledge is a promise, not escrow.** A pledger can fail to pay. The app says `pledged`, never `guaranteed`, and shows each pledger's record.
 - **Payment waits for the pledger.** Nothing pays while the pledger's app is closed. Automatic payment by the server would mean the server holding wallet connections for many users, which is the custody role this project avoids.
-- **The fraud check sits with the person whose money it is.** Nothing proves that a reporter was at the station. So the app asks before it pays, unless the pledger chose otherwise, and before it pays by itself it checks that the claim matches the pledge they signed.
+- **The fraud check sits with the person whose money it is.** Nothing proves that a reporter was at the station. So the app asks before it pays, unless the pledger chose otherwise, and before it pays by itself it checks that the claim matches the pledge they signed and the report that won it.
 - **A reporter needs a Lightning address** in their profile to be paid. Without one the claim still shows, marked as waiting on the reporter.
 
 ### Kind 1575: pledge
@@ -266,7 +268,7 @@ Signed by the scorer, one per pledge won.
     ["p", "<reporter pubkey>", "", "reporter"],
     ["station", "osm:node/123456789"],
     ["amount", "500"],
-    ["rules", "v1"]
+    ["rules", "v2"]
   ]
 }
 ```

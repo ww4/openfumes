@@ -239,7 +239,7 @@ test('exports let someone else replay the scoring', async () => {
 
 test('says which key a pledge has to name', async () => {
   const { api } = setup();
-  expect((await api.inject('/v1/scorer')).json()).toEqual({ pubkey: SCORER_PUBKEY, rules: 'v1' });
+  expect((await api.inject('/v1/scorer')).json()).toEqual({ pubkey: SCORER_PUBKEY, rules: 'v2' });
 });
 
 test('health says when the disk is nearly full', async () => {

@@ -1,7 +1,7 @@
 // Every number in the scoring rules lives here. Changing one means a new RULES_VERSION.
 // Times are in seconds and prices in mills (thousandths of a dollar).
 
-export const RULES_VERSION = 'v1';
+export const RULES_VERSION = 'v2';
 
 export const MAX_FUTURE_SKEW_S = 600;
 export const MAX_OBSERVED_AGE_S = 86_400;
@@ -72,8 +72,10 @@ export const PLEDGE_MAX_TTL_S = 2_592_000; // 30 days
 export const CLAIM_PAY_WINDOW_S = 1_209_600; // 14 days
 /** How many keys one person can have moved through, which keeps looking them up cheap */
 export const MAX_KEYS_PER_PERSON = 16;
-/** Who had reports accepted on this many different days, in UTC, counts as established. Keys are free, but days are not. */
+/** Who had reports accepted on this many different days, in UTC, counts as established. Keys are free, but time is not. */
 export const ESTABLISHED_MIN_DAYS = 3;
+/** and with at least this long from the first to the last, since three dates can fall within little more than a day */
+export const ESTABLISHED_MIN_SPAN_S = 604_800; // 7 days
 /** A pledger is verified after paying this many different established people */
 export const VERIFIED_MIN_PEOPLE = 3;
 /** and while at least this share of the claims that came due were paid */

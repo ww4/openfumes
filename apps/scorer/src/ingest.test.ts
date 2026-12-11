@@ -24,7 +24,7 @@ test('a valid report is stored and published', async () => {
     { fuel: 'regular', payment: 'credit', accepted: 1, reason: null },
   ]);
   expect(kinds(published)).toEqual([KIND_POINTS, KIND_STATION_PRICE]);
-  for (const t of published) expect(t.tags).toContainEqual(['rules', 'v1']);
+  for (const t of published) expect(t.tags).toContainEqual(['rules', 'v2']);
 });
 
 test('the same event again is a duplicate', async () => {

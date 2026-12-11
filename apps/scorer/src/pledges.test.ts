@@ -1,6 +1,7 @@
 import { buildClaimTemplate, buildReportTemplate, KIND_CLAIM, parseClaim } from '@openfumes/protocol';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
+import { block } from './blocked.js';
 import { openDb, type Db } from './db.js';
 import { Scorer } from './ingest.js';
 import type { ProviderLookup } from './lightning.js';
@@ -59,7 +60,7 @@ test('the claim in the API is the event on the relay', async () => {
     stationName: 'Station osm:node/1', price: { fuel: 'regular', payment: 'credit', mills: 2899 }, confirmed: false, confirmedByEstablished: false, reporterPoints: 30, reporterEstablished: false,
   });
   expect(await s.get(`/v1/claims?reporter=${B}`)).toEqual([claim]);
-  expect(buildClaimTemplate(claim, claim.createdAt, 'v1').tags).toEqual(s.claims()[0]!.tags);
+  expect(buildClaimTemplate(claim, claim.createdAt, 'v2').tags).toEqual(s.claims()[0]!.tags);
 });
 
 test('a pledge outside the limits, or for an unknown station, is ignored', async () => {
@@ -142,9 +143,10 @@ async function reportOn(s: ReturnType<typeof setup>, key: Uint8Array, daysAgo: n
 
 test.each([
   ['new keys', [], [], false, false],
-  ['today and one other day', [2], [2], false, false],
-  ['an established reporter', [4, 3, 2], [], true, false],
-  ['an established second person', [], [4, 3, 2], false, true],
+  ['today and one other day', [8], [8], false, false],
+  ['three days in a row', [2, 1], [2, 1], false, false],
+  ['an established reporter', [8, 2], [], true, false],
+  ['an established second person', [], [8, 2], false, true],
 ])('a claim says who is established: %s', async (_name, reporterDays, otherDays, reporterEstablished, confirmedByEstablished) => {
   const s = setup();
   await reportOn(s, keys.b, reporterDays);
@@ -156,9 +158,21 @@ test.each([
   expect(await s.get(`/v1/claims?pledger=${A}`)).toMatchObject([{ confirmed: true, reporterEstablished, confirmedByEstablished }]);
 });
 
+test('a blocked person vouches for nobody', async () => {
+  const s = setup();
+  await reportOn(s, keys.c, [8, 2]);
+  await s.scorer.handleEvent(pledgeEvent(keys.a));
+  s.setTime(NOW + 60);
+  await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 60 }));
+  await s.scorer.handleEvent(reportEvent(keys.c, { at: NOW + 61 }));
+  expect(await s.get(`/v1/claims?pledger=${A}`)).toMatchObject([{ confirmedByEstablished: true }]);
+  block(s.db, [C], []);
+  expect(await s.get(`/v1/claims?pledger=${A}`)).toMatchObject([{ confirmedByEstablished: false }]);
+});
+
 test('an established person who reports another price confirms nothing', async () => {
   const s = setup();
-  await reportOn(s, keys.c, [4, 3, 2]);
+  await reportOn(s, keys.c, [9, 3, 2]);
   await s.scorer.handleEvent(pledgeEvent(keys.a));
   s.setTime(NOW + 60);
   const other = generateSecretKey();
@@ -274,7 +288,7 @@ describe('verified pledgers', () => {
     const line = s.db.prepare("INSERT INTO line_results (report_id, fuel, payment, accepted) VALUES (?, 'regular', 'credit', 1)");
     for (const who of new Set(entries.map(([reporter]) => reporter))) {
       for (let day = 0; day < days; day++) {
-        report.run(`${who}${day}`, who, NOW - (30 - day) * DAY);
+        report.run(`${who}${day}`, who, NOW - (30 - day * 4) * DAY);
         line.run(`${who}${day}`);
       }
     }

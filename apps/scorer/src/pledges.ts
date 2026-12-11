@@ -1,5 +1,5 @@
 import { buildClaimTemplate, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
-import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, judgePledge, matchPledges, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
+import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, judgePledge, matchPledges, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
 import { getEventHash, type Event } from 'nostr-tools/pure';
 import type { Db } from './db.js';
 import type { ClaimView, PledgerRecord } from './views.js';
@@ -39,11 +39,11 @@ interface ClaimRow {
   paid_at: number | null;
 }
 
-/** SQL that counts the different days on which someone had a report by name accepted */
-const DAYS_REPORTED_BY = (person: string) => `
-  (SELECT count(DISTINCT r.created_at / 86400) FROM reports r
+/** SQL for whether someone had reports by name accepted on enough days, far enough apart */
+const isEstablishedSql = (person: string) => `
+  (SELECT count(DISTINCT r.created_at / 86400) >= ${ESTABLISHED_MIN_DAYS} AND max(r.created_at) - min(r.created_at) >= ${ESTABLISHED_MIN_SPAN_S}
+   FROM reports r
    WHERE r.pubkey = ${person} AND r.anonymous = 0 AND EXISTS (SELECT 1 FROM line_results l WHERE l.report_id = r.id AND l.accepted = 1))`;
-const DAYS_REPORTED = DAYS_REPORTED_BY('?');
 
 /**
  * Pledges and the claims on them. Kept in the database rather than in memory, because whether a claim was paid comes
@@ -142,9 +142,9 @@ export class PledgeBook {
     })();
   }
 
-  /** Whether someone had reports accepted on enough different days. Anyone can work this out from the public reports. */
+  /** Whether someone has reported here for a while. Anyone can work this out from the public reports. */
   isEstablished(pubkey: string): boolean {
-    return (this.#db.prepare(`SELECT ${DAYS_REPORTED}`).pluck().get(pubkey) as number) >= ESTABLISHED_MIN_DAYS;
+    return this.#db.prepare(`SELECT ${isEstablishedSql('?')}`).pluck().get(pubkey) === 1;
   }
 
   /** Whether someone established, other than the reporter, reported the price that won a claim. */
@@ -169,10 +169,10 @@ export class PledgeBook {
     const rows = this.#db
       .prepare(`
         SELECT pledger FROM claims WHERE reporter <> pledger AND ${CLAIM_COUNTS} GROUP BY pledger
-        HAVING count(DISTINCT CASE WHEN paid_at IS NOT NULL AND ${DAYS_REPORTED_BY('claims.reporter')} >= ? THEN reporter END) >= ?
+        HAVING count(DISTINCT CASE WHEN paid_at IS NOT NULL AND ${isEstablishedSql('claims.reporter')} THEN reporter END) >= ?
           AND count(paid_at) >= ? * sum(paid_at IS NOT NULL OR created_at < ?)`)
       .pluck()
-      .all(ESTABLISHED_MIN_DAYS, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, now - CLAIM_PAY_WINDOW_S) as string[];
+      .all(VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, now - CLAIM_PAY_WINDOW_S) as string[];
     return new Set(rows);
   }
 

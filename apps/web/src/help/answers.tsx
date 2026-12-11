@@ -181,7 +181,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
           <>
             <p>Your rewards are under <a href="#you/history">History</a> in the You tab.</p>
             <p><strong>If it isn't there,</strong> someone else may have reported first, or the pledge was for another fuel. Anonymous reports and your own pledges don't count.</p>
-            <p><strong>If it says it is waiting,</strong> the person who pledged hasn't paid yet. They can only pay while they have OpenFumes open, and they may want to check the price first. After {CLAIM_PAY_WINDOW_S / DAY_S} days it counts against their record, but they can still pay.</p>
+            <p><strong>If it says it is waiting,</strong> the person who pledged hasn't paid yet. They can only pay while they have OpenFumes open, and unless they chose otherwise it asks them first, so they can check the price. After {CLAIM_PAY_WINDOW_S / DAY_S} days it counts against their record, but they can still pay.</p>
             <p><strong>Check your Lightning address</strong> under <a href="#you/payment">Payment</a>. Nobody can pay you without one, and you can add it after you win. It has to be from a wallet that accepts payments from Nostr. Strike and Alby Hub do. Cash App doesn't. Strike doesn't accept less than 100 sats.</p>
           </>
         ),
