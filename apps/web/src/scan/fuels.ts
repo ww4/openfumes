@@ -17,7 +17,7 @@ const WORDS: [RegExp, Fuel | typeof OTHER][] = [
   [/DIESE|\bDSL\b|\bULSD\b/, 'diesel'],
   [/PREM|SUPER|\bSUPR?\b|V-?POWER|SUPREME|\bULTIMATE\b/, 'premium'],
   [/\bMID|\bPLUS\b|\bPLU\b|SPECIAL/, 'midgrade'],
-  [/REGULA|\bREG\b|UNLEAD|\bUNL(D|EAD)?\b/, 'regular'],
+  [/REGUL|\bREG\b|UNLEAD|\bUNL(D|EAD)?\b/, 'regular'],
 ];
 
 /** The fuel that some words name, `other` for one that is not tracked, or null when they name none. */

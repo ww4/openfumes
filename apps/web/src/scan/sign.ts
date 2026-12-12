@@ -83,18 +83,51 @@ function around(photo: Pixels, pieces: readonly TextPiece[]): Box | null {
 /** Read everything that may be a price several ways, and keep what the readings agree on. */
 async function amountsOn(photo: Pixels, pieces: readonly TextPiece[], reader: Reader): Promise<Amount[]> {
   const amounts: Amount[] = [];
-  for (const piece of pieces) {
-    if ((piece.text.match(/\d/g) ?? []).length < 2 && piece.score > 0.6) continue;
+  const readAgree = async (piece: Box) => {
     const readings: Reading[] = [];
     for (const [grow, softness] of LOOKS) {
       const extra = piece.height * (grow - 1);
       readings.push(await readBox(photo, { ...piece, width: piece.width + extra, height: piece.height + extra }, reader, softness));
     }
-    amounts.push(...agree(piece, readings));
+    return agree(piece, readings);
+  };
+  // An LED digit with dark dots can be seen apart from the rest of its price, as "L" beside "799". Read the two as one.
+  const done = new Set<TextPiece>();
+  for (const [left, right] of besideEachOther(pieces)) {
+    const found = await readAgree(join(left, right));
+    if (found.length !== 1) continue;
+    amounts.push(...found);
+    done.add(left).add(right);
+  }
+  for (const piece of pieces) {
+    if (done.has(piece)) continue;
+    if ((piece.text.match(/\d/g) ?? []).length < 2 && piece.score > 0.6) continue;
+    amounts.push(...(await readAgree(piece)));
   }
   const tallest = Math.max(0, ...amounts.map((a) => a.box.height));
   // Prices are the largest numbers on a sign. Smaller ones are phone numbers and the prices of other things.
   return amounts.filter((a) => a.box.height >= 0.35 * tallest);
+}
+
+/** A piece of one or two characters just before a number of three digits, in the same row and of about its size */
+export function besideEachOther(pieces: readonly TextPiece[]): [TextPiece, TextPiece][] {
+  const pairs: [TextPiece, TextPiece][] = [];
+  for (const right of pieces) {
+    if (!/^\D?\d{3}\D?$/.test(right.text.replace(/\s/g, ''))) continue;
+    const left = pieces.find((p) => {
+      const gap = right.x - right.width / 2 - (p.x + p.width / 2);
+      return p !== right && p.text.trim().length <= 2 && Math.abs(p.y - right.y) < 0.4 * right.height && p.height > 0.4 * right.height && gap > -0.5 * p.width && gap < 0.6 * right.height;
+    });
+    if (left) pairs.push([left, right]);
+  }
+  return pairs;
+}
+
+/** The straight box around two boxes */
+function join(a: Box, b: Box): Box {
+  const [left, right] = [Math.min(a.x - a.width / 2, b.x - b.width / 2), Math.max(a.x + a.width / 2, b.x + b.width / 2)];
+  const [top, bottom] = [Math.min(a.y - a.height / 2, b.y - b.height / 2), Math.max(a.y + a.height / 2, b.y + b.height / 2)];
+  return { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top, angle: b.angle };
 }
 
 /** The prices that most readings of one box have in the same place. */
@@ -169,7 +202,19 @@ export function understandSign(pieces: readonly TextPiece[], amounts: readonly A
     const same = found.filter((f) => f.fuel === price.fuel && f.payment === price.payment);
     return same.every((f) => f.mills === price.mills) && found.indexOf(same[0]!) === i;
   });
-  return single.map((price) => ({ ...price, sure: price.sure && inOrder(single.filter((p) => p.payment === price.payment)) }));
+  const likely = single.filter((price) => !farAbove(price, single));
+  return likely.map((price) => ({ ...price, sure: price.sure && inOrder(likely.filter((p) => p.payment === price.payment)) }));
+}
+
+const ROAD_FUELS: readonly Fuel[] = ['regular', 'midgrade', 'premium', 'diesel'];
+/** No road fuel costs this many times another on the same sign */
+const MOST_APART = 1.8;
+
+/** A price far above the others on its sign, such as 9.799 for diesel beside 3.099 for regular. A dim LED digit
+ * read as a 9 does that; it is left for the driver. */
+function farAbove(price: SignPrice, prices: readonly SignPrice[]): boolean {
+  if (!ROAD_FUELS.includes(price.fuel)) return false;
+  return prices.some((p) => ROAD_FUELS.includes(p.fuel) && price.mills > MOST_APART * p.mills);
 }
 
 const GRADES: readonly Fuel[] = ['regular', 'midgrade', 'premium'];

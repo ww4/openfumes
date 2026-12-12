@@ -1,5 +1,5 @@
 import type { Reading, TextPiece } from './ocr.js';
-import { agree, pricesIn, understandSign } from './sign.js';
+import { agree, besideEachOther, pricesIn, understandSign } from './sign.js';
 import { wordsOn } from './understand.js';
 
 const box = (x: number, y: number, width = 100, height = 40) => ({ x, y, width, height, angle: 0 });
@@ -69,4 +69,17 @@ test('when better gasoline seems to cost less, none of it is sure', () => {
 
 test('no plate or phone number is among the words', () => {
   expect(wordsOn(['Marathon', 'ABC 1234', '(502) 555-0100', 'Food Mart', '3.099'].map((t) => piece(t, 0, 0)))).toEqual(['Marathon', 'Food Mart']);
+});
+
+test('a price far above the others on a sign is left out, as a dim LED digit can read as a 9', () => {
+  const name = (text: string, y: number): TextPiece => ({ text, x: 100, y, width: 120, height: 30, angle: 0, score: 1, along: [] });
+  const amount = (mills: number, y: number) => ({ box: { x: 100, y, width: 120, height: 60, angle: 0 }, mills, sure: true });
+  expect(understandSign([name('REGULAR', 100), name('DIESEL', 250)], [amount(3099, 160), amount(9799, 310)]).map((p) => p.fuel)).toEqual(['regular']);
+  expect(understandSign([name('REGULAR', 100), name('DIESEL', 250)], [amount(3099, 160), amount(4799, 310)]).map((p) => p.fuel)).toEqual(['regular', 'diesel']);
+});
+
+test('a lone digit just before three is read with them', () => {
+  const p = (text: string, x: number, width: number, height: number): TextPiece => ({ text, x, y: 100, width, height, angle: 0, score: 1, along: [] });
+  expect(besideEachOther([p('L', 40, 40, 50), p('799', 120, 100, 70)]).map(([a, b]) => a.text + b.text)).toEqual(['L799']);
+  expect(besideEachOther([p('L', 40, 40, 50), p('799', 400, 100, 70)])).toEqual([]);
 });
