@@ -41,11 +41,19 @@ export function integer(text: string | undefined, what: string): number {
   return Number(text);
 }
 
-const GEOHASH = /^[0-9b-hjkmnp-z]{6}$/;
+const GEOHASH = /^[0-9b-hjkmnp-z]{1,6}$/;
 
+/**
+ * The six-character geohash of the place. An event may also have shorter ones, the start of the same geohash, so that
+ * relays can be asked for a larger area with one filter.
+ */
 export function geohashTag(event: Event): string {
-  const g = one(event, 'g');
-  return GEOHASH.test(g) ? g : fail('g is not a six-character geohash');
+  const all = event.tags.filter((t) => t[0] === 'g').map((t) => t[1] ?? '');
+  if (all.some((g) => !GEOHASH.test(g))) fail('g is not a geohash of up to six characters');
+  const full = all.filter((g) => g.length === 6);
+  if (full.length !== 1) fail(`expected one six-character g tag, found ${full.length}`);
+  if (all.some((g) => !full[0]!.startsWith(g))) fail('a shorter g is not the start of the six-character one');
+  return full[0]!;
 }
 
 /** A 32-byte lowercase hex value: an event id or a public key. */

@@ -64,7 +64,7 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 
 - `i`: required. The station, as [NIP-73](https://github.com/nostr-protocol/nips/blob/master/73.md) names places in OpenStreetMap: `osm:node:<id>`, `osm:way:<id>` or `osm:relation:<id>`. Relays can be asked for one station by it. Everywhere else, such as in the API, the same station is `osm:node/<id>`.
 - `k`: `osm`, the sort of id in `i`. The scorer does not check it.
-- `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area.
+- `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area. An event may add shorter ones, each the start of the six-character one, so that a larger area can be asked for with one filter.
 - `observed_at`: required. Unix seconds when the reporter saw the price. This can be earlier than `created_at` when a report was queued offline.
 - `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `taxfree_diesel` (off-road diesel: dyed and untaxed, for machines that stay off public roads), `ethanol_free`, `e85`, `unl88` (88 octane with 15% ethanol, also sold as E15), `kerosene` or `propane` (filling a tank by the gallon, never a tank exchange). Names added later follow OpenStreetMap's `fuel:*` keys. Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
 - `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.

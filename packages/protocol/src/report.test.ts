@@ -106,7 +106,11 @@ test.each<[string, (t: EventTemplate) => void]>([
   ['bad station id', replace('i', 'foo:1')],
   ['a station id the way the app writes it', replace('i', 'osm:node/123')],
   ['missing geohash', without('g')],
-  ['bad geohash', replace('g', 'dng')],
+  ['bad geohash', replace('g', 'dngy5a')],
+  ['a geohash that is too long', replace('g', 'dngy5kx')],
+  ['only a shorter geohash', (t) => { t.tags = t.tags.map((tag) => (tag[0] === 'g' ? ['g', tag[1]!.slice(0, 4)] : tag)); }],
+  ['a shorter geohash of somewhere else', (t) => { t.tags.push(['g', 'zzz']); }],
+  ['two six-character geohashes', (t) => { t.tags.push(['g', 'dngy5k']); }],
   ['missing observed_at', without('observed_at')],
   ['bad observed_at', replace('observed_at', '12.5')],
   ['no price', without('price')],
@@ -151,4 +155,12 @@ test.each([
   ['foo:1', false],
 ])('isStationId(%j) is %j', (id, expected) => {
   expect(isStationId(id)).toBe(expected);
+});
+
+test('shorter geohashes may go with the full one, for asking relays about a larger area', () => {
+  const tpl = template();
+  const g = tpl.tags.find((t) => t[0] === 'g')![1]!;
+  tpl.tags.push(['g', g.slice(0, 4)], ['g', g.slice(0, 5)]);
+  const parsed = parseReport(finalizeEvent(tpl, sk));
+  expect(parsed.ok && parsed.value.geohash).toBe(g);
 });
