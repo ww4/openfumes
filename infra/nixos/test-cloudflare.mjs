@@ -1,4 +1,4 @@
-// Stands in for Cloudflare in the test: the keys of an Access team, and its groups. Writes a valid login to /run/login.
+// Stands in for Cloudflare in the test: the keys of an Access team, and its groups, and for Postmark. Writes a valid login to /run/login.
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
@@ -29,6 +29,13 @@ createServer({ key: readFileSync('cf.key'), cert: readFileSync('cf.crt') }, asyn
     const stored = bucket.get(name);
     if (!stored) return res.writeHead(404).end();
     return res.writeHead(200, { 'content-length': stored.length }).end(req.method === 'HEAD' ? undefined : stored);
+  }
+  if (req.headers.host === 'api.postmarkapp.com') {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    if (req.headers['x-postmark-server-token'] !== '0123abcd-0000-4000-8000-00000000abcd') return answer({ ErrorCode: 10, Message: 'Bad token' });
+    appendFileSync('postmark.jsonl', `${body}\n`);
+    return answer({ ErrorCode: 0, MessageID: `m${Date.now()}` });
   }
   if (req.url === '/cdn-cgi/access/certs') return answer({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k', alg: 'RS256', use: 'sig' }] });
   if (req.headers.authorization !== `Bearer ${'t'.repeat(40)}`) return answer({ success: false, errors: [{ message: 'Authentication error' }] });

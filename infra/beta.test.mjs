@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeLoginCheck } from './beta/access.mjs';
-import { DEFAULT_MESSAGE, fillIn, mailLink, problemIn } from './beta/message.mjs';
+import { makeCloudflareMail, makePostmark, page } from './beta/mail.mjs';
+import { compose, DEFAULT_MESSAGE, fillIn, mailLink, problemIn, toHtml, toText } from './beta/message.mjs';
 import { makeNotifier, readCopy } from './beta/notify.mjs';
 
 const NOW = 1796850000;
@@ -48,9 +49,9 @@ function notifier(over = {}) {
   const file = join(mkdtempSync(join(tmpdir(), 'openfumes-beta-')), 'notified.json');
   const state = { mails: [], answer: { success: true }, requests: [], feedback: [] };
   const make = () => makeNotifier({
-    account: 'a', token: 't', from: 'notify@example.org', to: 'owner@example.org', file, page: 'https://admin.example.org',
-    lists: { requests: () => state.requests, feedback: () => state.feedback },
-    fetch: async (url, { body }) => { state.mails.push(JSON.parse(body)); return { json: async () => state.answer }; }, ...over,
+    mailer: makeCloudflareMail({ account: 'a', token: 't', fetch: async (url, { body }) => { state.mails.push(JSON.parse(body)); return { json: async () => state.answer }; } }),
+    from: 'notify@example.org', to: 'owner@example.org', file, page: 'https://admin.example.org',
+    lists: { requests: () => state.requests, feedback: () => state.feedback }, ...over,
   });
   return { state, make };
 }
@@ -141,4 +142,37 @@ test('says what is wrong with a message before it is saved', () => {
   assert.equal(problemIn({ subject: 'Hi', body: '{area|your area}' }), null);
   assert.match(problemIn({ subject: 'Hi {name}', body: 'x' }), /no variable \{name\}/);
   for (const bad of [{}, undefined, { subject: 'Hi' }, { subject: ' ', body: 'x' }, { subject: 'a\nb', body: 'x' }, { subject: 'Hi', body: ' ' }, { subject: 'Hi', body: 'x'.repeat(3001) }]) assert.ok(problemIn(bad), JSON.stringify(bad));
+});
+
+test('the message becomes HTML in which nothing typed can be markup', () => {
+  assert.equal(toHtml('Hi **you**, see [the app](https://app.example.org) or https://example.org/a_b.\nNext *line*'),
+    '<p>Hi <strong>you</strong>, see <a href="https://app.example.org">the app</a> or <a href="https://example.org/a_b">https://example.org/a_b</a>.<br>\nNext <em>line</em></p>');
+  assert.equal(toHtml('- one\n- two\n\n1. a\n2. b\n\n# Hello'), '<ul><li>one</li><li>two</li></ul>\n<ol><li>a</li><li>b</li></ol>\n<h2>Hello</h2>');
+  assert.equal(toHtml('<img src=x onerror=alert(1)> & "q"'), '<p>&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;</p>');
+  assert.equal(toHtml('[x](javascript:alert(1)) [y](https://a.example/"onclick=")'), '<p>[x](javascript:alert(1)) <a href="https://a.example/&quot;onclick=&quot;">y</a></p>');
+  // An underscore inside an address is not a slant.
+  assert.equal(toHtml('john_doe_x@example.com'), '<p>john_doe_x@example.com</p>');
+});
+
+test('the plain text has no marks, and its links are written out', () => {
+  assert.equal(toText('# Hi\n\nTry **it**: [the app](https://app.example.org), *now*\n\n\n- one'), 'Hi\n\nTry it: the app (https://app.example.org), now\n\n- one');
+  const { subject, html, text } = compose({ subject: 'For {area}', body: 'Sign in with **{email}**' }, ana, APP);
+  assert.deepEqual([subject, html, text], ['For Springfield', '<p>Sign in with <strong>ana+test@example.com</strong></p>', 'Sign in with ana+test@example.com']);
+  assert.equal(new URL(mailLink({ subject: 'S', body: '**Hi** [app](https://a.example)' }, ana, APP)).searchParams.get('body'), 'Hi app (https://a.example)');
+});
+
+test('Postmark gets HTML and text, with no tracking, and its errors are put in words', async () => {
+  const asked = [];
+  let answer = { ErrorCode: 0, MessageID: 'm1' };
+  const postmark = makePostmark({ token: 'tok', fetch: async (url, { headers, body }) => { asked.push({ url, headers, body: JSON.parse(body) }); return { json: async () => answer }; } });
+  const from = { address: 'hello@example.org', name: 'OpenFumes' };
+  assert.equal(await postmark.send({ from, replyTo: from, to: 'a@example.com', subject: 'S', text: 'T', html: '<p>T</p>' }), 'm1');
+  assert.equal(asked[0].url, 'https://api.postmarkapp.com/email');
+  assert.equal(asked[0].headers['x-postmark-server-token'], 'tok');
+  assert.deepEqual(asked[0].body, { From: 'OpenFumes <hello@example.org>', To: 'a@example.com', ReplyTo: 'OpenFumes <hello@example.org>', Subject: 'S', TextBody: 'T', HtmlBody: '<p>T</p>', MessageStream: 'outbound', TrackOpens: false, TrackLinks: 'None' });
+  answer = { ErrorCode: 412, Message: 'pending' };
+  await assert.rejects(postmark.send({ from, to: 'a@example.com', subject: 'S', text: 'T' }), /not approved the account yet/);
+  answer = { ErrorCode: 999, Message: 'Odd' };
+  await assert.rejects(postmark.send({ from, to: 'a@example.com', subject: 'S', text: 'T' }), /Postmark: Odd/);
+  assert.match(page('A <b>', '<p><a href="https://x.example">x</a></p>'), /<title>A &lt;b&gt;<\/title>[\s\S]*<a style="color:#0a4a94" href="https:\/\/x.example">/);
 });

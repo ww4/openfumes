@@ -33,8 +33,68 @@ export function problemIn({ subject, body } = {}) {
   return unknown ? `There is no variable ${unknown[0]}. Use ${Object.keys(VARIABLES).map((v) => `{${v}}`).join(', ')}` : null;
 }
 
-/** A link that opens the message in a mail app, ready to send. */
+/** A link that opens the message in a mail app, ready to send, as plain text: a mail link cannot carry formatting. */
 export function mailLink({ subject, body }, person, appUrl) {
-  const fill = (text) => encodeURIComponent(fillIn(text, person, appUrl).replace(/\r?\n/g, '\r\n'));
+  const fill = (text) => encodeURIComponent(toText(fillIn(text, person, appUrl)).replace(/\r?\n/g, '\r\n'));
   return `mailto:${encodeURIComponent(person.email)}?subject=${fill(subject)}&body=${fill(body)}`;
+}
+
+// The message is written in a small part of Markdown: **bold**, *slanted*, [words](https://link), bare links, lines
+// that start with "- " or "1. " for lists, "# " for a heading, and an empty line between paragraphs. Everything else is
+// shown as it was typed, so nothing a person writes can become HTML of its own.
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escape = (text) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]);
+const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g;
+const BULLET = /^\s*[-*]\s+/;
+const NUMBER = /^\s*\d+[.)]\s+/;
+const HEADING = /^(#{1,3})\s+/;
+
+function emphasis(text) {
+  return escape(text)
+    .replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1<em>$2</em>')
+    .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?![\w])/g, '$1<em>$2</em>');
+}
+
+function inline(text) {
+  let html = '';
+  let at = 0;
+  for (const m of text.matchAll(LINK)) {
+    html += emphasis(text.slice(at, m.index));
+    const url = m[2] ?? m[3];
+    html += `<a href="${escape(url)}">${m[1] ? emphasis(m[1]) : escape(url)}</a>`;
+    at = m.index + m[0].length;
+  }
+  return html + emphasis(text.slice(at));
+}
+
+const blocks = (text) => text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map((b) => b.replace(/^\n+|\n+$/g, '')).filter((b) => b.trim());
+
+/** The message as HTML, for the email and the preview. */
+export function toHtml(text) {
+  return blocks(text).map((block) => {
+    const lines = block.split('\n');
+    if (lines.every((l) => BULLET.test(l))) return `<ul>${lines.map((l) => `<li>${inline(l.replace(BULLET, ''))}</li>`).join('')}</ul>`;
+    if (lines.every((l) => NUMBER.test(l))) return `<ol>${lines.map((l) => `<li>${inline(l.replace(NUMBER, ''))}</li>`).join('')}</ol>`;
+    const heading = lines.length === 1 && HEADING.exec(lines[0]);
+    if (heading) return `<h${heading[1].length + 1}>${inline(lines[0].slice(heading[0].length))}</h${heading[1].length + 1}>`;
+    return `<p>${lines.map(inline).join('<br>\n')}</p>`;
+  }).join('\n');
+}
+
+/** The message as plain text, for mail apps that do not show HTML: the marks are taken out, links are written out. */
+export function toText(text) {
+  return blocks(text).map((block) => block.split('\n').map((line) => line
+    .replace(HEADING, '')
+    .replace(LINK, (whole, words, url) => (words ? (words === url ? url : `${words} (${url})`) : whole))
+    .replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, '$1')
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?![\w])/g, '$1$2')).join('\n')).join('\n\n');
+}
+
+/** The whole email for one person: subject, HTML and plain text. */
+export function compose({ subject, body }, person, appUrl) {
+  const filled = fillIn(body, person, appUrl);
+  return { subject: fillIn(subject, person, appUrl), html: toHtml(filled), text: toText(filled) };
 }

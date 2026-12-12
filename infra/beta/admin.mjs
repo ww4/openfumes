@@ -4,7 +4,8 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
-import { DEFAULT_MESSAGE, problemIn } from './message.mjs';
+import { compose, DEFAULT_MESSAGE, problemIn } from './message.mjs';
+import { MailError, makeCloudflareMail, makePostmark, page } from './mail.mjs';
 import { makeNotifier, readCopy } from './notify.mjs';
 import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
 
@@ -16,6 +17,7 @@ const FEEDBACK = need('FEEDBACK_FILE');
 const DECLINED = need('DECLINED_FILE');
 const DONE = need('DONE_FILE');
 const MESSAGE = need('MESSAGE_FILE');
+const EMAILED = need('EMAILED_FILE');
 const APP_URL = need('APP_URL');
 const VERSION = env.VERSION || 'unknown';
 const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[^\s@<>"',;:\\()[\]]{2,}$/;
@@ -27,8 +29,14 @@ const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '').spli
   try { return [JSON.parse(line)]; } catch { return []; /* a blank or half-written line */ }
 });
 
+// Postmark once it has a token, for every email. Without one, the emails to the owner go through Cloudflare, and testers
+// are emailed from the owner's own mail app.
+const postmark = env.POSTMARK_TOKEN ? makePostmark({ token: env.POSTMARK_TOKEN, api: env.POSTMARK_API }) : null;
+const mailer = postmark ?? makeCloudflareMail({ account: need('CF_ACCOUNT_ID'), token: need('CF_API_TOKEN'), api: env.CF_API });
+const SENDER = { address: need('MAIL_FROM'), name: env.MAIL_FROM_NAME || 'OpenFumes' };
+
 const notifier = makeNotifier({
-  account: need('CF_ACCOUNT_ID'), token: need('CF_API_TOKEN'), from: need('NOTIFY_FROM'), to: env.NOTIFY_TO, api: env.CF_API,
+  mailer, from: need('NOTIFY_FROM'), to: env.NOTIFY_TO,
   file: need('NOTIFIED_FILE'), page: env.ADMIN_URL, copy: () => readCopy(env.OFFSITE_FILE),
   lists: { requests: () => read(REQUESTS), feedback: () => read(FEEDBACK) },
 });
@@ -49,15 +57,17 @@ async function overview() {
   const requests = read(REQUESTS).map(({ at, email, area }) => ({ at, email, area }));
   const left = requests.filter((r) => !has.has(r.email.toLowerCase()));
   const asked = new Map(requests.map((r) => [r.email.toLowerCase(), r]));
+  const emailed = new Map(read(EMAILED).map((e) => [e.email.toLowerCase(), e.at]));
   return {
     waiting: left.filter((r) => !declined.get(r.email.toLowerCase())),
-    approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '' })),
+    approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '', emailed: emailed.get(email.toLowerCase()) ?? null })),
     declined: left.filter((r) => declined.get(r.email.toLowerCase())),
     feedback: withDone(read(FEEDBACK)),
     message: savedMessage(),
     emailProblem: notifier.problem(),
     copy: readCopy(env.OFFSITE_FILE),
     appUrl: APP_URL, version: VERSION, osm: osm !== null,
+    sender: postmark ? `${SENDER.name} <${SENDER.address}>` : null,
   };
 }
 
@@ -75,6 +85,15 @@ const actions = {
   restore: async (email) => mark(email, false),
 };
 const setDone = (id, done) => appendFileSync(DONE, `${JSON.stringify({ at: new Date().toISOString(), id, done })}\n`, { mode: 0o600, flush: true });
+
+/** Email the saved message to someone who can open the app, and note when. Only to them, so the page cannot mail anyone else. */
+async function sendInvitation(email) {
+  const person = (await overview()).approved.find((p) => p.email.toLowerCase() === email.toLowerCase());
+  if (!person) throw new MailError(`${email} cannot open the app, so they were not emailed`);
+  const { subject, html, text } = compose(savedMessage(), person, APP_URL);
+  const id = await postmark.send({ from: SENDER, replyTo: SENDER, to: person.email, subject, text, html: page(subject, html) });
+  appendFileSync(EMAILED, `${JSON.stringify({ at: new Date().toISOString(), email: person.email, subject, id })}\n`, { mode: 0o600, flush: true });
+}
 
 /** A damaged file must not take the whole page down, so then the original message is used. */
 function savedMessage() {
@@ -117,7 +136,8 @@ createServer(async (req, res) => {
     const act = req.method === 'POST' && Object.hasOwn(actions, path.slice(1)) ? actions[path.slice(1)] : null;
     const finish = req.method === 'POST' && (path === '/done' || path === '/reopen');
     const isMessage = req.method === 'POST' && path === '/message';
-    if (!act && !finish && !isMessage && !osmAct) return answer(404, { error: 'Not found' });
+    const isSend = req.method === 'POST' && path === '/send' && postmark !== null;
+    if (!act && !finish && !isMessage && !isSend && !osmAct) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
@@ -143,11 +163,12 @@ createServer(async (req, res) => {
     }
     let email = sent?.email;
     if (typeof email !== 'string' || email.length > 200 || !EMAIL.test(email = email.trim())) return answer(400, { error: 'That is not an email address' });
-    await act(email);
+    await (isSend ? sendInvitation(email) : act(email));
     return answer(200, await overview());
   } catch (error) {
-    if (!(error instanceof CloudflareError)) console.error(error);
-    if (error instanceof OsmError) return answer(502, { error: error.message });
+    if (!(error instanceof CloudflareError) && !(error instanceof MailError)) console.error(error);
+    if (error instanceof MailError) console.error(`Could not send an email: ${error.message}`);
+    if (error instanceof OsmError || error instanceof MailError) return answer(502, { error: error.message });
     return answer(502, { error: error instanceof CloudflareError ? `Cloudflare: ${error.message}` : 'Something went wrong. See the log' });
   }
 }).listen(PORT, '127.0.0.1', () => {

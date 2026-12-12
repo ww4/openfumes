@@ -26,7 +26,8 @@
   </form>
   <details id="writing"><summary>Edit the email</summary>
     <form id="edit">
-      <p class="quiet">"Email them" opens this in your own mail app. These are filled in for each person: <code>{email}</code>, <code>{area}</code> and <code>{asked}</code>, the day they asked, and <code>{app}</code>, the app's address. Not everyone gives an area, so you can say what to write then: <code>{area|your area}</code>.</p>
+      <p class="quiet"><span id="how-sent"></span> These are filled in for each person: <code>{email}</code>, <code>{area}</code> and <code>{asked}</code>, the day they asked, and <code>{app}</code>, the app's address. Not everyone gives an area, so you can say what to write then: <code>{area|your area}</code>.</p>
+      <p class="quiet">For formatting: <code>**bold**</code>, <code>*slanted*</code>, <code>[words](https://link)</code>, a line that starts with <code>- </code> for a list, and an empty line between paragraphs. People whose mail app does not show formatting get the same message as plain text.</p>
       <label for="subject">Subject</label>
       <input id="subject" maxlength="150" autocomplete="off">
       <label for="body">Message</label>
@@ -36,13 +37,24 @@
       <div class="row"><button id="save">Save</button><button id="default" type="button" class="plain">Back to the original</button></div>
     </form>
     <h3>As <span id="preview-for"></span> gets it</h3>
-    <div id="preview"><strong id="preview-subject"></strong><p id="preview-body" class="feedback"></p></div>
+    <div id="preview"><strong id="preview-subject"></strong><div id="preview-body" class="letter"></div></div>
   </details>
   <p class="quiet">Cloudflare does not tell people they were approved, so email them. Someone you remove can stay in until their login ends, which is up to a day unless you changed it.</p>
 </section>
 <p id="osm" hidden><a href="/osm">Changes for OpenStreetMap</a></p>
 <details><summary>Declined <span id="declined-count"></span></summary><ul id="declined"></ul></details>
 </main>
+<dialog id="send" aria-labelledby="send-title">
+  <form method="dialog">
+    <h2 id="send-title">Send this email?</h2>
+    <p class="quiet">From <span id="send-from"></span><br>To <strong id="send-to"></strong></p>
+    <p id="send-before" hidden></p>
+    <p id="send-unsaved" hidden>This is the saved message. Your latest changes are not saved yet.</p>
+    <div id="send-preview"><strong id="send-subject"></strong><div id="send-body" class="letter"></div></div>
+    <p id="send-problem" class="bad" role="alert"></p>
+    <div class="row"><button id="send-go" type="button">Send</button><button class="plain">Cancel</button></div>
+  </form>
+</dialog>
 <footer class="quiet"><span id="copy"></span><br>Running version <span id="version"></span></footer>
 </body>
 </html>

@@ -55,7 +55,7 @@ tr -d '\n' < "$old/tunnel-token" > "$secrets/tunnel-token"
 grep -E '^(SCORER_SECRET_KEY|ORS_API_KEY|EIA_API_KEY)=.' "$old/scorer.env" > "$secrets/scorer.env.tmp"
 mv "$secrets/scorer.env.tmp" "$secrets/scorer.env"
 
-for file in admin.env osm.env; do
+for file in admin.env osm.env postmark.env; do
   [ ! -f "$old/$file" ] || install -m 0600 "$old/$file" "$secrets/$file"
 done
 

@@ -15,7 +15,7 @@ pkgs.testers.runNixOSTest {
     virtualisation.memorySize = 2048;
     services.openfumes = { enable = true; publicUrl = "https://openfumes.example"; };
     # There is no Cloudflare here, so the stand-in has its names.
-    networking.hosts."127.0.0.1" = [ "${team}.cloudflareaccess.com" "api.cloudflare.com" r2 ];
+    networking.hosts."127.0.0.1" = [ "${team}.cloudflareaccess.com" "api.cloudflare.com" "api.postmarkapp.com" r2 ];
     networking.firewall.allowedTCPPorts = [ 443 ];
     systemd.services = {
       cloudflare = {
@@ -23,7 +23,7 @@ pkgs.testers.runNixOSTest {
         path = [ pkgs.openssl pkgs.nodejs_22 ];
         script = ''
           cd /run
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:${team}.cloudflareaccess.com,DNS:api.cloudflare.com,DNS:${r2}" -keyout cf.key -out cf.crt
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:${team}.cloudflareaccess.com,DNS:api.cloudflare.com,DNS:api.postmarkapp.com,DNS:${r2}" -keyout cf.key -out cf.crt
           chmod 644 cf.crt
           AUD=${audience} TEAM=${team} exec node ${cloudflare}
         '';
@@ -183,6 +183,25 @@ pkgs.testers.runNixOSTest {
         assert seen["emailProblem"] is None and [f["message"] for f in seen["feedback"]] == ["The map is slow"], seen
         machine.succeed("stat -c %a /var/lib/openfumes-beta/feedback.jsonl | grep 640")
 
+    with subtest("with a Postmark token, testers are emailed from the page, and only testers"):
+        machine.fail("curl -fsS -X POST -H 'content-type: application/json' -H \"cf-access-jwt-assertion: $(cat /run/login)\" -d '{\"email\":\"owner@example.com\"}' http://127.0.0.1:4191/send")
+        machine.fail("echo not-a-token | openfumes-secret POSTMARK_TOKEN")
+        machine.succeed("echo 0123abcd-0000-4000-8000-00000000abcd | openfumes-secret POSTMARK_TOKEN")
+        machine.succeed("stat -c '%a %U' /var/lib/openfumes-secrets/postmark.env | grep '600 root'")
+        machine.wait_for_open_port(4191)
+        ready = json.loads(machine.succeed("curl -fsS -H \"cf-access-jwt-assertion: $(cat /run/login)\" http://127.0.0.1:4191/list"))
+        assert ready["sender"] == "OpenFumes <hello@openfumes.example>", ready
+        machine.fail("curl -fsS -X POST -H 'content-type: application/json' -H \"cf-access-jwt-assertion: $(cat /run/login)\" -d '{\"email\":\"stranger@example.com\"}' http://127.0.0.1:4191/send")
+        sent = post("send", "owner@example.com")
+        assert [p["emailed"] is not None for p in sent["approved"]] == [True], sent
+        mail = [json.loads(l) for l in machine.succeed("cat /run/postmark.jsonl").splitlines()]
+        assert len(mail) == 1 and mail[0]["To"] == "owner@example.com" and mail[0]["ReplyTo"] == mail[0]["From"] == "OpenFumes <hello@openfumes.example>", mail
+        assert mail[0]["TrackOpens"] is False and mail[0]["TrackLinks"] == "None" and "<a " in mail[0]["HtmlBody"] and "https://" in mail[0]["TextBody"], mail
+        # The emails to the owner go through Postmark now too
+        machine.succeed("curl -fsS -d '{\"message\":\"Prices look right\",\"contact\":\"\",\"device\":\"\"}' http://127.0.0.1:8080/feedback")
+        machine.wait_until_succeeds("grep 'Prices look right' /run/postmark.jsonl", timeout=90)
+        machine.fail("grep 'Prices look right' /run/mail.jsonl")
+
     with subtest("an encrypted copy goes out, and a new server can be made from it"):
         bucket = "https://${r2}\\ncopies\\n" + "1" * 32 + "\\n" + "2" * 64 + "\\n"
         with_ca = "CURL_CA_BUNDLE=/run/cf.crt"
@@ -224,7 +243,7 @@ pkgs.testers.runNixOSTest {
         print(spare.execute(f"printf '{bucket}{key}\\n\\n' | {with_ca} openfumes-offsite restore 2>&1"))
         spare.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
         for command in ["cat /var/lib/openfumes-secrets/scorer.env", "cat /var/lib/openfumes-beta/requests.jsonl", "cat /var/lib/openfumes-secrets/admin.env",
-                        "cat /var/lib/openfumes-secrets/osm.env", "cat /var/lib/openfumes-admin/osm.jsonl",
+                        "cat /var/lib/openfumes-secrets/osm.env", "cat /var/lib/openfumes-admin/osm.jsonl", "cat /var/lib/openfumes-secrets/postmark.env", "cat /var/lib/openfumes-admin/emailed.jsonl",
                         "${pkgs.lib.getExe pkgs.sqlite} /var/lib/openfumes-scorer/scorer.sqlite 'select x from moved'"]:
             assert machine.succeed(command) == spare.succeed(command), command
         events = f"{nak} req -k 0 ws://127.0.0.1:7777 2> /dev/null | sort"

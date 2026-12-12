@@ -1,4 +1,4 @@
-import { DEFAULT_MESSAGE, fillIn, mailLink, problemIn } from './message.mjs';
+import { compose, DEFAULT_MESSAGE, fillIn, mailLink, problemIn, toHtml } from './message.mjs';
 
 const $ = (id) => document.getElementById(id);
 const say = (text, bad = false) => {
@@ -39,11 +39,45 @@ function button(label, path, body, done, quiet = false) {
   return b;
 }
 
-function invitation(message, person, appUrl) {
-  const a = document.createElement('a');
-  a.href = mailLink(message, person, appUrl);
-  a.textContent = 'Email them';
-  return a;
+function invitation(message, person, appUrl, sender) {
+  if (!sender) {
+    const a = document.createElement('a');
+    a.href = mailLink(message, person, appUrl);
+    a.textContent = 'Email them';
+    return a;
+  }
+  const b = document.createElement('button');
+  b.textContent = person.emailed ? 'Email again' : 'Email them';
+  if (person.emailed) b.className = 'plain';
+  b.onclick = () => openSend(message, person, appUrl, sender);
+  return b;
+}
+
+/** Show the email exactly as it will go out, with the saved message, and send it only from there. */
+function openSend(message, person, appUrl, sender) {
+  const email = compose(message, person, appUrl);
+  $('send-from').textContent = sender;
+  $('send-to').textContent = person.email;
+  $('send-subject').textContent = email.subject;
+  $('send-body').innerHTML = email.html; // toHtml escapes everything that was typed
+  $('send-before').hidden = !person.emailed;
+  $('send-before').textContent = person.emailed ? `You emailed them ${when(person.emailed)}.` : '';
+  $('send-unsaved').hidden = !isChanged();
+  $('send-problem').textContent = '';
+  $('send-go').disabled = false;
+  $('send-go').onclick = async () => {
+    $('send-go').disabled = true;
+    $('send-problem').textContent = '';
+    try {
+      show(await ask('send', { email: person.email }));
+      $('send').close();
+      say(`Sent to ${person.email}.`);
+    } catch (error) {
+      $('send-problem').textContent = error.message;
+      $('send-go').disabled = false;
+    }
+  };
+  $('send').showModal();
 }
 
 /** The message as it is stored, who it is previewed for, and the app's address */
@@ -58,16 +92,16 @@ function preview() {
   const { person, appUrl } = saved;
   $('preview-for').textContent = person.email;
   $('preview-subject').textContent = fillIn(message.subject, person, appUrl);
-  $('preview-body').textContent = fillIn(message.body, person, appUrl);
-  $('message-problem').textContent = problem ?? (mailLink(message, person, appUrl).length > 2000 ? 'This is long. Some mail apps cut a message off, so check it before you send it.' : '');
+  $('preview-body').innerHTML = toHtml(fillIn(message.body, person, appUrl)); // toHtml escapes everything that was typed
+  $('message-problem').textContent = problem ?? (!saved.sender && mailLink(message, person, appUrl).length > 2000 ? 'This is long. Some mail apps cut a message off, so check it before you send it.' : '');
   $('save').disabled = !isChanged() || problem !== null;
   $('unsaved').hidden = !isChanged();
 }
 
-function showMessage(message, person, appUrl) {
+function showMessage(message, person, appUrl, sender) {
   // Someone may be in the middle of writing when the lists are shown again.
   const keep = isChanged();
-  saved = { message, person, appUrl };
+  saved = { message, person, appUrl, sender };
   if (!keep) {
     $('subject').value = message.subject;
     $('body').value = message.body;
@@ -83,7 +117,7 @@ function fill(id, people, controls) {
     const name = document.createElement('strong');
     const more = document.createElement('span');
     name.textContent = person.email;
-    more.textContent = [person.area, person.at && `asked ${when(person.at)}`].filter(Boolean).join(', ');
+    more.textContent = [person.area, person.at && `asked ${when(person.at)}`, person.emailed && `emailed ${when(person.emailed)}`].filter(Boolean).join(', ');
     more.className = 'quiet';
     who.append(name, more);
     const act = document.createElement('div');
@@ -116,15 +150,16 @@ function fillFeedback(id, list) {
   if (list.length === 0) $(id).append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
 }
 
-function show({ waiting, approved, declined, feedback, message, emailProblem, appUrl, version, copy, osm }) {
+function show({ waiting, approved, declined, feedback, message, emailProblem, appUrl, version, copy, osm, sender }) {
   const newest = (list) => [...list].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   fillFeedback('feedback', newest(feedback.filter((f) => !f.done)));
   fillFeedback('done', newest(feedback.filter((f) => f.done)));
   $('email-problem').hidden = !emailProblem;
   $('email-problem').textContent = emailProblem ? `You are not getting emails about new requests and feedback. ${emailProblem}` : '';
   fill('waiting', newest(waiting), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Decline', 'decline', { email }, `${email} was declined.`, true)]);
-  showMessage(message, approved.at(-1) ?? waiting[0] ?? { email: 'someone@example.com', area: '', at: null }, appUrl);
-  fill('approved', approved, (person) => [invitation(message, person, appUrl), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
+  showMessage(message, approved.at(-1) ?? waiting[0] ?? { email: 'someone@example.com', area: '', at: null }, appUrl, sender);
+  $('how-sent').textContent = sender ? `"Email them" shows the email first, then sends it from ${sender}. Replies go to that address.` : '"Email them" opens this in your own mail app.';
+  fill('approved', approved, (person) => [invitation(message, person, appUrl, sender), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
   fill('declined', newest(declined), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Back to waiting', 'restore', { email }, `${email} is waiting again.`, true)]);
   $('copy').textContent = copy?.at ? `Last backup copy ${when(copy.at)}` : 'No backup copy outside the server yet';
   $('copy-problem').hidden = !copy?.old;

@@ -30,3 +30,15 @@ footer { margin-top: 2rem; font-size: 0.875rem; }
 .change > span { display: grid; gap: 0.125rem; }
 .change input { flex: none; width: 1.375rem; min-height: 1.375rem; margin: 0.125rem 0 0; accent-color: var(--blue); }
 .batch { position: sticky; bottom: 0; padding: 0.75rem 0; background: var(--paper); }
+.letter p, .letter ul, .letter ol, .letter h2, .letter h3, .letter h4 { margin: 0.75rem 0 0; }
+.letter h2, .letter h3, .letter h4 { font-size: 1rem; }
+.letter { overflow-wrap: anywhere; }
+dialog { width: min(40rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1rem; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog h2 { margin-top: 0; }
+dialog form { margin-top: 0; gap: 0.5rem; }
+#send-preview { padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
+.letter ul, .letter ol { padding-left: 1.5rem; border: 0; }
+.letter ul { list-style: disc; }
+.letter ol { list-style: decimal; }
+.letter li { display: list-item; padding: 0.125rem 0; border: 0; }

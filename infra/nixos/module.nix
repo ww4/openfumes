@@ -106,7 +106,18 @@ in
       type = lib.types.str;
       default = "notify@${lib.removePrefix "https://" cfg.publicUrl}";
       defaultText = lib.literalMD "`notify@` and the host of `publicUrl`";
-      description = "The sender of the emails about new requests and feedback. Its domain must be in the Cloudflare account, with Email Routing on.";
+      description = "The sender of the emails about new requests and feedback. Its domain must be verified in Postmark, or, without Postmark, be in the Cloudflare account with Email Routing on.";
+    };
+    admin.sender = lib.mkOption {
+      type = lib.types.strMatching "[^[:space:]@<>\"]+@[^[:space:]@<>\"]+";
+      default = "hello@${lib.removePrefix "https://" cfg.publicUrl}";
+      defaultText = lib.literalMD "`hello@` and the host of `publicUrl`";
+      description = "The sender of the emails to testers, sent through Postmark. Replies go to this address too, so it must reach someone. Its domain must be verified in Postmark.";
+    };
+    admin.senderName = lib.mkOption {
+      type = lib.types.strMatching "[^\n\"<>]{1,60}";
+      default = "OpenFumes";
+      description = "The name shown as the sender of the emails to testers.";
     };
   };
 
@@ -206,6 +217,9 @@ in
           OFFSITE_FILE = "${state}/openfumes-offsite/last.json";
           NOTIFIED_FILE = "${state}/openfumes-admin/notified.json";
           NOTIFY_FROM = cfg.admin.from;
+          MAIL_FROM = cfg.admin.sender;
+          MAIL_FROM_NAME = cfg.admin.senderName;
+          EMAILED_FILE = "${state}/openfumes-admin/emailed.jsonl";
           ADMIN_URL = lib.mkIf (cfg.admin.url != null) cfg.admin.url;
           DECLINED_FILE = "${state}/openfumes-admin/declined.jsonl";
           APP_URL = cfg.appUrl;
@@ -219,7 +233,7 @@ in
           User = "openfumes-admin";
           SupplementaryGroups = [ "openfumes-beta" ];
           ExecStart = "${node} --max-old-space-size=64 ${cfg.package}/infra/beta/admin.mjs";
-          EnvironmentFile = [ "${secrets}/admin.env" "-${secrets}/osm.env" ];
+          EnvironmentFile = [ "${secrets}/admin.env" "-${secrets}/osm.env" "-${secrets}/postmark.env" ];
           StateDirectory = "openfumes-admin";
           StateDirectoryMode = "0700";
           MemoryMax = "128M";

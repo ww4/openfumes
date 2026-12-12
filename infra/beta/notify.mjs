@@ -1,9 +1,7 @@
-// Emails the person who runs this copy about new requests for access and new feedback, through Cloudflare. Emails to
-// an address that is verified in the same account are free there.
+// Emails the person who runs this copy about new requests for access and new feedback, through mail.mjs.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 const EVERY_MS = 60_000;
-const TIMEOUT_MS = 15_000;
 /** A copy goes out every night, so one this old means that a night was missed */
 const COPY_OLD_MS = 30 * 3_600_000;
 const REMIND_MS = 24 * 3_600_000;
@@ -20,18 +18,10 @@ export function readCopy(file, now = Date.now()) {
  * `lists` returns each list as it is now, oldest first. How many of each were reported is kept in `file`, and only goes
  * up once the email is on its way, so one that fails is tried again.
  */
-export function makeNotifier({ account, token, from, to, file, lists, page, copy = () => null, now = Date.now, api = 'https://api.cloudflare.com/client/v4', fetch: ask = fetch }) {
+export function makeNotifier({ mailer, from, to, file, lists, page, copy = () => null, now = Date.now }) {
   let problem = to ? null : 'No address is set. Run openfumes-admin-setup again.';
 
-  async function send(subject, text) {
-    const res = await ask(`${api}/accounts/${account}/email/sending/send`, {
-      method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: { address: from, name: 'OpenFumes' }, to, subject, text }),
-    }).catch(() => null);
-    const answer = await res?.json().catch(() => null);
-    if (!answer?.success) throw new Error(answer?.errors?.[0]?.message ?? 'Cloudflare did not answer');
-  }
+  const send = (subject, text) => mailer.send({ from: { address: from, name: 'OpenFumes' }, to, subject, text });
 
   let warnedAt = -Infinity;
   /** Send an email a day while the copies outside the server are not going out. */
@@ -64,7 +54,7 @@ export function makeNotifier({ account, token, from, to, file, lists, page, copy
     try {
       await send(subject, parts.join('\n\n----\n\n'));
     } catch (error) {
-      problem = `Cloudflare: ${error.message}`;
+      problem = error.message;
       console.error(`Could not send an email: ${error.message}`);
       return;
     }

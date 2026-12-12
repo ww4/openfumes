@@ -40,7 +40,7 @@ In the Cloudflare tunnel, the splash page's address goes to `http://localhost:80
 
 The admin page lists who asked on the splash page. Approving someone adds them to an Access group in Cloudflare, and the app's Access policy lets that group in. Cloudflare holds the list, so changes made there show on the page too.
 
-**Email them** opens a message in your own mail app. Edit it on the page under **Edit the email**. It can hold `{email}`, `{area}`, `{asked}` and `{app}`, and `{area|your area}` says what to write for someone who gave no area.
+**Email them** shows the message as the tester will get it, and sends it from the server through [Postmark](#sending-email-through-postmark). Without Postmark it opens the message in your own mail app instead, as plain text. The page notes when each tester was emailed. Edit the message on the page under **Edit the email**. It can use a little Markdown (`**bold**`, `*slanted*`, `[words](https://link)`, lists), and it can hold `{email}`, `{area}`, `{asked}` and `{app}`, and `{area|your area}` says what to write for someone who gave no area.
 
 To set it up:
 
@@ -65,6 +65,17 @@ New feedback and new requests for access also come by email, at most one a minut
 2. Give the admin page's API token a second account permission, **Email Sending: Edit**.
 
 If emails do not go out, the admin page says why. Nothing is lost, and they are tried again every minute.
+
+## Sending email through Postmark
+
+With a Postmark server token, the admin page sends every email through [Postmark](https://postmarkapp.com): the emails to testers, and the ones to you about requests, feedback and backups. Each goes out as HTML and as plain text. Opens and clicks are not tracked.
+
+1. In Postmark, add the domain under **Sender Signatures** and add the DKIM and Return-Path records it shows to DNS. Postmark also says to publish DMARC.
+2. Until Postmark approves the account, it only sends to addresses on the sender's own domain. Ask for approval in Postmark before emailing testers.
+3. Make sure replies to the sender reach you. Testers get `services.openfumes.admin.sender` (`hello@` and your domain unless you change it) as both From and Reply-To. Cloudflare Email Routing can forward it.
+4. In Postmark, open the server, then **API Tokens**, and copy the server token. In the container, run `openfumes-secret POSTMARK_TOKEN` and paste it. It restarts the admin page.
+
+The page then says who the emails come from. To go back to Cloudflare, delete `/var/lib/openfumes-secrets/postmark.env` and restart `openfumes-admin`.
 
 ## A copy outside the server
 
