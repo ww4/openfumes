@@ -316,3 +316,11 @@ test('a price from a photo for a fuel that is not known to be sold here is asked
   expect(onSells).toHaveBeenCalledWith('taxfree_diesel');
   expect(screen.getByLabelText<HTMLInputElement>('Off-road diesel').value).toBe('3.29');
 });
+
+test('a price far from what fuel costs here takes the likeliest digit read differently that is near it', async () => {
+  // A dim 4 on an LED sign reads as a 9. Diesel costs about 4.00 here, so 4.799 is far likelier than 9.799.
+  const scanned: Scanned = { kind: 'sign', takenAt: null, at: null, words: [], prices: [{ fuel: 'diesel', mills: 9799, payment: 'credit', sure: true }, { fuel: 'regular', mills: 3099, payment: 'credit', sure: true }] };
+  render(<ReportForm station={station} selectedFuel="regular" canShare={false} scanned={scanned} onSubmit={async () => ({ sent: 1, left: 0 })} onClose={() => {}} now={() => 1796850000} />);
+  expect((await screen.findByLabelText<HTMLInputElement>('Diesel')).value).toBe('4.79');
+  expect(screen.getByLabelText<HTMLInputElement>('Regular').value).toBe('3.09');
+});

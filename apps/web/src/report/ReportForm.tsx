@@ -1,6 +1,6 @@
 import { formatMills, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
-import { sameMills } from '@openfumes/scoring';
+import { priceBand, sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { findAddress } from '../api/geocode.js';
 import type { Identity } from '../identity/identity.js';
@@ -8,6 +8,7 @@ import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES, fuelWord } from '../fo
 import type { ReportDraft } from '../outbox/outbox.js';
 import { currentPosition, distanceM } from '../position.js';
 import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
+import { likelyInstead } from '../scan/lookalike.js';
 import { sameStreet } from '../scan/receipt.js';
 import type { Scanned } from '../scan/understand.js';
 import { whenSeen } from '../scan/when.js';
@@ -140,6 +141,20 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
     return known === undefined || Math.abs(mills - known) <= UNUSUAL * known;
   };
 
+  /**
+   * A price read from a photo. When it is so far from what this fuel costs here that it could not be accepted, such as
+   * 9.799 for diesel at about 4.00, it is most likely one digit misread, here a dim 4 read as a 9. Then the likeliest
+   * digit that makes it a usual price is taken instead. The driver checks it either way.
+   */
+  const usualReading = (fuel: Fuel, mills: number, digits?: number): { mills: number; usual: boolean } => {
+    if (isUsual(fuel, mills)) return { mills, usual: true };
+    const known = station.estimate[fuel] ?? station.prices.find((p) => p.fuel === fuel && p.freshness !== 'expired')?.mills ?? null;
+    const [low, high] = priceBand(known);
+    if (mills >= low && mills <= high) return { mills, usual: false };
+    const instead = likelyInstead(mills, (m) => isUsual(fuel, m), digits);
+    return { mills: instead ?? mills, usual: false };
+  };
+
   function takeIn(scanned: Scanned): string {
     if (scanned.kind === 'nothing') return 'No prices found in this photo. Try again closer up, or type them.';
     const name = scanned.kind === 'receipt' ? scanned.receipt.name : null;
@@ -154,15 +169,17 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
       for (const { fuel, mills, sure, payment } of read) {
         // A sign is read from further away, so it does not replace what a pump or a receipt says.
         const has = fields[fuel]?.from?.evidence;
-        if (has !== 'receipt' && has !== 'photo') fill(fuel, mills, { evidence: 'sign', seenAt, sure: sure && isUsual(fuel, mills) }, payment === 'cash');
+        const best = usualReading(fuel, mills, 3);
+        if (has !== 'receipt' && has !== 'photo') fill(fuel, best.mills, { evidence: 'sign', seenAt, sure: sure && best.usual }, payment === 'cash');
       }
       return `Read ${read.length} ${read.length === 1 ? 'price' : 'prices'} from the sign. Check ${read.length === 1 ? 'it' : 'them'} before you send.${age}`;
     }
     if (scanned.kind === 'pump') {
-      setShown((s) => ({ ...s, ...Object.fromEntries(scanned.prices.map((p) => [p.fuel, { mills: p.mills, seenAt }])) }));
-      for (const { fuel, mills, sure } of scanned.prices) {
+      const prices = scanned.prices.map((p) => ({ ...p, ...usualReading(p.fuel, p.mills) }));
+      setShown((s) => ({ ...s, ...Object.fromEntries(prices.map((p) => [p.fuel, { mills: p.mills, seenAt }])) }));
+      for (const { fuel, mills, sure, usual } of prices) {
         // What was paid counts for more than what the pump showed.
-        if (paid?.fuel !== fuel || paid.explained) fill(fuel, mills, { evidence: 'photo', seenAt, sure: sure && isUsual(fuel, mills) });
+        if (paid?.fuel !== fuel || paid.explained) fill(fuel, mills, { evidence: 'photo', seenAt, sure: sure && usual });
       }
       const count = scanned.prices.length;
       return `Read ${count} ${count === 1 ? 'price' : 'prices'} from the pump. Check ${count === 1 ? 'it' : 'them'} before you send.${age}`;

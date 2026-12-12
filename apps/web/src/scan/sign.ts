@@ -1,6 +1,7 @@
 import type { Fuel, Payment } from '@openfumes/protocol';
 import { ABS_MAX_MILLS, ABS_MIN_MILLS } from '@openfumes/scoring';
 import { fuelIn, OTHER } from './fuels.js';
+import { likelyInstead } from './lookalike.js';
 import { readBox, readText, whole, type Box, type Pixels, type Reader, type Reading, type TextPiece } from './ocr.js';
 
 export interface SignPrice {
@@ -202,7 +203,13 @@ export function understandSign(pieces: readonly TextPiece[], amounts: readonly A
     const same = found.filter((f) => f.fuel === price.fuel && f.payment === price.payment);
     return same.every((f) => f.mills === price.mills) && found.indexOf(same[0]!) === i;
   });
-  const likely = single.filter((price) => !farAbove(price, single));
+  // A price far above the others is most likely one digit misread. The likeliest digit that brings it near them is
+  // taken, and the driver checks it; without one it is left out.
+  const likely = single.flatMap((price) => {
+    if (!farAbove(price, single)) return [price];
+    const instead = likelyInstead(price.mills, (mills) => !farAbove({ ...price, mills }, single), 3);
+    return instead === null ? [] : [{ ...price, mills: instead, sure: false }];
+  });
   return likely.map((price) => ({ ...price, sure: price.sure && inOrder(likely.filter((p) => p.payment === price.payment)) }));
 }
 
@@ -211,7 +218,7 @@ const ROAD_FUELS: readonly Fuel[] = ['regular', 'midgrade', 'premium', 'diesel']
 const MOST_APART = 1.8;
 
 /** A price far above the others on its sign, such as 9.799 for diesel beside 3.099 for regular. A dim LED digit
- * read as a 9 does that; it is left for the driver. */
+ * read as a 9 does that. */
 function farAbove(price: SignPrice, prices: readonly SignPrice[]): boolean {
   if (!ROAD_FUELS.includes(price.fuel)) return false;
   return prices.some((p) => ROAD_FUELS.includes(p.fuel) && price.mills > MOST_APART * p.mills);

@@ -71,10 +71,12 @@ test('no plate or phone number is among the words', () => {
   expect(wordsOn(['Marathon', 'ABC 1234', '(502) 555-0100', 'Food Mart', '3.099'].map((t) => piece(t, 0, 0)))).toEqual(['Marathon', 'Food Mart']);
 });
 
-test('a price far above the others on a sign is left out, as a dim LED digit can read as a 9', () => {
+test('a price far above the others on a sign gets the likeliest digit that brings it near them, as a dim 4 reads as a 9', () => {
   const name = (text: string, y: number): TextPiece => ({ text, x: 100, y, width: 120, height: 30, angle: 0, score: 1, along: [] });
   const amount = (mills: number, y: number) => ({ box: { x: 100, y, width: 120, height: 60, angle: 0 }, mills, sure: true });
-  expect(understandSign([name('REGULAR', 100), name('DIESEL', 250)], [amount(3099, 160), amount(9799, 310)]).map((p) => p.fuel)).toEqual(['regular']);
+  expect(understandSign([name('REGULAR', 100), name('DIESEL', 250)], [amount(3099, 160), amount(9799, 310)])).toMatchObject([
+    { fuel: 'regular', mills: 3099 }, { fuel: 'diesel', mills: 4799, sure: false },
+  ]);
   expect(understandSign([name('REGULAR', 100), name('DIESEL', 250)], [amount(3099, 160), amount(4799, 310)]).map((p) => p.fuel)).toEqual(['regular', 'diesel']);
 });
 
