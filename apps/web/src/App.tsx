@@ -140,7 +140,7 @@ export function App() {
         else show(data, data.length === 0 ? `No ${what} found here` : null);
       } catch (error) {
         if (error instanceof ApiError) show([], error.message === 'Zoom in' ? `Zoom in to see ${what}` : error.message);
-        else show(null, 'The server is not answering. Prices may be out of date.');
+        else show(null, 'The server is not answering. Prices may be out of date. On public Wi-Fi, such as at a store, try mobile data: some networks block new sites.');
       }
     };
     await (electric ? load(getChargers(bbox, filter), setChargers) : load(getStations(bbox, hasOf(trucks)), setNearby));
