@@ -106,15 +106,17 @@ createServer(async (req, res) => {
   };
   try {
     const who = await whoIs(req.headers['cf-access-jwt-assertion'] ?? '');
+    // Cloudflare Access may add a query, such as ?__cf_access_message=unauthorized, after a login; routes ignore it.
+    const path = new URL(req.url, 'http://x').pathname;
     if (!who) return answer(403, { error: 'Log in through Cloudflare Access' });
-    if (req.method === 'GET' && files[req.url]) return answer(200, files[req.url].body, files[req.url].type);
-    if (req.method === 'GET' && req.url === '/list') return answer(200, await overview());
-    if (req.method === 'GET' && req.url === '/osm/list' && osm) return answer(200, await osm.overview());
-    const osmName = req.method === 'POST' && osm && req.url.startsWith('/osm/') ? req.url.slice('/osm/'.length) : '';
+    if (req.method === 'GET' && files[path]) return answer(200, files[path].body, files[path].type);
+    if (req.method === 'GET' && path === '/list') return answer(200, await overview());
+    if (req.method === 'GET' && path === '/osm/list' && osm) return answer(200, await osm.overview());
+    const osmName = req.method === 'POST' && osm && path.startsWith('/osm/') ? path.slice('/osm/'.length) : '';
     const osmAct = Object.hasOwn(osmActions, osmName) ? osmActions[osmName] : null;
-    const act = req.method === 'POST' && Object.hasOwn(actions, req.url.slice(1)) ? actions[req.url.slice(1)] : null;
-    const finish = req.method === 'POST' && (req.url === '/done' || req.url === '/reopen');
-    const isMessage = req.method === 'POST' && req.url === '/message';
+    const act = req.method === 'POST' && Object.hasOwn(actions, path.slice(1)) ? actions[path.slice(1)] : null;
+    const finish = req.method === 'POST' && (path === '/done' || path === '/reopen');
+    const isMessage = req.method === 'POST' && path === '/message';
     if (!act && !finish && !isMessage && !osmAct) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
@@ -136,7 +138,7 @@ createServer(async (req, res) => {
     }
     if (finish) {
       if (!read(FEEDBACK).some((f) => f.id === sent?.id)) return answer(400, { error: 'There is no such feedback' });
-      setDone(sent.id, req.url === '/done');
+      setDone(sent.id, path === '/done');
       return answer(200, await overview());
     }
     let email = sent?.email;
