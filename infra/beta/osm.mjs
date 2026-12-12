@@ -139,9 +139,9 @@ export function makeOsm({ token, scorer, file, about, api = 'https://api.openstr
   let last = Promise.resolve();
   return {
     async overview() {
-      const { changes } = await offers();
+      const [{ changes }, overruled] = await Promise.all([offers(), ask(`${scorer}/v1/station-overruled`, 'The scorer').then(JSON.parse)]);
       const done = [...decided().values()].reverse();
-      return { changes, max: MAX_BATCH, sent: done.filter((h) => h.outcome === 'sent').slice(0, 100), declined: done.filter((h) => h.outcome === 'declined').slice(0, 100) };
+      return { changes, max: MAX_BATCH, sent: done.filter((h) => h.outcome === 'sent').slice(0, 100), declined: done.filter((h) => h.outcome === 'declined').slice(0, 100), overruled: overruled.slice(0, 100) };
     },
 
     /** Remember not to offer these, or to offer them again. */

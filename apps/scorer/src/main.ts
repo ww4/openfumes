@@ -16,7 +16,7 @@ import { fetchPublicJson } from './publicHttp.js';
 import { makePublisher } from './publish.js';
 import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
 import { orsRouter, osrmRouter, rememberRoutes } from './router.js';
-import { loadChargers, loadStations } from './stations.js';
+import { loadChargers, loadStations, moveStations, renamesOf } from './stations.js';
 import { subscribe } from './subscribe.js';
 
 const REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -33,6 +33,8 @@ const stations = loadStations(config.stationsPath);
 const chargers = loadChargers(config.chargersPath);
 const db = openDb(config.dbPath);
 saveSeedIfEmpty(db);
+const renamed = renamesOf(stations);
+moveStations(db, renamed);
 
 async function refreshReferences(apiKey: string): Promise<void> {
   try {
@@ -54,7 +56,7 @@ const profiles = new SimplePool();
 const profileRelays = [...new Set([...config.relayUrls, ...config.profileRelayUrls])];
 const findProfile = (pubkey: string) => profiles.get(profileRelays, { kinds: [0], authors: [pubkey] }, { maxWait: 5000 });
 const scorer = new Scorer({
-  db, now,
+  db, now, renamed,
   providerOf: makeProviderLookup({
     findProfile,
     fetchJson: fetchPublicJson,

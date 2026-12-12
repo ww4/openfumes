@@ -1,5 +1,6 @@
 # The app and everything it needs, in the layout infra/release.sh makes: the scorer with its production dependencies, the
-# built web app, the relay's write policy, the splash page and the station and charger lists.
+# built web app, the relay's write policy, the splash page, the station and charger lists, and the tool that updates the
+# station list.
 { lib, stdenvNoCC, nodejs_22, pnpm, fetchPnpmDeps, pnpmConfigHook, python3, xz
 , publicUrl
 , sourceUrl ? "https://github.com/ww4/openfumes"
@@ -62,7 +63,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     cp README.md docs/spec/openfumes-v1.md apps/answers/knowledge/
     # Start again with only what the scorer needs to run.
     rm -rf node_modules apps/*/node_modules packages/*/node_modules tools/*/node_modules
-    pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...' --filter '@openfumes/answers...'
+    pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...' --filter '@openfumes/answers...' --filter '@openfumes/import-stations...'
     bash infra/splash/page.sh infra/splash/pictures splash
     unxz data/*.xz
     runHook postBuild
@@ -71,7 +72,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
     mkdir -p $out/infra
-    mv apps packages node_modules package.json pnpm-workspace.yaml tsconfig.base.json LICENSE DATA_LICENSE data splash $out/
+    mv apps packages tools node_modules package.json pnpm-workspace.yaml tsconfig.base.json LICENSE DATA_LICENSE data splash $out/
     cp infra/write-policy.mjs $out/infra/
     cp -r infra/beta $out/infra/
     # The database driver comes with builds for other systems.

@@ -10,6 +10,9 @@ The admin page lists a change when all of this is true:
 - For a name, at least one of them saw it at the station. Names that rest on links or receipts alone are not offered.
 - OpenStreetMap does not say it already. The page asks it each time the list is opened, and again before sending.
 - Nobody chose **Do not send** for it before, and it was not sent before. If someone in OpenStreetMap undoes a change, it is not offered again.
+- No mapper changed it in OpenStreetMap after the drivers said it. A mapper's change counts from the night the station list first had it, and is never argued with from here.
+
+**OpenStreetMap changed what drivers said** lists where that happened. It is there to see, and nothing is sent. Station pages in the app link to the station on OpenStreetMap and its history, so a driver who disagrees can take it up with the mapper there.
 
 | In the app | Tag |
 | --- | --- |

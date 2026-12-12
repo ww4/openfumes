@@ -17,6 +17,7 @@ interface Props {
 export function StationFacts({ station, trucks = false, editor }: Props) {
   const { id, name, facilities = {}, facilitySuggestions = [], truckPumps, clearanceIn, phone, hours } = station;
   const [editing, setEditing] = useState(false);
+  const osmUrl = `https://www.openstreetmap.org/${id.slice('osm:'.length)}`;
   const [note, setNote] = useState<string | null>(null);
   const facts = facilityOrder(trucks).flatMap((facility) => {
     // The price list shows the usual fuels. Here it only matters that one is missing.
@@ -63,7 +64,11 @@ export function StationFacts({ station, trucks = false, editor }: Props) {
           {open && <p>{open.map((line) => <span className="line" key={line}>{line}</span>)}</p>}
           {phone && <p><a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{formatPhone(phone)}</a></p>}
           <p className="muted">
-            From drivers and <a href={`https://www.openstreetmap.org/${id.slice('osm:'.length)}`} target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.
+            From drivers and OpenStreetMap, the free map that anyone can edit. Where the map is wrong, you can correct it
+            there, or ask the person who changed it.{' '}
+            <a href={osmUrl} target="_blank" rel="noopener noreferrer">This station on OpenStreetMap</a>
+            {' · '}
+            <a href={`${osmUrl}/history`} target="_blank" rel="noopener noreferrer">Who changed it</a>
           </p>
         </>
       )}

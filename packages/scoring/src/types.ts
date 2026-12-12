@@ -1,4 +1,4 @@
-import type { Facilities, Fuel, NameEvidence, StationId } from '@openfumes/protocol';
+import type { Facilities, Facility, Fuel, NameEvidence, StationId } from '@openfumes/protocol';
 
 export interface Station {
   id: StationId;
@@ -21,6 +21,18 @@ export interface Station {
   hours?: string;
   /** Street and town, such as `100 Main Street, Springfield` */
   address?: string;
+  /**
+   * Ids this station had before, oldest first. A mapper who redraws a station gives it a new id, and what drivers said
+   * about the old one carries over.
+   */
+  was?: StationId[];
+  /** When the nightly update saw OpenStreetMap change what it says about each facility, in Unix seconds */
+  changed?: Partial<Record<Facility, number>>;
+  /**
+   * When the nightly update found the station gone from OpenStreetMap, in Unix seconds. It stays in the list so that past
+   * reports still count, but it is not shown and takes no new ones.
+   */
+  gone?: number;
 }
 
 /** One person's word for what a station is called. */

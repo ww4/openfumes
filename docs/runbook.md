@@ -6,7 +6,7 @@ One server runs three parts behind one web server name: a [strfry](https://githu
 
 ## First deploy
 
-1. Build the station list: `pnpm --filter @openfumes/import-stations start`. It needs about 25 GB of free disk while it runs.
+1. Build the station list: `pnpm --filter @openfumes/import-stations start`. It needs about 25 GB of free disk while it runs. On NixOS a timer keeps it up to date; see [Refreshing the station list](#refreshing-the-station-list).
 2. Make the scorer's key: `pnpm --filter @openfumes/scorer exec tsx src/keygen.ts`. Keep the secret half outside the repository. Back it up somewhere the server cannot reach.
 3. Set the scorer's environment. [`apps/scorer/.env.example`](../apps/scorer/.env.example) lists every variable.
 4. Run `infra/release.sh`. It builds a commit into `/var/lib/openfumes`; its header says what goes where.
@@ -83,7 +83,16 @@ If the key leaked, publish a note from the project's own account saying from whi
 
 ## Refreshing the station list
 
-Run the import again and then `infra/release.sh`, which copies the new list. Station ids come from OpenStreetMap. A station that was deleted and drawn again there gets a new id, and starts without its old prices.
+On NixOS, `openfumes-stations.service` does this every night at about 4:40 AM and restarts the scorer. The first run downloads Geofabrik's US extract, about 11 GB, into `/var/lib/openfumes-stations`, and keeps it. Later runs bring it up to date with each day's changes, which takes minutes. It needs the size of the extract free again while it updates, about 25 GB in all, and stops without changing anything when there is less. Its journal ends with how many stations came and went: `journalctl -u openfumes-stations`. Until its first run, the scorer uses the list that came with the app.
+
+Elsewhere, run the import again and then `infra/release.sh`, which copies the new list. With `KEEP_EXTRACT=yes` the import keeps the extract and updates it next time, which needs `pyosmium-up-to-date`.
+
+A new list does not simply replace the old one:
+
+- **Redrawn stations.** A mapper who deletes a station and draws it again, often as the outline of the building instead of a pin, gives it a new id. When a station leaves and one of the same name or brand turns up within 50 m, it is taken to be the same station. Prices, names, points, pledges and claims follow it to the new id.
+- **Closed stations.** A station that leaves without such a match is kept in the list, marked gone. It is no longer shown and takes no new reports, but what was said about it still counts, so nobody loses points.
+- **A broken download.** A list with 3% fewer live stations than the last one is refused, and the old one stays. If so many really closed, delete the old list and run the import again.
+- **Who is right.** When OpenStreetMap changes what it says a station has, the change is dated from the night the list first had it. The app shows the newer of that and what drivers last confirmed. So a mapper's change replaces what drivers said before it, and drivers who see otherwise later replace the mapper's. The OpenStreetMap page lists where a mapper changed what drivers said. Nothing is sent back over a mapper's change. Station pages link to the station on OpenStreetMap and its history, so drivers can take it up there.
 
 Chargers come from another list: `pnpm --filter @openfumes/import-stations chargers`, then `infra/release.sh`. It is updated daily at the source, so refresh it more often than the stations.
 

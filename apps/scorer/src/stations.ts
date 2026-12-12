@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import type { Db } from './db.js';
 import type { Charger, ChargerId, StationId } from '@openfumes/protocol';
 import type { Station } from '@openfumes/scoring';
 
@@ -16,4 +17,21 @@ export function loadStations(path: string): Map<StationId, Station> {
 /** Read the list of electric chargers, or nothing when there is no such file. Gas prices work without it. */
 export function loadChargers(path: string): Map<ChargerId, Charger> {
   return new Map(existsSync(path) ? readLines<Charger>(path).map((c) => [c.id, c]) : []);
+}
+
+/** The id each station had before it was redrawn, to the id it has now. */
+export function renamesOf(stations: ReadonlyMap<StationId, Station>): Map<StationId, StationId> {
+  return new Map([...stations.values()].flatMap((s) => (s.was ?? []).map((old): [StationId, StationId] => [old, s.id])));
+}
+
+/** Rows filed under a station's old id move to its new one, so that pledges and claims follow the station. */
+export function moveStations(db: Db, renamed: ReadonlyMap<StationId, StationId>): void {
+  if (renamed.size === 0) return;
+  const tables = ['awards', 'names', 'name_awards', 'facility_reports', 'pledges', 'claims'];
+  db.transaction(() => {
+    for (const table of tables) {
+      const move = db.prepare(`UPDATE ${table} SET station_id = ? WHERE station_id = ?`);
+      for (const [old, now] of renamed) move.run(now, old);
+    }
+  })();
 }

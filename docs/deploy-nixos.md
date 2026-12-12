@@ -18,7 +18,7 @@ After a change to `pnpm-lock.yaml`, `nix build` fails and says the new hash for 
 
 `nix flake check` tests the server in a virtual machine, with a stand-in for Cloudflare. Run it before merging a change to `infra`.
 
-The station and charger lists are `data/*.ndjson.xz`. After importing new ones: `xz -9ek data/stations.ndjson`.
+The station and charger lists are `data/*.ndjson.xz`. After importing new ones: `xz -9ek data/stations.ndjson`. The server updates its station list every night from OpenStreetMap by itself, and needs about 25 GB free in `/var/lib` for it. The list in the repository is only where it starts.
 
 The splash page's pictures of the app are in `infra/splash/pictures`. [infra/splash/README.md](../infra/splash/README.md) says how to take them again.
 

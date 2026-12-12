@@ -1,6 +1,6 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
-  type ChargePoints, type Charger, type ChargerId, type Facilities, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
+  buildClaimTemplate, buildPointsTemplate, FACILITIES, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
+  type ChargePoints, type Charger, type ChargerId, type Facilities, type Facility, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
   applyChargeReport, applyFacilities, applyMove, applyName, applyReport, confirmedFacilities, confirmedNames, currentCosts, currentKey, emptyState, keysOf, RULES_VERSION, stationFacilities, stationNaming, stationState, totals,
@@ -36,6 +36,8 @@ export interface ScorerDeps {
   providerOf?: ProviderLookup;
   /** Unix seconds */
   now: () => number;
+  /** The id each redrawn station had before, to the one it has now. What was said about the old one counts for the new. */
+  renamed?: ReadonlyMap<StationId, StationId>;
 }
 
 /** What handling one event led to, with what there is to publish. */
@@ -69,11 +71,18 @@ export class Scorer {
   #toRepublish: Set<StationId> | null = null;
   /** Stored events the last replay could not use */
   #skipped = 0;
+  /** The same thing said about the station under the id it has now */
+  readonly #here: <T extends { stationId: StationId }>(said: T) => T;
 
   constructor(deps: ScorerDeps) {
     this.#deps = deps;
+    const renamed = deps.renamed ?? new Map<StationId, StationId>();
+    this.#here = (said) => {
+      const now = renamed.get(said.stationId);
+      return now === undefined ? said : { ...said, stationId: now };
+    };
     const { db } = deps;
-    this.pledges = new PledgeBook(db, deps.ctx);
+    this.pledges = new PledgeBook(db, deps.ctx, renamed);
     this.moves = new MoveBook(db);
     this.names = new NameBook(db);
     this.charges = new ChargeBook(db);
@@ -125,13 +134,13 @@ export class Scorer {
         return event;
       };
       for (let event = next(names); event; event = next(names)) {
-        use('name report', event, () => applyName(this.#state, parsedOrThrow(parseStationName(event))).state);
+        use('name report', event, () => applyName(this.#state, this.#here(parsedOrThrow(parseStationName(event)))).state);
       }
       for (let event = next(charges); event; event = next(charges)) {
         use('charging report', event, () => applyChargeReport(this.#state, parsedOrThrow(parseChargeReport(event))).state);
       }
       for (let event = next(facilities); event; event = next(facilities)) {
-        use('facility report', event, () => applyFacilities(this.#state, parsedOrThrow(parseFacilities(event))));
+        use('facility report', event, () => applyFacilities(this.#state, this.#here(parsedOrThrow(parseFacilities(event)))));
       }
     };
     const moveBefore = (seq: number) => {
@@ -146,7 +155,7 @@ export class Scorer {
       moveBefore(seq);
       const event = JSON.parse(json) as Event;
       event[verifiedSymbol] = true; // checked before it was stored
-      use('report', event, () => applyReport(this.#state, parsedOrThrow(parseReport(event)), this.#deps.ctx).state);
+      use('report', event, () => applyReport(this.#state, this.#here(parsedOrThrow(parseReport(event))), this.#deps.ctx).state);
     }
     moveBefore(Infinity);
     othersBefore(Infinity);
@@ -255,15 +264,38 @@ export class Scorer {
     return newest ? { ...naming, name: newest.name, source: 'driver' } : { ...naming, source: null };
   }
 
-  /** What a station has: what two or more drivers agree on, or else what OpenStreetMap says. */
+  /**
+   * What a station has. Where two or more drivers agree and OpenStreetMap says otherwise, the newer word counts: a mapper's
+   * change dates from the night the station list first had it.
+   */
   facilities(id: StationId): { facilities: Facilities; suggestions: StationFacilities['suggestions'] } {
-    const { confirmed, suggestions } = stationFacilities(this.#state, id);
-    return { facilities: { ...this.#deps.ctx.stations.get(id)?.facilities, ...confirmed }, suggestions };
+    const { confirmed, confirmedAt, suggestions } = stationFacilities(this.#state, id);
+    const station = this.#deps.ctx.stations.get(id);
+    const facilities: Facilities = { ...station?.facilities };
+    for (const facility of FACILITIES) {
+      const has = confirmed[facility];
+      if (has !== undefined && (confirmedAt[facility] ?? 0) >= (station?.changed?.[facility] ?? 0)) facilities[facility] = has;
+    }
+    return { facilities, suggestions };
   }
 
-  /** What two or more drivers agree on that OpenStreetMap does not say, or says otherwise. */
+  /** What two or more drivers agree on that OpenStreetMap does not say, or says otherwise, and has not changed since. */
   confirmedFacilities(): ReturnType<typeof confirmedFacilities> {
-    return confirmedFacilities(this.#state).filter(({ stationId, facility, has }) => this.#deps.ctx.stations.get(stationId)?.facilities?.[facility] !== has);
+    return confirmedFacilities(this.#state).filter(({ stationId, facility, has, at }) => {
+      const station = this.#deps.ctx.stations.get(stationId);
+      return station?.facilities?.[facility] !== has && station?.gone === undefined && at >= (station?.changed?.[facility] ?? 0);
+    });
+  }
+
+  /** Where a mapper changed what drivers had agreed on, after they said it. The mapper's word is the one shown. */
+  overruled(): { stationId: StationId; facility: Facility; drivers: boolean; osm: boolean | null; driversAt: number; osmAt: number }[] {
+    return confirmedFacilities(this.#state).flatMap(({ stationId, facility, has, at }) => {
+      const station = this.#deps.ctx.stations.get(stationId);
+      const osmAt = station?.changed?.[facility];
+      const osm = station?.facilities?.[facility] ?? null;
+      if (!station || station.gone !== undefined || osmAt === undefined || osmAt <= at || osm === has) return [];
+      return [{ stationId, facility, drivers: has, osm, driversAt: at, osmAt }];
+    });
   }
 
   /** What drivers say charging costs at a charger. */
@@ -288,6 +320,11 @@ export class Scorer {
   /** Every key a person has used, given any of them. */
   keysOf(pubkey: string): string[] {
     return keysOf(this.#state, this.currentKey(pubkey));
+  }
+
+  /** Whether a station has closed or been taken off the map. Nothing new is said about it, but what was said still counts. */
+  #isGone(id: StationId): boolean {
+    return this.#deps.ctx.stations.get(id)?.gone !== undefined;
   }
 
   /** One event that cannot be handled must not stop the others. */
@@ -326,35 +363,39 @@ export class Scorer {
     if (event.kind === KIND_CHARGE_REPORT) return badClock ? { outcome: 'dropped_clock' } : this.#charge(event);
     if (event.kind === KIND_FACILITIES) return { outcome: badClock ? 'dropped_clock' : this.#keepFacilities(event) ? 'processed' : 'invalid' };
     const parsed = parseReport(event);
-    if (!parsed.ok) return { outcome: 'invalid' };
+    if (!parsed.ok || this.#isGone(parsed.value.stationId)) return { outcome: 'invalid' };
     if (badClock) return { outcome: 'dropped_clock' };
-    const { pass, pubkey, createdAt } = parsed.value;
+    const report = this.#here(parsed.value);
+    const { pass, pubkey, createdAt } = report;
     if (pass && !this.passes.isGenuine(pass, pubkey, createdAt)) return { outcome: 'invalid' };
 
-    const result = applyReport(this.#state, parsed.value, this.#deps.ctx);
-    const claims = this.#store(event, { ...parsed.value, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result);
+    const result = applyReport(this.#state, report, this.#deps.ctx);
+    const claims = this.#store(event, { ...report, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result);
     this.#state = result.state;
-    return { outcome: 'processed', createdAt: parsed.value.createdAt, result, awards: result.awards, claims };
+    return { outcome: 'processed', createdAt: report.createdAt, result, awards: result.awards, claims };
   }
 
   /** Take in a station's name. Only stations that OpenStreetMap has no name for can be given one. */
   #name(event: Event): Ingested {
     const parsed = parseStationName(event);
-    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey) return { outcome: 'invalid' };
-    const station = this.#deps.ctx.stations.get(parsed.value.stationId);
+    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey || this.#isGone(parsed.value.stationId)) return { outcome: 'invalid' };
+    const named = this.#here(parsed.value);
+    const station = this.#deps.ctx.stations.get(named.stationId);
     if (!station || !isUnnamed(station)) return { outcome: 'invalid' };
-    const { state, awards } = applyName(this.#state, parsed.value);
-    this.names.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event, awards);
+    const { state, awards } = applyName(this.#state, named);
+    this.names.add({ ...named, pubkey: this.currentKey(named.pubkey) }, event, awards);
     this.#state = state;
-    return { outcome: 'processed', createdAt: parsed.value.createdAt, awards };
+    return { outcome: 'processed', createdAt: named.createdAt, awards };
   }
 
   /** Take in what someone says a station has. False when it cannot be used. */
   #keepFacilities(event: Event): boolean {
     const parsed = parseFacilities(event);
-    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey || !this.#deps.ctx.stations.has(parsed.value.stationId)) return false;
-    const state = applyFacilities(this.#state, parsed.value);
-    this.facilityReports.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event);
+    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey || this.#isGone(parsed.value.stationId)) return false;
+    const report = this.#here(parsed.value);
+    if (!this.#deps.ctx.stations.has(report.stationId)) return false;
+    const state = applyFacilities(this.#state, report);
+    this.facilityReports.add({ ...report, pubkey: this.currentKey(report.pubkey) }, event);
     this.#state = state;
     return true;
   }

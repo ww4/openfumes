@@ -49,7 +49,8 @@ const lonLat = {
 /** The HTTP API. Apart from handing out passes, it only reads. */
 export function buildApi(deps: ApiDeps): FastifyInstance {
   const { scorer, db, reference, now } = deps;
-  const index = new StationIndex(deps.stations.values());
+  // A station that is gone stays in the list, for what was said about it, but is not shown.
+  const index = new StationIndex([...deps.stations.values()].filter((s) => s.gone === undefined));
   const chargers = new StationIndex(deps.chargers?.values() ?? []);
   const api = Fastify({ ajv: { customOptions: { coerceTypes: false } } });
   void api.register(cors, { origin: '*' });
@@ -334,6 +335,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   }
   api.get('/v1/station-names', () => scorer.confirmedNames().map(withPlace));
   api.get('/v1/station-facilities', () => scorer.confirmedFacilities().map(withPlace));
+  api.get('/v1/station-overruled', () => scorer.overruled().map(withPlace));
 
   // Together these are everything needed to replay the scoring, besides the station list.
   const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? AND id NOT IN (SELECT id FROM blocked) AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq LIMIT ?');

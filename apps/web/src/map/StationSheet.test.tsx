@@ -89,7 +89,8 @@ test('says what a truck stop has, and the way to its truck pumps', () => {
   expect(facts.textContent).toContain('Daily 6 AM to 10 PM');
   expect(screen.getByRole('link', { name: '(502) 555-0100' }).getAttribute('href')).toBe('tel:+15025550100');
   expect(screen.getByRole('link', { name: 'Directions to the truck pumps' }).getAttribute('href')).toContain('38.6');
-  expect(screen.getByRole('link', { name: 'OpenStreetMap' }).getAttribute('href')).toBe('https://www.openstreetmap.org/node/1');
+  expect(screen.getByRole('link', { name: 'This station on OpenStreetMap' }).getAttribute('href')).toBe('https://www.openstreetmap.org/node/1');
+  expect(screen.getByRole('link', { name: 'Who changed it' }).getAttribute('href')).toBe('https://www.openstreetmap.org/node/1/history');
 });
 
 test('says nothing about facilities when nothing is known', () => {

@@ -130,8 +130,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    users.users = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" ] (name: { isSystemUser = true; group = name; });
-    users.groups = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" ] (_: { });
+    users.users = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" "openfumes-stations" ] (name: { isSystemUser = true; group = name; });
+    users.groups = lib.genAttrs [ "openfumes-relay" "openfumes-scorer" "openfumes-beta" "openfumes-admin" "openfumes-stations" ] (_: { });
 
     systemd.tmpfiles.settings.openfumes = {
       ${secrets}.d = { mode = "0700"; user = "root"; group = "root"; };
@@ -179,6 +179,7 @@ in
           PROFILE_RELAY_URLS = "wss://purplepag.es,wss://relay.damus.io,wss://nos.lol";
           DB_PATH = "${state}/openfumes-scorer/scorer.sqlite";
           STATIONS_PATH = "${cfg.package}/data/stations.ndjson";
+          UPDATED_STATIONS_PATH = "${state}/openfumes-stations/stations.ndjson";
           BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
           CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
           HOST = "127.0.0.1";
@@ -295,6 +296,37 @@ in
         };
       };
 
+      # Brings the station list up to date with OpenStreetMap, then restarts the scorer to read it. The first run downloads
+      # the US extract, about 11 GB, which is kept and updated with each day's changes after that.
+      openfumes-stations = {
+        description = "Update the OpenFumes station list from OpenStreetMap";
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        path = [ pkgs.curl pkgs.coreutils pkgs.osmium-tool pkgs.python3Packages.osmium ];
+        environment = {
+          DATA_DIR = "${state}/openfumes-stations";
+          KEEP_EXTRACT = "yes";
+          OSM_EXTRACT_URL = "https://download.geofabrik.de/north-america/us-latest.osm.pbf";
+          PREVIOUS_LIST = "${cfg.package}/data/stations.ndjson";
+        };
+        serviceConfig = hardened // {
+          Type = "oneshot";
+          Restart = "no";
+          User = "openfumes-stations";
+          WorkingDirectory = "${cfg.package}/tools/import-stations";
+          ExecStart = "${node} --import tsx src/main.ts";
+          # The scorer reads the list only when it starts.
+          ExecStartPost = "+${config.systemd.package}/bin/systemctl try-restart openfumes-scorer.service";
+          StateDirectory = "openfumes-stations";
+          StateDirectoryMode = "0755";
+          UMask = "0022";
+          Nice = 10;
+          IOSchedulingClass = "idle";
+          MemoryMax = "3G";
+          TimeoutStartSec = "6h";
+        };
+      };
+
       openfumes-backup = {
         description = "Copy the OpenFumes databases";
         unitConfig.ConditionPathExists = "${state}/openfumes-scorer/scorer.sqlite";
@@ -322,6 +354,11 @@ in
     systemd.timers.openfumes-answers = {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnCalendar = "*:0/15"; RandomizedDelaySec = "2min"; Persistent = true; };
+    };
+    systemd.timers.openfumes-stations = {
+      wantedBy = [ "timers.target" ];
+      # Once a day, after the nightly copies.
+      timerConfig = { OnCalendar = "*-*-* 04:40"; RandomizedDelaySec = "20min"; Persistent = true; };
     };
     systemd.timers.openfumes-backup = {
       wantedBy = [ "timers.target" ];

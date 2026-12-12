@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadConfig } from './config.js';
 
 const env = {
@@ -40,4 +43,13 @@ test('rejects a bad port', () => {
 test('an openrouteservice key is used instead of a routing server', () => {
   const { ROUTER_URL: _, ...rest } = env;
   expect(loadConfig({ ...rest, ORS_API_KEY: 'secret' }).router).toEqual({ orsUrl: 'https://api.heigit.org/openrouteservice', orsKey: 'secret' });
+});
+
+test('uses the updated station list once it is there', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'openfumes-'));
+  const updated = join(dir, 'stations.ndjson');
+  const shipped = { ...env, STATIONS_PATH: '/app/data/stations.ndjson', UPDATED_STATIONS_PATH: updated };
+  expect(loadConfig(shipped)).toMatchObject({ stationsPath: '/app/data/stations.ndjson', chargersPath: '/app/data/chargers.ndjson' });
+  writeFileSync(updated, '');
+  expect(loadConfig(shipped)).toMatchObject({ stationsPath: updated, chargersPath: '/app/data/chargers.ndjson' });
 });

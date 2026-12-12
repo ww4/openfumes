@@ -361,13 +361,13 @@ importers:
       '@turf/boolean-point-in-polygon':
         specifier: ^7.5.1
         version: 7.5.1
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
     devDependencies:
       '@types/geojson':
         specifier: ^7946.0.16
         version: 7946.0.16
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
 
 packages:
 

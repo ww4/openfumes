@@ -52,10 +52,13 @@ const isEstablishedSql = (person: string) => `
 export class PledgeBook {
   readonly #db: Db;
   readonly #ctx: ScoringContext;
+  readonly #renamed: ReadonlyMap<StationId, StationId>;
 
-  constructor(db: Db, ctx: ScoringContext) {
+  /** `renamed` has the id each redrawn station had before, to the one it has now. */
+  constructor(db: Db, ctx: ScoringContext, renamed: ReadonlyMap<StationId, StationId> = new Map()) {
     this.#db = db;
     this.#ctx = ctx;
+    this.#renamed = renamed;
   }
 
   has(id: string): boolean {
@@ -65,8 +68,9 @@ export class PledgeBook {
   /** Store a pledge for the key its author uses now. False if it is malformed or outside the limits. */
   add(event: Event, pubkey = event.pubkey): boolean {
     const parsed = parsePledge(event);
-    if (!parsed.ok || judgePledge(parsed.value, this.#ctx)) return false;
-    const p = parsed.value;
+    if (!parsed.ok) return false;
+    const p = { ...parsed.value, stationId: this.#renamed.get(parsed.value.stationId) ?? parsed.value.stationId };
+    if (judgePledge(p, this.#ctx) || this.#ctx.stations.get(p.stationId)?.gone !== undefined) return false;
     this.#db
       .prepare('INSERT INTO pledges (id, pubkey, station_id, fuel, sats, created_at, expires_at, status, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(p.id, pubkey, p.stationId, p.fuel, p.sats, p.createdAt, p.expiresAt, 'open', JSON.stringify(event));

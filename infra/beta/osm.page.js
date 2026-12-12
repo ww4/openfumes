@@ -19,6 +19,7 @@ async function ask(path, body) {
 
 const onMap = (id) => `https://www.openstreetmap.org/${id.split(' ')[0].slice('osm:'.length)}`;
 const link = (href, text) => make('a', { href, textContent: text, target: '_blank', rel: 'noopener noreferrer' });
+const day = (seconds) => new Date(seconds * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const none = () => make('li', { className: 'quiet', textContent: 'None' });
 const chosen = () => [...document.querySelectorAll('#changes input:checked')].map((box) => box.value);
 let max = 0;
@@ -33,7 +34,7 @@ function count() {
 function show(data) {
   max = data.max;
   $('ready').hidden = false;
-  for (const id of ['changes', 'sent', 'declined']) $(`${id}-count`).textContent = data[id].length;
+  for (const id of ['changes', 'sent', 'declined', 'overruled']) $(`${id}-count`).textContent = data[id].length;
   $('changes').replaceChildren(...data.changes.map((c) => make('li', {},
     make('label', { className: 'change' },
       make('input', { type: 'checkbox', value: c.id, onchange: count }),
@@ -45,7 +46,11 @@ function show(data) {
   $('sent').replaceChildren(...data.sent.map((h) => make('li', {}, make('div', {}, make('strong', { textContent: h.station ?? '' }), make('code', { textContent: h.id.slice(h.id.indexOf(' ') + 1) })), link(`https://www.openstreetmap.org/changeset/${h.changeset}`, `Changeset ${h.changeset}`))));
   $('declined').replaceChildren(...data.declined.map((h) => make('li', {}, make('div', {}, make('code', { textContent: h.id.slice(h.id.indexOf(' ') + 1) }), link(onMap(h.id), 'See it on the map')),
     make('button', { className: 'plain', textContent: 'Offer it again', onclick: () => act('osm/reopen', [h.id], () => 'It is in the list again.') }))));
-  for (const id of ['changes', 'sent', 'declined']) if (data[id].length === 0) $(id).append(none());
+  $('overruled').replaceChildren(...data.overruled.map((o) => make('li', {},
+    make('div', {}, make('strong', { textContent: o.facility }),
+      make('span', { className: 'quiet', textContent: ` Drivers: ${o.drivers ? 'yes' : 'no'} on ${day(o.driversAt)}. OpenStreetMap: ${o.osm === null ? 'not said' : o.osm ? 'yes' : 'no'} since ${day(o.osmAt)}.` })),
+    link(`${onMap(o.stationId)}/history`, 'History'))));
+  for (const id of ['changes', 'sent', 'declined', 'overruled']) if (data[id].length === 0) $(id).append(none());
   count();
 }
 

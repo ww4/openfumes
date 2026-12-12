@@ -7,6 +7,8 @@ export interface FacilityVote {
   pubkey: string;
   has: boolean;
   forOsm: boolean;
+  /** When they said it, in Unix seconds. Missing in votes from before it was kept. */
+  at?: number;
 }
 
 /** What drivers say about one facility of a station */
@@ -20,6 +22,8 @@ export interface FacilityTally {
 export interface StationFacilities {
   /** What enough people agree on */
   confirmed: Facilities;
+  /** When someone last said what is confirmed, in Unix seconds */
+  confirmedAt: Partial<Record<Facility, number>>;
   /** What people say that is not confirmed, newest first, and by whom */
   suggestions: { facility: Facility; has: boolean; by: string }[];
 }
@@ -37,7 +41,7 @@ export function applyFacilities(state: ScoringState, report: FacilityReport): Sc
     const has = report.facilities[facility];
     if (has === undefined) continue;
     const before = station[facility];
-    const votes = [...(before?.votes ?? []).filter((v) => person(v.pubkey) !== voter), { pubkey: voter, has, forOsm: report.forOsm }];
+    const votes = [...(before?.votes ?? []).filter((v) => person(v.pubkey) !== voter), { pubkey: voter, has, forOsm: report.forOsm, at: report.createdAt }];
     const people = (answer: boolean) => new Set(votes.filter((v) => v.has === answer).map((v) => person(v.pubkey))).size;
     const current = before?.confirmed ?? null;
     const wins = people(has) >= FACILITY_CONFIRM_PEOPLE && (current === null || current === has || people(has) > people(current));
@@ -49,27 +53,36 @@ export function applyFacilities(state: ScoringState, report: FacilityReport): Sc
 export function stationFacilities(state: ScoringState, id: StationId): StationFacilities {
   const station = state.facilities.get(id) ?? {};
   const confirmed: Facilities = {};
+  const confirmedAt: StationFacilities['confirmedAt'] = {};
   const suggestions: StationFacilities['suggestions'] = [];
   for (const facility of FACILITIES) {
     const tally = station[facility];
     if (!tally) continue;
-    if (tally.confirmed !== null) confirmed[facility] = tally.confirmed;
+    if (tally.confirmed !== null) {
+      confirmed[facility] = tally.confirmed;
+      confirmedAt[facility] = lastSaid(tally);
+    }
     for (const { pubkey, has } of [...tally.votes].reverse()) {
       if (has !== tally.confirmed) suggestions.push({ facility, has, by: currentKey(state, pubkey) });
     }
   }
-  return { confirmed, suggestions };
+  return { confirmed, confirmedAt, suggestions };
+}
+
+/** When someone last said what is confirmed */
+function lastSaid(tally: FacilityTally): number {
+  return Math.max(0, ...tally.votes.filter((v) => v.has === tally.confirmed).map((v) => v.at ?? 0));
 }
 
 /** Everything that enough people agree on, and how many of them agreed that OpenStreetMap gets it. */
-export function confirmedFacilities(state: ScoringState): { stationId: StationId; facility: Facility; has: boolean; people: number; forOsm: number }[] {
+export function confirmedFacilities(state: ScoringState): { stationId: StationId; facility: Facility; has: boolean; people: number; forOsm: number; at: number }[] {
   return [...state.facilities].flatMap(([stationId, station]) =>
     FACILITIES.flatMap((facility) => {
       const tally = station[facility];
       if (!tally || tally.confirmed === null) return [];
       const agree = tally.votes.filter((v) => v.has === tally.confirmed);
       const count = (some: readonly FacilityVote[]) => new Set(some.map((v) => currentKey(state, v.pubkey))).size;
-      return [{ stationId, facility, has: tally.confirmed, people: count(agree), forOsm: count(agree.filter((v) => v.forOsm)) }];
+      return [{ stationId, facility, has: tally.confirmed, people: count(agree), forOsm: count(agree.filter((v) => v.forOsm)), at: lastSaid(tally) }];
     }),
   );
 }

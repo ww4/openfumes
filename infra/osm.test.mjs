@@ -46,9 +46,9 @@ test('places far apart are sent apart', () => {
 
 /** A stand-in for the scorer and for OpenStreetMap */
 function world() {
-  const state = { facilities: [fact('atm', true), fact('def', true), fact('air', true, { stationId: 'osm:way/2' })], names: [], elements: { node: [node()], way: [way()], relation: [] }, calls: [], refuse: false };
+  const state = { facilities: [fact('atm', true), fact('def', true), fact('air', true, { stationId: 'osm:way/2' })], names: [], overruled: [], elements: { node: [node()], way: [way()], relation: [] }, calls: [], refuse: false };
   const fetch = async (url, { method = 'GET', body, headers = {} } = {}) => {
-    if (url.startsWith('http://scorer')) return Response.json(url.endsWith('names') ? state.names : state.facilities);
+    if (url.startsWith('http://scorer')) return Response.json(url.endsWith('names') ? state.names : url.endsWith('overruled') ? state.overruled : state.facilities);
     const path = url.slice('https://osm/api/0.6/'.length);
     if (method === 'GET') return Response.json({ elements: state.elements[path.split('s.json')[0]] });
     state.calls.push([method, path, body, headers.authorization]);
@@ -96,4 +96,10 @@ test('what is declined stays away until it is wanted again', async () => {
   assert.deepEqual((await osm.overview()).declined.map((h) => h.id), ['osm:node/1 atm=yes']);
   osm.decide(['osm:node/1 atm=yes'], 'reopened', 'owner@example.com');
   assert.equal((await osm.overview()).changes.length, 3);
+});
+
+test('lists where a mapper changed what drivers said', async () => {
+  const { state, osm } = world();
+  state.overruled = [{ stationId: 'osm:node/1', facility: 'showers', drivers: true, osm: null, driversAt: 1, osmAt: 2, lat: 38, lon: -85 }];
+  assert.deepEqual((await osm.overview()).overruled, state.overruled);
 });

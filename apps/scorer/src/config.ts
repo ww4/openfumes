@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export interface Config {
@@ -32,7 +33,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const port = Number(env.PORT || 4180);
   if (!Number.isInteger(port) || port < 0 || port > 65535) fail('PORT', 'is not a port number');
 
-  const stationsPath = env.STATIONS_PATH || '../../data/stations.ndjson';
+  const shipped = env.STATIONS_PATH || '../../data/stations.ndjson';
+  // The nightly update writes its own list. Until its first run, the one that came with the app is used.
+  const updated = env.UPDATED_STATIONS_PATH;
+  const stationsPath = updated && existsSync(updated) ? updated : shipped;
   return {
     scorerSecretKeyHex,
     relayUrls: list(required('RELAY_URLS')),
@@ -46,7 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     eiaUrl: (env.EIA_URL || 'https://api.eia.gov/v2').replace(/\/+$/, ''),
     dbPath: env.DB_PATH || '../../data/scorer.sqlite',
     stationsPath,
-    chargersPath: env.CHARGERS_PATH || join(dirname(stationsPath), 'chargers.ndjson'),
+    chargersPath: env.CHARGERS_PATH || join(dirname(shipped), 'chargers.ndjson'),
     blockedPath: env.BLOCKED_PATH || null,
     host: env.HOST || '127.0.0.1',
     port,
