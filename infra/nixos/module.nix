@@ -41,7 +41,8 @@ let
     node=${node}
     package=${cfg.package}
     group=${lib.escapeShellArg cfg.admin.group}
-    export secrets state node package group
+    public_url=${cfg.publicUrl}
+    export secrets state node package group public_url
   '';
   backup = tool "openfumes-backup" [ pkgs.sqlite pkgs.strfry pkgs.gzip pkgs.findutils ] ''
     export STRFRY=strfry STRFRY_CONFIG=${strfryConf}
@@ -53,6 +54,13 @@ let
   block = tool "openfumes-block" [ pkgs.sqlite pkgs.strfry pkgs.util-linux ] (settings + "strfry_config=${strfryConf}\n" + builtins.readFile ./block.sh);
   osmSetup = tool "openfumes-osm-setup" [ ] (settings + builtins.readFile ./osm-setup.sh);
   adminSetup = tool "openfumes-admin-setup" [ ] (settings + builtins.readFile ./admin-setup.sh);
+  answersSetup = tool "openfumes-answers-setup" [ ] (settings + builtins.readFile ./answers-setup.sh);
+  answers = "${cfg.package}/apps/answers";
+  answersEnv = {
+    ANSWERS_FILE = "${state}/openfumes-admin/answers.jsonl";
+    ANSWERS_SETTINGS = "${state}/openfumes-admin/answers-settings.json";
+    ANSWERS_LAST_RUN = "${state}/openfumes-admin/answers-last-run";
+  };
 in
 {
   options.services.openfumes = {
@@ -129,8 +137,9 @@ in
       ${secrets}.d = { mode = "0700"; user = "root"; group = "root"; };
       "${state}/openfumes-offsite".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-blocked".d = { mode = "0755"; user = "root"; group = "root"; };
+      "${state}/openfumes-nostr".d = { mode = "0755"; user = "root"; group = "root"; };
     };
-    environment.systemPackages = [ backup import' secret block offsite adminSetup osmSetup ];
+    environment.systemPackages = [ backup import' secret block offsite adminSetup osmSetup answersSetup ];
 
     services.nginx = {
       enable = true;
@@ -233,15 +242,39 @@ in
           OSM_ABOUT = "https://wiki.openstreetmap.org/wiki/Organised_Editing/Activities/OpenFumes";
           ACCESS_GROUP = cfg.admin.group;
           VERSION = cfg.version;
-        };
+        } // answersEnv;
         serviceConfig = hardened // {
           User = "openfumes-admin";
           SupplementaryGroups = [ "openfumes-beta" ];
           ExecStart = "${node} --max-old-space-size=64 ${cfg.package}/infra/beta/admin.mjs";
-          EnvironmentFile = [ "${secrets}/admin.env" "-${secrets}/osm.env" "-${secrets}/postmark.env" ];
+          EnvironmentFile = [ "${secrets}/admin.env" "-${secrets}/osm.env" "-${secrets}/postmark.env" "-${secrets}/answers.env" ];
           StateDirectory = "openfumes-admin";
           StateDirectoryMode = "0700";
           MemoryMax = "128M";
+        };
+      };
+
+      # Finds questions about OpenFumes on Nostr and drafts answers. Posting is left to the admin page, after a person
+      # approved. Does nothing until openfumes-answers-setup has given it a Claude API key.
+      openfumes-answers = {
+        description = "Find questions about OpenFumes on Nostr and draft answers";
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        unitConfig.ConditionPathExists = "${secrets}/answers-draft.env";
+        environment = answersEnv // {
+          NODE_ENV = "production";
+          ANSWERS_KNOWLEDGE = lib.concatMapStringsSep ":" (f: "${answers}/knowledge/${f}") [ "faq.md" "README.md" "openfumes-v1.md" ];
+        };
+        serviceConfig = hardened // {
+          Type = "oneshot";
+          Restart = "no";
+          User = "openfumes-admin";
+          ExecStart = "${node} --max-old-space-size=96 ${answers}/src/run.mjs";
+          EnvironmentFile = "${secrets}/answers-draft.env";
+          StateDirectory = "openfumes-admin";
+          StateDirectoryMode = "0700";
+          TimeoutStartSec = "10min";
+          MemoryMax = "192M";
         };
       };
 
@@ -285,6 +318,10 @@ in
     systemd.timers.openfumes-offsite = {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnCalendar = "*-*-* 03:10"; RandomizedDelaySec = "20min"; Persistent = true; };
+    };
+    systemd.timers.openfumes-answers = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnCalendar = "*:0/15"; RandomizedDelaySec = "2min"; Persistent = true; };
     };
     systemd.timers.openfumes-backup = {
       wantedBy = [ "timers.target" ];

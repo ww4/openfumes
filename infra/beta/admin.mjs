@@ -9,6 +9,8 @@ import { compose, DEFAULT_MESSAGE, problemIn } from './message.mjs';
 import { MailError, makeCloudflareMail, makePostmark, page } from './mail.mjs';
 import { makeNotifier, readCopy } from './notify.mjs';
 import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
+import { makeReplies, ReplyError } from '../../apps/answers/src/admin.mjs';
+import { makeRelays } from '../../apps/answers/src/nostr.mjs';
 
 const { env } = process;
 const need = (name) => env[name] || (() => { throw new Error(`${name} is not set`); })();
@@ -47,6 +49,18 @@ const notifier = makeNotifier({
 
 /** Only once openfumes-osm-setup has given it an account */
 const osm = env.OSM_TOKEN ? makeOsm({ token: env.OSM_TOKEN, scorer: need('SCORER_URL'), file: need('OSM_FILE'), about: need('OSM_ABOUT'), api: env.OSM_API }) : null;
+/** Questions on Nostr, answered by the project account once a person approved the reply. apps/answers */
+const replies = env.ANSWERS_FILE ? makeReplies({
+  file: env.ANSWERS_FILE, settingsFile: need('ANSWERS_SETTINGS'), lastRunFile: env.ANSWERS_LAST_RUN, key: env.ANSWER_KEY,
+  publish: ((relays) => (event) => relays.publish(event))(makeRelays(env.ANSWER_RELAYS ? env.ANSWER_RELAYS.split(',') : undefined)),
+}) : null;
+const replyActions = {
+  post: (sent, who) => replies.post(sent.id, sent.text, who),
+  skip: (sent, who) => replies.skip(sent.id, who),
+  restore: (sent, who) => replies.restore(sent.id, who),
+  watch: (sent) => replies.watch(sent),
+};
+
 const osmActions = {
   send: (ids, who) => osm.send(ids, who),
   decline: (ids, who) => osm.decide(ids, 'declined', who),
@@ -73,6 +87,7 @@ async function overview() {
     copy: readCopy(env.OFFSITE_FILE),
     appUrl: APP_URL, version: VERSION, osm: osm !== null,
     sender: postmark ? `${SENDER.name} <${SENDER.address}>` : null,
+    replies: replies ? (({ waiting, mine }) => waiting.length + mine.length)(replies.overview()) : null,
   };
 }
 
@@ -117,7 +132,8 @@ function saveMessage({ subject, body }) {
 }
 
 const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/message.mjs', 'message.mjs', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css'],
-  ['/osm', 'osm.html', 'text/html; charset=utf-8'], ['/osm.js', 'osm.page.js', 'text/javascript']]
+  ['/osm', 'osm.html', 'text/html; charset=utf-8'], ['/osm.js', 'osm.page.js', 'text/javascript'],
+  ['/replies', 'replies.html', 'text/html; charset=utf-8'], ['/replies.js', 'replies.page.js', 'text/javascript']]
   .map(([path, name, type]) => [path, { type, body: readFileSync(new URL(name, import.meta.url)) }]));
 
 createServer(async (req, res) => {
@@ -138,19 +154,27 @@ createServer(async (req, res) => {
     const photo = req.method === 'GET' && PHOTOS ? PHOTO.exec(path) : null;
     if (photo) return existsSync(join(PHOTOS, `${photo[1]}.jpg`)) ? answer(200, readFileSync(join(PHOTOS, `${photo[1]}.jpg`)), 'image/jpeg') : answer(404, { error: 'Not found' });
     if (req.method === 'GET' && path === '/osm/list' && osm) return answer(200, await osm.overview());
+    if (req.method === 'GET' && path === '/replies/list' && replies) return answer(200, replies.overview());
+    const replyName = req.method === 'POST' && replies && path.startsWith('/replies/') ? path.slice('/replies/'.length) : '';
+    const replyAct = Object.hasOwn(replyActions, replyName) ? replyActions[replyName] : null;
     const osmName = req.method === 'POST' && osm && path.startsWith('/osm/') ? path.slice('/osm/'.length) : '';
     const osmAct = Object.hasOwn(osmActions, osmName) ? osmActions[osmName] : null;
     const act = req.method === 'POST' && Object.hasOwn(actions, path.slice(1)) ? actions[path.slice(1)] : null;
     const finish = req.method === 'POST' && (path === '/done' || path === '/reopen');
     const isMessage = req.method === 'POST' && path === '/message';
     const isSend = req.method === 'POST' && path === '/send' && postmark !== null;
-    if (!act && !finish && !isMessage && !isSend && !osmAct) return answer(404, { error: 'Not found' });
+    if (!act && !finish && !isMessage && !isSend && !osmAct && !replyAct) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
-    for await (const chunk of req) if ((body += chunk).length > (isMessage || osmAct ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
+    for await (const chunk of req) if ((body += chunk).length > (isMessage || osmAct || replyAct ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
     let sent;
     try { sent = JSON.parse(body); } catch { /* refused below */ }
+    if (replyAct) {
+      if (!sent || typeof sent !== 'object' || (replyName !== 'watch' && typeof sent.id !== 'string')) return answer(400, { error: 'Send a question' });
+      await replyAct(sent, who);
+      return answer(200, replies.overview());
+    }
     if (osmAct) {
       const ids = sent?.ids;
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH || !ids.every((id) => typeof id === 'string')) return answer(400, { error: `Choose between 1 and ${MAX_BATCH}` });
@@ -176,6 +200,7 @@ createServer(async (req, res) => {
     if (!(error instanceof CloudflareError) && !(error instanceof MailError)) console.error(error);
     if (error instanceof MailError) console.error(`Could not send an email: ${error.message}`);
     if (error instanceof OsmError || error instanceof MailError) return answer(502, { error: error.message });
+    if (error instanceof ReplyError) return answer(400, { error: error.message });
     return answer(502, { error: error instanceof CloudflareError ? `Cloudflare: ${error.message}` : 'Something went wrong. See the log' });
   }
 }).listen(PORT, '127.0.0.1', () => {

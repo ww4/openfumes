@@ -9,6 +9,8 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 cd "$(dirname "${BASH_SOURCE[0]}")"
 cp site/*.{css,js,svg,woff2,webp,bin} "$pictures"/*.{webp,png} "$out/"
+# A square picture for the profile of the project's Nostr account
+cp ../../apps/web/public/icon-512.png "$out/logo.png"
 {
 cat <<'H'
 <!doctype html>

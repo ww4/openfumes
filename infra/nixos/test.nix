@@ -29,6 +29,13 @@ pkgs.testers.runNixOSTest {
         '';
       };
       openfumes-admin.environment.NODE_EXTRA_CA_CERTS = "/run/cf.crt";
+      # Stands in for the public relays where questions are asked and answered
+      public-relay = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.lib.getExe pkgs.nak} serve --hostname 127.0.0.1 --port 17777";
+      };
+      openfumes-admin.environment.ANSWER_RELAYS = "ws://127.0.0.1:17777";
+      openfumes-answers.environment.ANSWER_RELAYS = "ws://127.0.0.1:17777";
       # Stands in for the tunnel, which needs the real Cloudflare.
       openfumes-tunnel.serviceConfig = { ExecStart = pkgs.lib.mkForce "${pkgs.bash}/bin/bash -c '[ \"$(<\${CREDENTIALS_DIRECTORY}/token)\" = eyJtest ] && ${config.systemd.package}/bin/systemd-notify --ready && sleep infinity'"; NotifyAccess = "all"; };
     };
@@ -210,6 +217,45 @@ pkgs.testers.runNixOSTest {
         assert [(p["kind"], p["read"]) for p in photos] == [("pump", [{"fuel": "diesel", "mills": 9799}])], photos
         machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/photos/{photos[0]['id']}.jpg | grep -a photo")
         machine.succeed("stat -c %a /var/lib/openfumes-photos | grep 750")
+
+    with subtest("questions on Nostr are answered by the project account, after a person approved"):
+        nak = "${pkgs.lib.getExe pkgs.nak}"
+        login = "-H \"cf-access-jwt-assertion: $(cat /run/login)\""
+        machine.wait_for_open_port(17777)
+        machine.succeed(f"{nak} key generate > /project; {nak} key generate > /asker")
+        project = machine.succeed(f"{nak} key public < /project").strip()
+        nsec = machine.succeed(f"{nak} encode nsec $(cat /project)").strip()
+        api = "sk-ant-" + "x" * 40
+        machine.fail(f"printf 'nsec1nope\\n{api}\\n' | openfumes-answers-setup")
+        machine.fail("test -e /var/lib/openfumes-secrets/answers.env")
+        machine.succeed(f"printf '{nsec}\\n{api}\\n' | ANSWER_RELAYS=ws://127.0.0.1:17777 openfumes-answers-setup")
+        machine.succeed("stat -c '%a %U' /var/lib/openfumes-secrets/answers.env /var/lib/openfumes-secrets/answers-draft.env | grep -c '600 root' | grep 2")
+        assert json.loads(machine.succeed("curl -fsS http://127.0.0.1:8081/.well-known/nostr.json"))["names"]["openfumes"] == project
+        machine.succeed("curl -fsS http://127.0.0.1:8081/logo.png -o /dev/null")
+        assert "OpenFumes" in machine.succeed(f"{nak} req -k 0 -a {project} ws://127.0.0.1:17777")
+        machine.wait_for_open_port(4191)
+        empty = json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/replies/list"))
+        assert empty["account"] == machine.succeed(f"{nak} encode npub {project}").strip() and empty["waiting"] == [], empty
+        assert json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/list"))["replies"] == 0
+
+        # Someone asks. The finder sees it; drafting fails here, as there is no Claude, and that is kept for later.
+        question = json.loads(machine.succeed(f"{nak} event --sec $(cat /asker) -k 1 -c 'Is it on iOS?' -p {project} ws://127.0.0.1:17777 2> /dev/null"))
+        machine.wait_until_succeeds("systemctl start openfumes-answers && journalctl -u openfumes-answers | grep 'found 1, drafted 0'", timeout=300)
+        # What a draft leaves behind
+        qid = question["id"]
+        drafted = json.dumps({"type": "drafted", "id": qid, "route": "waiting", "reason": "Help page", "reply": "Yes"})
+        machine.succeed(f"echo '{drafted}' >> /var/lib/openfumes-admin/answers.jsonl")
+        body = lambda text: "'" + json.dumps({"id": qid, "text": text}) + "'"
+        waiting = json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/replies/list"))["waiting"]
+        assert [(w["text"], w["draft"]) for w in waiting] == [("Is it on iOS?", "Yes")], waiting
+        reply = "curl -fsS -X POST -H 'content-type: application/json' " + login + " http://127.0.0.1:4191/replies/post -d "
+        machine.fail(reply + body("  "))
+        machine.fail("curl -fsS -X POST -H 'content-type: application/json' http://127.0.0.1:4191/replies/post -d " + body("Hi"))
+        done = json.loads(machine.succeed(reply + body("It runs in Safari.")))
+        assert done["waiting"] == [] and done["posted"][0]["posted"] == "It runs in Safari.", done
+        answer = json.loads(machine.succeed(f"{nak} req -k 1 -a {project} ws://127.0.0.1:17777"))
+        assert answer["content"] == "It runs in Safari." and ["e", qid, "", "root"] in answer["tags"], answer
+        machine.fail(reply + body("Again"))
 
     with subtest("an encrypted copy goes out, and a new server can be made from it"):
         bucket = "https://${r2}\\ncopies\\n" + "1" * 32 + "\\n" + "2" * 64 + "\\n"

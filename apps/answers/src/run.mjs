@@ -1,0 +1,63 @@
+// One round: find new questions on Nostr and draft a reply to each. Run by openfumes-answers.timer. It holds no Nostr
+// key and posts nothing; the admin page does that once a person has approved a reply.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { makeDrafter } from './draft.mjs';
+import { findQuestions } from './find.mjs';
+import { makeRelays } from './nostr.mjs';
+import { makeQueue, readSettings } from './queue.mjs';
+
+/** A draft that failed this often is left for the person, so a broken one doesn't cost money every 15 minutes. */
+const TRIES = 3;
+/** On the first run, and after a long stop, look back this far */
+const FIRST_LOOK_S = 3 * 86_400;
+/** Relays can take a while to get a post, so each run looks back over the last runs too */
+const OVERLAP_S = 3_600;
+
+export async function round({ queue, settings, query, draft, lastRun, now = Math.floor(Date.now() / 1000), log = console.log }) {
+  const since = Math.max(now - FIRST_LOOK_S, (lastRun ?? 0) - OVERLAP_S);
+  const items = queue.items();
+  const found = await findQuestions({ query, settings, since, known: new Set(items.keys()) });
+  for (const { event, context, names } of found) queue.found(event, context, names);
+
+  let drafted = 0;
+  for (const item of queue.items().values()) {
+    if (item.status !== 'new' || item.failures >= TRIES) continue;
+    if (settings.toMe.includes(item.event.pubkey)) {
+      // Still drafted, so there is something to start from, but never as one for the project account.
+      try {
+        const out = await draft(item);
+        queue.drafted(item.id, { ...out, route: out.route === 'other' ? 'other' : 'mine', reason: `On your list of people to answer yourself. ${out.reason}` });
+      } catch (error) { queue.failed(item.id, error.message); log(`draft failed: ${error.message}`); }
+      continue;
+    }
+    try {
+      queue.drafted(item.id, await draft(item));
+      drafted += 1;
+    } catch (error) {
+      queue.failed(item.id, error.message);
+      log(`draft failed: ${error.message}`);
+    }
+  }
+  log(`found ${found.length}, drafted ${drafted}`);
+  return now;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { env } = process;
+  const need = (name) => env[name] || (() => { throw new Error(`${name} is not set`); })();
+  const lastFile = need('ANSWERS_LAST_RUN');
+  const settings = readSettings(need('ANSWERS_SETTINGS'));
+  if (!settings.project && !settings.people.length && !settings.posts.length) {
+    console.log('Nothing to watch yet. Set up the project account with openfumes-answers-setup');
+    process.exit(0);
+  }
+  const knowledge = need('ANSWERS_KNOWLEDGE').split(':').map((f) => readFileSync(f, 'utf8')).join('\n\n---\n\n');
+  const lastRun = existsSync(lastFile) ? Number(readFileSync(lastFile, 'utf8')) || null : null;
+  const relays = makeRelays(env.ANSWER_RELAYS ? env.ANSWER_RELAYS.split(',') : undefined);
+  const at = await round({
+    queue: makeQueue(need('ANSWERS_FILE')), settings, lastRun,
+    query: (filter) => relays.query(filter),
+    draft: makeDrafter({ apiKey: need('ANTHROPIC_API_KEY'), knowledge, ...(env.ANSWERS_MODEL && { model: env.ANSWERS_MODEL }) }),
+  });
+  writeFileSync(lastFile, String(at));
+}

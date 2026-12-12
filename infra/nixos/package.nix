@@ -28,6 +28,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       ../../pnpm-lock.yaml
       ../../pnpm-workspace.yaml
       ../../tsconfig.base.json
+      ../../README.md
+      ../../docs/spec
       ../../LICENSE
       ../../DATA_LICENSE
     ];
@@ -38,7 +40,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-neFAeptLr1J691JYE4MhexsOXTPJ28G+Odq/IPoC5As=";
+    hash = "sha256-4yb3ABdnFUt275hJExPEPukbY6Qz96mv63O1dJwGu04=";
   };
 
   nativeBuildInputs = [ nodejs_22 pnpm pnpmConfigHook python3 xz ];
@@ -54,9 +56,13 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
     pnpm --filter @openfumes/web build
+    # What the account that answers questions on Nostr knows about OpenFumes
+    mkdir apps/answers/knowledge
+    (cd apps/web && node faq-text.mjs > ../answers/knowledge/faq.md)
+    cp README.md docs/spec/openfumes-v1.md apps/answers/knowledge/
     # Start again with only what the scorer needs to run.
     rm -rf node_modules apps/*/node_modules packages/*/node_modules tools/*/node_modules
-    pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...'
+    pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...' --filter '@openfumes/answers...'
     bash infra/splash/page.sh infra/splash/pictures splash
     unxz data/*.xz
     runHook postBuild

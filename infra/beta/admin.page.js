@@ -174,7 +174,7 @@ function fillPhotos(photos) {
   if (photos.length === 0) $('photos').append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
 }
 
-function show({ waiting, approved, declined, feedback, photos = null, message, emailProblem, appUrl, version, copy, osm, sender }) {
+function show({ waiting, approved, declined, feedback, photos = null, message, emailProblem, appUrl, version, copy, osm, sender, replies }) {
   fillPhotos(photos);
   const newest = (list) => [...list].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   fillFeedback('feedback', newest(feedback.filter((f) => !f.done)));
@@ -190,6 +190,8 @@ function show({ waiting, approved, declined, feedback, photos = null, message, e
   $('copy-problem').hidden = !copy?.old;
   $('version').textContent = version;
   $('osm').hidden = !osm;
+  $('replies').hidden = replies === null || replies === undefined;
+  $('replies-count').textContent = replies ? `${replies} to answer` : '';
 }
 
 $('add').onsubmit = async (e) => {
