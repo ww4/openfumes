@@ -31,6 +31,10 @@ The admin page lists a change when all of this is true:
 
 Pay at the pump and propane tank exchange have no tag there, so they stay in OpenFumes.
 
+## Stations missing from the map
+
+The app does not add stations. A driver at one that the map does not have taps **Station not on the map?** under "Which station?". The app first shows the stations it has within 150 m, in case it is one of those. If not, it opens OpenStreetMap's page for leaving a [note](https://wiki.openstreetmap.org/wiki/Notes), at the driver's location. Notes need no account. A local mapper checks the note and adds the station, and the nightly update of the station list brings it into the app. Nothing passes through OpenFumes, so there is nothing to approve here.
+
 ## Setting it up
 
 OpenStreetMap has [rules for organised editing](https://osmfoundation.org/wiki/Organised_Editing_Guidelines). They ask for a page about the activity, and a notice to the community at least two weeks before it starts. Drafts of both are in [osm-wiki-page.md](osm-wiki-page.md) and [osm-notice.md](osm-notice.md).

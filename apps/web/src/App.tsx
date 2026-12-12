@@ -31,6 +31,7 @@ import { Faq } from './help/Faq.js';
 import { copyBackupKey } from './profile/Account.js';
 import { Profile } from './profile/Profile.js';
 import { FacilitiesForm } from './report/FacilitiesForm.js';
+import { MissingStation } from './report/MissingStation.js';
 import { NameStation } from './report/NameStation.js';
 import { ReportForm } from './report/ReportForm.js';
 import { shareReport } from './report/share.js';
@@ -60,7 +61,7 @@ const NEAR_DEVICE_M = 8000;
 type Open =
   | { kind: 'station' | 'pledge'; station: StationView }
   | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: Found }
-  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | null;
+  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | null;
 
 export function App() {
   const [tab, setTab] = useState<Tab>('map');
@@ -94,7 +95,7 @@ export function App() {
   const panel = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
   // Otherwise a form opened from far down a page starts halfway.
-  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' ? 'pick' : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
+  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' || open.kind === 'missing' ? open.kind : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
   useLayoutEffect(() => { panel.current?.scrollTo?.(0, 0); }, [shown]);
   const request = useRef(0);
 
@@ -391,6 +392,16 @@ export function App() {
               <button type="button" className="link" onClick={() => setOpen(null)}>Cancel</button>
             </header>
             <ScanSign auto={!open.manual} onPick={(station, scanned, found) => setOpen({ kind: 'report', station, scanned, found })} />
+            <button type="button" className="link" onClick={() => setOpen({ kind: 'missing' })}>Station not on the map?</button>
+          </section>
+        )}
+        {open?.kind === 'missing' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <h2>A station not on the map</h2>
+              <button type="button" className="link" onClick={() => setOpen(null)}>Cancel</button>
+            </header>
+            <MissingStation onPick={(station) => setOpen({ kind: 'report', station })} onClose={() => setOpen(null)} />
           </section>
         )}
 
