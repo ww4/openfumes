@@ -19,7 +19,7 @@ interface Amount {
 }
 
 /** The ways each price is read: how much is cut off or added around it, and how much it is blurred. */
-const LOOKS: [grow: number, softness: number][] = [[1, 1], [1.12, 1], [0.92, 1], [1, 3], [1.12, 3], [1, 5], [1.06, 6]];
+export const LOOKS: [grow: number, softness: number][] = [[1, 1], [1.12, 1], [0.92, 1], [1, 3], [1.12, 3], [1, 5], [1.06, 6]];
 /** Share of the readings that must agree to show a price, and to call it sure */
 const ENOUGH = 0.5;
 const SURE = 0.8;

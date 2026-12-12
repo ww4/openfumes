@@ -27,6 +27,20 @@ test('the gallons and the total of a sale are not prices', () => {
   expect(read(piece('GALLONS', 100, 100), piece('9.812', 100, 150), piece('THIS SALE', 300, 100), piece('$4.00', 300, 150), piece('REGULAR', 500, 100), piece('3.099', 500, 150))).toEqual({ regular: 3099 });
 });
 
+test('the totals of a sale at the top of the pump are far from the name of the fuel', () => {
+  // A diesel pump seen through a windscreen: the sale shows 39.01 and 8.129 gallons, and no word "gallons" could be read.
+  const big = (text: string, x: number, y: number): TextPiece => ({ ...piece(text, x, y), height: 87 });
+  expect(read(big('39.0', 1924, 661), big('8.129', 1931, 743), piece('4.799', 1866, 1779), piece('DIESED', 1872, 1830))).toEqual({ diesel: 4799 });
+});
+
+test('"price per gallon" printed under a price does not take it away from its grade', () => {
+  expect(read(piece('PREMIUM', 2799, 997), piece('5.099', 2751, 1080), piece('GALLON', 2695, 1110))).toEqual({ premium: 5099 });
+});
+
+test('a display can be read with a gap in it', () => {
+  expect(read(piece('UNLEADED', 100, 100), piece('3.8 99', 100, 150))).toEqual({ regular: 3899 });
+});
+
 test('a hard display is marked', () => {
   expect(readPump([piece('DIESEL', 100, 100), piece('3.959', 100, 150, 0.5)])).toEqual([{ fuel: 'diesel', mills: 3959, sure: false }]);
 });
