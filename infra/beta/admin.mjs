@@ -3,6 +3,7 @@
 // change made there shows here too.
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
 import { compose, DEFAULT_MESSAGE, problemIn } from './message.mjs';
 import { MailError, makeCloudflareMail, makePostmark, page } from './mail.mjs';
@@ -14,6 +15,9 @@ const need = (name) => env[name] || (() => { throw new Error(`${name} is not set
 const PORT = Number(env.PORT || 4191);
 const REQUESTS = need('REQUESTS_FILE');
 const FEEDBACK = need('FEEDBACK_FILE');
+/** Left out, there are no photos to show */
+const PHOTOS = env.PHOTOS_DIR;
+const PHOTO = /^\/photos\/([0-9a-f-]{36})\.jpg$/;
 const DECLINED = need('DECLINED_FILE');
 const DONE = need('DONE_FILE');
 const MESSAGE = need('MESSAGE_FILE');
@@ -63,6 +67,7 @@ async function overview() {
     approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '', emailed: emailed.get(email.toLowerCase()) ?? null })),
     declined: left.filter((r) => declined.get(r.email.toLowerCase())),
     feedback: withDone(read(FEEDBACK)),
+    photos: PHOTOS ? read(join(PHOTOS, 'photos.jsonl')).filter((p) => existsSync(join(PHOTOS, `${p.id}.jpg`))).reverse().slice(0, 200) : null,
     message: savedMessage(),
     emailProblem: notifier.problem(),
     copy: readCopy(env.OFFSITE_FILE),
@@ -119,7 +124,7 @@ createServer(async (req, res) => {
   const answer = (code, body = '', type = 'application/json') => {
     res.writeHead(code, {
       'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     });
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
@@ -130,6 +135,8 @@ createServer(async (req, res) => {
     if (!who) return answer(403, { error: 'Log in through Cloudflare Access' });
     if (req.method === 'GET' && files[path]) return answer(200, files[path].body, files[path].type);
     if (req.method === 'GET' && path === '/list') return answer(200, await overview());
+    const photo = req.method === 'GET' && PHOTOS ? PHOTO.exec(path) : null;
+    if (photo) return existsSync(join(PHOTOS, `${photo[1]}.jpg`)) ? answer(200, readFileSync(join(PHOTOS, `${photo[1]}.jpg`)), 'image/jpeg') : answer(404, { error: 'Not found' });
     if (req.method === 'GET' && path === '/osm/list' && osm) return answer(200, await osm.overview());
     const osmName = req.method === 'POST' && osm && path.startsWith('/osm/') ? path.slice('/osm/'.length) : '';
     const osmAct = Object.hasOwn(osmActions, osmName) ? osmActions[osmName] : null;

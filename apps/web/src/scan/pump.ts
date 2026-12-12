@@ -85,7 +85,7 @@ const REACH_DOWN = 4;
  * as one reading often loses or splits a digit. Then each grade whose name or button can be seen but that has no price
  * yet gets a closer look: the part of the photo above and below its name is enlarged and read again.
  */
-export async function readPumpPhoto(photo: Pixels, first: readonly TextPiece[], reader: Reader): Promise<PumpPrice[]> {
+export async function readPumpPhoto(photo: Pixels, first: readonly TextPiece[], reader: Reader): Promise<{ prices: PumpPrice[]; missing: number }> {
   let pieces = await settle(photo, first, reader);
   for (const grade of grades(pieces)) {
     if (readPump(pieces).some((p) => p.fuel === grade.fuel)) continue;
@@ -99,7 +99,10 @@ export async function readPumpPhoto(photo: Pixels, first: readonly TextPiece[], 
     // What was read closer replaces what was read from afar in the same place.
     pieces = [...pieces.filter((p) => !found.some((f) => overlaps(f, p))), ...found];
   }
-  return readPump(pieces);
+  const prices = readPump(pieces);
+  // Grades that can be seen on the pump, but whose price could not be read
+  const missing = new Set(grades(pieces).map((g) => g.fuel).filter((fuel) => !prices.some((p) => p.fuel === fuel))).size;
+  return { prices, missing };
 }
 
 /** The grades that a pump names, on words or buttons, each with where its name is. */

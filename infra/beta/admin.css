@@ -42,3 +42,6 @@ dialog form { margin-top: 0; gap: 0.5rem; }
 .letter ul { list-style: disc; }
 .letter ol { list-style: decimal; }
 .letter li { display: list-item; padding: 0.125rem 0; border: 0; }
+
+.photo { align-items: flex-start; }
+.photo img { width: 160px; max-height: 200px; object-fit: contain; border-radius: 4px; background: #0001; }

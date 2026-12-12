@@ -16,6 +16,8 @@ export const config = {
   publicUrl: env.VITE_PUBLIC_URL || null,
   /** Whether the server takes feedback at /feedback */
   feedback: env.VITE_FEEDBACK === 'yes',
+  /** Whether the server takes photos that the app read wrong, from testers who choose to send them, at /scan-photo */
+  scanPhotos: env.VITE_SCAN_PHOTOS === 'yes',
   /** Where this deployment's source code can be downloaded. The AGPL requires offering it. */
   sourceUrl: env.VITE_SOURCE_URL || null,
 };

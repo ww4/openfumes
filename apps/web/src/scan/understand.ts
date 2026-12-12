@@ -8,7 +8,7 @@ import { readSign, type SignPrice } from './sign.js';
 
 /** All that is kept of a photo. `takenAt` is null when the photo does not say. */
 export type Scanned =
-  | { kind: 'pump'; prices: PumpPrice[]; takenAt: number | null }
+  | { kind: 'pump'; prices: PumpPrice[]; takenAt: number | null; /** Grades seen without a readable price */ missing?: number }
   | { kind: 'receipt'; receipt: Receipt; takenAt: number | null }
   | { kind: 'sign'; prices: SignPrice[]; takenAt: number | null; at: LonLat | null; words: string[] }
   | { kind: 'nothing' };
@@ -23,13 +23,13 @@ export async function understand(photo: Pixels, { takenAt, at }: PhotoNote, read
   if (close?.kind === 'receipt') return close;
   // A pump's grade buttons are large and easy to read when the small print on it is not.
   if (close || onAPump(pieces) || lines(pieces).some((l) => ON_A_PUMP.test(l))) {
-    const prices = await readPumpPhoto(photo, pieces, reader);
-    if (prices.length > 0) return { kind: 'pump', prices, takenAt };
+    const { prices, missing } = await readPumpPhoto(photo, pieces, reader);
+    if (prices.length > 0) return { kind: 'pump', prices, takenAt, ...(missing > 0 && { missing }) };
   }
   const sign = await readSign(photo, pieces, reader);
   if (sign.prices.length > 0) return { kind: 'sign', prices: sign.prices, takenAt, at, words: wordsOn([...pieces, ...sign.pieces]) };
-  const prices = await readPumpPhoto(photo, pieces, reader);
-  return prices.length > 0 ? { kind: 'pump', prices, takenAt } : { kind: 'nothing' };
+  const { prices, missing } = await readPumpPhoto(photo, pieces, reader);
+  return prices.length > 0 ? { kind: 'pump', prices, takenAt, ...(missing > 0 && { missing }) } : { kind: 'nothing' };
 }
 
 /** A receipt or a pump, or null when the text is from neither. */

@@ -191,11 +191,15 @@ in
       openfumes-beta = {
         description = "OpenFumes requests for beta access";
         wantedBy = [ "multi-user.target" ];
-        environment = { NODE_ENV = "production"; PORT = "4190"; REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl"; FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl"; };
+        environment = {
+          NODE_ENV = "production"; PORT = "4190"; REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl"; FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl";
+          # Photos the app read wrong, sent by testers who chose to. Kept 90 days, and never in the copies at Cloudflare.
+          PHOTOS_DIR = "${state}/openfumes-photos";
+        };
         serviceConfig = hardened // {
           User = "openfumes-beta";
           ExecStart = "${node} --max-old-space-size=48 ${../splash/server/requests.mjs}";
-          StateDirectory = "openfumes-beta";
+          StateDirectory = [ "openfumes-beta" "openfumes-photos" ];
           StateDirectoryMode = "0750";
           UMask = "0027";
           MemoryMax = "128M";
@@ -212,6 +216,7 @@ in
           PORT = "4191";
           REQUESTS_FILE = "${state}/openfumes-beta/requests.jsonl";
           FEEDBACK_FILE = "${state}/openfumes-beta/feedback.jsonl";
+          PHOTOS_DIR = "${state}/openfumes-photos";
           DONE_FILE = "${state}/openfumes-admin/done.jsonl";
           MESSAGE_FILE = "${state}/openfumes-admin/message.json";
           OFFSITE_FILE = "${state}/openfumes-offsite/last.json";

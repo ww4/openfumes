@@ -66,6 +66,27 @@ export async function sendFeedback(feedback: { message: string; contact: string;
   if (!res.ok) throw new Error(`The server answered ${res.status}`);
 }
 
+/** What goes with a photo that the app read wrong: no place, time or account, only what was read and typed. */
+export interface ScanReport {
+  kind: 'pump' | 'sign' | 'nothing' | 'unreadable';
+  /** Why the app asked: it read nothing, could not read the photo, was unsure, missed a grade, or the driver changed a price */
+  why: 'nothing' | 'unreadable' | 'unsure' | 'missed' | 'changed';
+  read: { fuel: Fuel; mills: number }[];
+  typed: { fuel: Fuel; mills: number }[];
+}
+
+/** Send a photo the app read wrong, from a tester who chose to. Throws when it did not arrive. */
+export async function sendScanPhoto(photo: Blob, about: ScanReport): Promise<void> {
+  const res = await fetch(`${config.apiUrl}/scan-photo`, {
+    method: 'POST',
+    body: photo,
+    headers: { 'content-type': 'image/jpeg', 'x-scan': JSON.stringify({ ...about, device: navigator.userAgent }), ...(config.apiUrl === '' && ASK_FOR_401) },
+    signal: AbortSignal.timeout(120_000),
+  });
+  setLoginEnded(res.status === 401);
+  if (!res.ok) throw new Error(`The server answered ${res.status}`);
+}
+
 /** Boxes are widened to a tenth of a degree, so small pans ask the same question and can be answered offline. */
 function widen([west, south, east, north]: Bbox): string {
   const down = (n: number) => Math.floor(n * 10 + 1e-6) / 10;

@@ -48,6 +48,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     VITE_PUBLIC_URL = publicUrl;
     VITE_SOURCE_URL = sourceUrl;
     VITE_FEEDBACK = "yes";
+    VITE_SCAN_PHOTOS = "yes";
   };
 
   buildPhase = ''

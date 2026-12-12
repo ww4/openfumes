@@ -202,6 +202,15 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("grep 'Prices look right' /run/postmark.jsonl", timeout=90)
         machine.fail("grep 'Prices look right' /run/mail.jsonl")
 
+    with subtest("a photo a tester chose to send arrives on the page"):
+        machine.succeed("printf '\\377\\330\\377\\340photo' > /tmp/photo.jpg")
+        machine.succeed("curl -fsS -H 'content-type: image/jpeg' -H 'x-scan: {\"kind\":\"pump\",\"why\":\"changed\",\"read\":[{\"fuel\":\"diesel\",\"mills\":9799}],\"typed\":[]}' --data-binary @/tmp/photo.jpg http://127.0.0.1:8080/scan-photo")
+        login = "-H \"cf-access-jwt-assertion: $(cat /run/login)\""
+        photos = json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/list"))["photos"]
+        assert [(p["kind"], p["read"]) for p in photos] == [("pump", [{"fuel": "diesel", "mills": 9799}])], photos
+        machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/photos/{photos[0]['id']}.jpg | grep -a photo")
+        machine.succeed("stat -c %a /var/lib/openfumes-photos | grep 750")
+
     with subtest("an encrypted copy goes out, and a new server can be made from it"):
         bucket = "https://${r2}\\ncopies\\n" + "1" * 32 + "\\n" + "2" * 64 + "\\n"
         with_ca = "CURL_CA_BUNDLE=/run/cf.crt"

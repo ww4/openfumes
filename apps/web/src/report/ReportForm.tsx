@@ -1,4 +1,4 @@
-import { formatMills, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
+import { formatMills, parseMills, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { priceBand, sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -97,6 +97,8 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const [result, setResult] = useState<string | null>(null);
   const [awayM, setAwayM] = useState(0);
   const [shown, setShown] = useState<Partial<Record<Fuel, Seen>>>({});
+  /** What the last pump or sign photo filled in, to tell when the driver changed it */
+  const [filled, setFilled] = useState<Partial<Record<Fuel, number>>>({});
   const [paid, setPaid] = useState<Paid | null>(null);
   const [receiptName, setReceiptName] = useState<string | null>(null);
   const [otherStreet, setOtherStreet] = useState<string | null>(null);
@@ -104,6 +106,12 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const [first, setFirst] = useState<string | null>(null);
   const id = useId();
   useEffect(() => { if (early) setFirst(takeIn(early)); }, []);
+  /** Prices the driver typed over what the last photo said. The pump or sign was likely read wrong. */
+  const corrected = Object.entries(filled).flatMap(([fuel, read]) => {
+    const field = fields[fuel as Fuel];
+    const typed = field && !field.from && /^\d\.\d\d$/.test(field.text) ? parseMills(`${field.text}9`) : null;
+    return typed !== null && Math.floor(typed / 10) !== Math.floor(read / 10) ? [{ fuel: fuel as Fuel, mills: typed }] : [];
+  });
   const pumpSaid = paid ? shown[paid.fuel] : undefined;
   const differs = paid !== null && pumpSaid !== undefined && !sameMills(paid.mills, pumpSaid.mills);
 
@@ -164,13 +172,17 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
     const seenAt = when.at;
     const age = now() - seenAt >= 1800 ? ` They are from ${formatAge(seenAt, now())}.` : '';
 
+    if (scanned.kind === 'pump' || scanned.kind === 'sign') setFilled({});
     if (scanned.kind === 'sign') {
       const read = scanned.prices.filter((p) => p.payment === 'credit' || !scanned.prices.some((q) => q.fuel === p.fuel && q.payment === 'credit'));
       for (const { fuel, mills, sure, payment } of read) {
         // A sign is read from further away, so it does not replace what a pump or a receipt says.
         const has = fields[fuel]?.from?.evidence;
         const best = usualReading(fuel, mills, 3);
-        if (has !== 'receipt' && has !== 'photo') fill(fuel, best.mills, { evidence: 'sign', seenAt, sure: sure && best.usual }, payment === 'cash');
+        if (has !== 'receipt' && has !== 'photo') {
+          fill(fuel, best.mills, { evidence: 'sign', seenAt, sure: sure && best.usual }, payment === 'cash');
+          setFilled((f) => ({ ...f, [fuel]: best.mills }));
+        }
       }
       return `Read ${read.length} ${read.length === 1 ? 'price' : 'prices'} from the sign. Check ${read.length === 1 ? 'it' : 'them'} before you send.${age}`;
     }
@@ -179,7 +191,10 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
       setShown((s) => ({ ...s, ...Object.fromEntries(prices.map((p) => [p.fuel, { mills: p.mills, seenAt }])) }));
       for (const { fuel, mills, sure, usual } of prices) {
         // What was paid counts for more than what the pump showed.
-        if (paid?.fuel !== fuel || paid.explained) fill(fuel, mills, { evidence: 'photo', seenAt, sure: sure && usual });
+        if (paid?.fuel !== fuel || paid.explained) {
+          fill(fuel, mills, { evidence: 'photo', seenAt, sure: sure && usual });
+          setFilled((f) => ({ ...f, [fuel]: mills }));
+        }
       }
       const count = scanned.prices.length;
       return `Read ${count} ${count === 1 ? 'price' : 'prices'} from the pump. Check ${count === 1 ? 'it' : 'them'} before you send.${age}`;
@@ -275,7 +290,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
       )}
       {awayM > FAR_M && !early && <p className="warning" role="status">Is this the right station? You are {formatMiles(awayM)} away.</p>}
       {otherStreet && <p className="warning" role="status">Is this the right station? Your receipt says {otherStreet}.</p>}
-      <ScanPhoto key={first} hint="Of the pump, your receipt, or one after the other. Photos are read on this device and never sent." driving={driving} first={first} onScanned={takeIn} scan={scan} />
+      <ScanPhoto key={first} corrected={corrected} hint="Of the pump, your receipt, or one after the other. Photos are read on this device, and sent only if you choose to." driving={driving} first={first} onScanned={takeIn} scan={scan} />
       {differs && (
         <section className="claim" aria-label="Receipt and pump differ">
           <p>The pump showed <Price mills={pumpSaid.mills} /> for {FUEL_NAMES[paid.fuel]}, but your receipt says <Price mills={paid.mills} />. Is there a reason, such as a discount, rewards or a cash price?</p>

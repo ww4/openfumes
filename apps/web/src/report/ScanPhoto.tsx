@@ -1,7 +1,11 @@
+import type { Fuel } from '@openfumes/protocol';
 import { useEffect, useState, type ChangeEvent } from 'react';
+import type { ScanReport } from '../api/client.js';
+import { config } from '../config.js';
 import { scanPhoto, stopScanning } from '../scan/scan.js';
 import type { Scanned } from '../scan/understand.js';
 import { loadSetting, saveSetting } from '../settings.js';
+import { SharePhoto } from './SharePhoto.js';
 
 interface Props {
   /** What photos to take */
@@ -16,14 +20,33 @@ interface Props {
   /** What to say before a photo is taken, when there is something to say already */
   first?: string | null;
   scan?: ((photo: Blob) => Promise<Scanned>) | undefined;
+  /** Prices the driver typed in place of what the last photo said, when they differ */
+  corrected?: readonly { fuel: Fuel; mills: number }[];
+  /** Replaces the offer to send a photo, in tests */
+  share?: typeof SharePhoto;
+}
+
+/** Why a photo was read badly, if it was. A receipt is never offered: it shows card details. */
+export function trouble(scanned: Scanned | null, corrected: readonly unknown[]): ScanReport['why'] | null {
+  if (scanned === null) return 'unreadable';
+  if (scanned.kind === 'receipt') return null;
+  if (scanned.kind === 'nothing') return 'nothing';
+  if (corrected.length > 0) return 'changed';
+  if (scanned.kind === 'pump' && (scanned.missing ?? 0) > 0) return 'missed';
+  return scanned.prices.some((p) => !p.sure) ? 'unsure' : null;
 }
 
 const PASSENGER_MS = 3_600_000;
 let passengerUntil = 0;
 
-/** Reads prices from a photo. The photo is not kept or sent. Never offers the camera to someone who may be driving. */
-export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanPhoto }: Props) {
+/**
+ * Reads prices from a photo. Never offers the camera to someone who may be driving. The photo stays on the device,
+ * unless it was read badly and the person chooses to send it, during the beta.
+ */
+export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanPhoto, corrected = [], share: Share = SharePhoto }: Props) {
   const [busy, setBusy] = useState(false);
+  /** The last photo and what was read from it, or null when it could not be read at all. Gone once answered. */
+  const [last, setLast] = useState<{ photo: Blob; scanned: Scanned | null } | null>(null);
   const [message, setMessage] = useState<string | null>(first);
   const [passenger, setPassenger] = useState(() => Date.now() < passengerUntil);
   const [isFirst] = useState(() => loadSetting('scanned') === null);
@@ -35,18 +58,29 @@ export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanP
     if (!photo) return;
     const snappedAt = snapped ? Date.now() : null;
     setBusy(true);
+    setLast(null);
     setMessage(isFirst ? 'Reading the photo… The first time, this downloads about 10 MB.' : 'Reading the photo…');
     try {
       const scanned = await scan(photo);
       saveSetting('scanned', 'yes');
+      setLast({ photo, scanned });
       setMessage(await onScanned(scanned, snappedAt));
     } catch (error) {
       console.warn('A photo could not be read:', error);
+      setLast({ photo, scanned: null });
       setMessage(navigator.onLine ? 'This photo could not be read here. Type the prices instead.' : 'Reading photos needs a connection the first time. Type the prices instead.');
     } finally {
       setBusy(false);
     }
   }
+
+  const why = config.scanPhotos && last && !busy ? trouble(last.scanned, corrected) : null;
+  const offer: ScanReport | null = why && last ? {
+    kind: last.scanned === null ? 'unreadable' : last.scanned.kind === 'receipt' ? 'nothing' : last.scanned.kind,
+    why,
+    read: last.scanned && 'prices' in last.scanned ? last.scanned.prices.map(({ fuel, mills }) => ({ fuel, mills })) : [],
+    typed: corrected.map(({ fuel, mills }) => ({ fuel, mills })),
+  } : null;
 
   if (driving && !passenger && !busy) {
     return (
@@ -69,6 +103,7 @@ export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanP
         </label>
       </div>
       <p className={message ? 'notice' : 'muted'} role="status">{message ?? hint}</p>
+      {offer && last && <Share photo={last.photo} about={offer} onDone={() => setLast(null)} />}
     </section>
   );
 }

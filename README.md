@@ -32,7 +32,7 @@ The app is in private beta. You can request access at [openfumes.org](https://op
 <p align="center"><sub>Screens from the app, with example prices.</sub></p>
 
 - Enter a destination and the app lists the stations along the way, in the order you'll reach them, with the age of each price and the cheapest one marked.
-- Instead of typing a price, take a photo of the sign, the pump or your receipt. Your phone reads the prices, and the photo is never uploaded.
+- Instead of typing a price, take a photo of the sign, the pump or your receipt. Your phone reads the prices, and the photo is not uploaded. During the beta, when the app reads one wrong, it asks whether you want to send that photo to help improve the reader.
 - When a receipt doesn't match what the pump showed, everyone sees a warning on that station.
 - The app installs from the browser like any other. Reports made without a signal go out later.
 - Anyone can pledge sats for a fresh price at a station, and the person who pledged pays the reporter directly over Lightning.

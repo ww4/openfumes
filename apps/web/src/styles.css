@@ -304,3 +304,7 @@ input[type='radio'] { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; marg
 .suggestion { display: grid; gap: 0.5rem; }
 .prompt { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 1rem; padding: 0.75rem; background: var(--wash); border-radius: 8px; }
 .prompt p { flex-basis: 100%; }
+
+.share-photo { display: grid; gap: 0.5rem; margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
+.share-photo p { margin: 0; }
+.share-preview { max-width: 100%; max-height: 220px; object-fit: contain; border-radius: 6px; justify-self: start; }

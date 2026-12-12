@@ -46,7 +46,7 @@ export function ScanSign({ onPick, scan, auto = false }: Props) {
 
   return (
     <>
-      <ScanPhoto hint="Passing a station? A photo of its price sign is enough. The app reads the prices and finds the station. Photos are read on this device and never sent." driving={driving} onScanned={takeIn} scan={scan} />
+      <ScanPhoto hint="Passing a station? A photo of its price sign is enough. The app reads the prices and finds the station. Photos are read on this device, and sent only if you choose to." driving={driving} onScanned={takeIn} scan={scan} />
       {choices ? (
         <>
           <ul className="picker">
