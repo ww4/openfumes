@@ -208,7 +208,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         answer: (
           <>
             <p>One that supports Nostr Wallet Connect, such as <Out href={LINKS.albyHub}>Alby Hub</Out>. Here are <Out href={LINKS.walletConnect}>more wallets that do</Out>.</p>
-            <p>The connection stays in your browser. It lets OpenFumes pay from your wallet, so set a spending limit when you connect. It asks you before every payment. Under <a href="#you/payment">Payment</a> you can let it pay people with a history here without asking, up to an amount a day.</p>
+            <p>The connection stays in your browser. It lets OpenFumes pay from your wallet, so it asks your wallet for a monthly spending limit, which you choose, and shows the limit your wallet keeps to. It asks you before every payment. Under <a href="#you/payment">Payment</a> you can let it pay people with a history here without asking, up to an amount a day.</p>
           </>
         ),
       },

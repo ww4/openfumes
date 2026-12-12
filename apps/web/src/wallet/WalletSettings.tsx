@@ -1,15 +1,24 @@
 import { AUTOPAY_MIN_POINTS, ESTABLISHED_MIN_DAYS } from '@openfumes/scoring';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { loadRule, saveRule } from '../pledge/autopay.js';
-import { clearConnection, saveConnection } from './nwc.js';
+import { clearConnection, readBudget, saveConnection, type Budget } from './nwc.js';
 
 interface Props {
   connected: boolean;
   onChange: (connected: boolean) => void;
 }
 
-/** Let the person pick a wallet in Alby's connect window, and keep the connection it gives. */
-async function chooseWallet(onSaved: () => void): Promise<void> {
+/** What a new connection may spend in a month unless the person says otherwise, in sats */
+const DEFAULT_LIMIT = 10_000;
+/** Only what paying a pledge needs, and asking what is left of the limit */
+const METHODS = ['pay_invoice', 'get_budget', 'get_info'] as const;
+
+/**
+ * Let the person pick a wallet in Alby's connect window, and keep the connection it gives. Wallets that make the
+ * connection themselves, such as Alby Hub, are asked for one that can spend at most `limitSats` a month and do nothing
+ * else. A connection pasted in comes with whatever limit its wallet gave it.
+ */
+async function chooseWallet(limitSats: number, onSaved: () => void): Promise<void> {
   Object.assign(globalThis, { bcDarkMode: 'class' }); // its window then follows the app's theme instead of the device
   const wallet = await import('@getalby/bitcoin-connect');
   wallet.init({
@@ -18,6 +27,9 @@ async function chooseWallet(onSaved: () => void): Promise<void> {
     showBalance: false,
     autoConnect: false, // or a link could connect a stranger's wallet
     persistConnection: false, // kept by saveConnection instead
+    providerConfig: {
+      nwc: { authorizationUrlOptions: { name: 'OpenFumes', requestMethods: [...METHODS], maxAmount: limitSats, budgetRenewal: 'monthly' } },
+    },
   });
   const stop = wallet.onConnected((provider) => {
     const uri = (provider as { client?: { nostrWalletConnectUrl?: string } }).client?.nostrWalletConnectUrl;
@@ -33,6 +45,14 @@ export function WalletSettings({ connected, onChange }: Props) {
   const [rule, setRule] = useState(loadRule);
   const [limit, setLimit] = useState(String(rule.dailySats));
   const [failed, setFailed] = useState(false);
+  const [monthly, setMonthly] = useState(String(DEFAULT_LIMIT));
+  const [budget, setBudget] = useState<Budget | null>(null);
+  useEffect(() => {
+    if (!connected) return setBudget(null);
+    let current = true;
+    void readBudget().then((b) => { if (current) setBudget(b); });
+    return () => { current = false; };
+  }, [connected]);
   const update = (part: Partial<typeof rule>) => {
     const next = { ...rule, ...part };
     setRule(next);
@@ -45,6 +65,7 @@ export function WalletSettings({ connected, onChange }: Props) {
       {connected ? (
         <>
           <p>A wallet is connected for paying your pledges. The connection stays in this browser.</p>
+          <BudgetNote budget={budget} />
           <fieldset>
             <legend>Pay someone with a history here without asking when</legend>
             <label className="check">
@@ -83,14 +104,20 @@ export function WalletSettings({ connected, onChange }: Props) {
         </>
       ) : (
         <>
-          <p>You only need this to pledge sats for a price. Connect a wallet that supports Nostr Wallet Connect, such as Alby Hub, and set a spending limit there. <a href="#faq/wallet">Which wallets work</a></p>
+          <p>You only need this to pledge sats for a price. Connect a wallet that supports Nostr Wallet Connect, such as Alby Hub. <a href="#faq/wallet">Which wallets work</a></p>
+          <label>
+            Let OpenFumes spend at most this many sats a month
+            <input type="text" inputMode="numeric" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+          </label>
+          <p className="muted">Your wallet keeps to this, so a bug or an attack in this app could never take more. Wallets that connect with one click, such as Alby Hub, are asked for it. With a connection you paste in, set the limit in your wallet. After connecting, this page says what limit your wallet keeps to.</p>
           <button
             type="button"
             className="button secondary"
             onClick={() => {
               setFailed(false);
-              chooseWallet(() => onChange(true)).catch(() => setFailed(true));
+              chooseWallet(Number(monthly) || DEFAULT_LIMIT, () => onChange(true)).catch(() => setFailed(true));
             }}
+            disabled={monthly === '' || Number(monthly) < 21}
           >
             Connect wallet
           </button>
@@ -98,5 +125,25 @@ export function WalletSettings({ connected, onChange }: Props) {
         </>
       )}
     </div>
+  );
+}
+
+/** What the wallet says this connection may spend. No limit is a risk worth saying so. */
+function BudgetNote({ budget }: { budget: Budget | null }) {
+  if (budget === null) return <p className="muted">Asking your wallet about its spending limit…</p>;
+  if (budget.kind === 'limited') {
+    const period = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[budget.renewal];
+    return (
+      <p>
+        Your wallet lets OpenFumes spend at most {budget.totalSats.toLocaleString('en-US')} sats{period ? ` a ${period}` : ' in all'}.
+        {' '}{budget.usedSats.toLocaleString('en-US')} sats are spent{budget.renewsAt ? `, until ${new Date(budget.renewsAt * 1000).toLocaleDateString()}` : ''}.
+      </p>
+    );
+  }
+  return (
+    <p className="warning" role="status">
+      {budget.kind === 'unlimited' ? 'Your wallet says this connection has no spending limit.' : 'Your wallet does not say whether this connection has a spending limit.'}
+      {' '}Set one in your wallet, or disconnect and connect again with one click from Alby Hub, which sets one for you. That way a bug or an attack in this app could never empty your wallet.
+    </p>
   );
 }

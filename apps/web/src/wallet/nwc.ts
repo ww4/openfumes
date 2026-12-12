@@ -21,6 +21,35 @@ export function clearConnection(): Promise<void> {
   return del(KEY);
 }
 
+/** What the wallet lets this connection spend, as far as it says. */
+export type Budget =
+  | { kind: 'limited'; totalSats: number; usedSats: number; renewal: string; renewsAt: number | null }
+  /** The wallet says there is none */
+  | { kind: 'unlimited' }
+  /** The wallet cannot be asked, or did not answer */
+  | { kind: 'unknown' };
+
+/** Ask the wallet how much this connection may spend (NIP-47 `get_budget`). Never throws. */
+export async function readBudget(): Promise<Budget> {
+  const uri = await get<string>(KEY);
+  if (!uri) return { kind: 'unknown' };
+  const { NWCClient } = await import('@getalby/sdk/nwc');
+  const client = new NWCClient({ nostrWalletConnectUrl: uri });
+  try {
+    const answer = await Promise.race([client.getBudget(), new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 15_000))]);
+    if (!('total_budget' in answer)) return { kind: 'unlimited' };
+    // NIP-47 gives millisats.
+    return {
+      kind: 'limited', totalSats: Math.floor(answer.total_budget / 1000), usedSats: Math.floor(answer.used_budget / 1000),
+      renewal: answer.renewal_period, renewsAt: answer.renews_at ?? null,
+    };
+  } catch {
+    return { kind: 'unknown' };
+  } finally {
+    client.close();
+  }
+}
+
 /** Pay an invoice from the connected wallet. */
 export async function payInvoice(bolt11: string): Promise<{ preimage: string }> {
   const uri = await get<string>(KEY);
