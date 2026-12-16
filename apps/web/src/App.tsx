@@ -4,7 +4,8 @@ import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, S
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getChargers, getReporter, getStations, type Cached } from './api/client.js';
 import { findAddress } from './api/geocode.js';
-import { onLoginEnded, signInAgain } from './api/session.js';
+import { config } from './config.js';
+import { checkLogin, onLoginEnded, signInAgain } from './api/session.js';
 import { loadChargerFilter } from './charge/ChargerFilters.js';
 import { ChargerList } from './charge/ChargerList.js';
 import { ChargeReportForm, type ChargeAnswer } from './charge/ChargeReportForm.js';
@@ -91,6 +92,19 @@ export function App() {
   const [backupPrompt, setBackupPrompt] = useState(false);
   const [loginEnded, setLoginEnded] = useState(false);
   useEffect(() => onLoginEnded(setLoginEnded), []);
+  // A login can end while the app sits in the background, so look when it comes back and now and then while it is open.
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') void checkLogin(config.apiUrl); };
+    look();
+    document.addEventListener('visibilitychange', look);
+    const timer = setInterval(look, 5 * 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      clearInterval(timer);
+    };
+  }, []);
+  // And when someone starts a report, which is when it matters.
+  useEffect(() => { if (open?.kind === 'report' || open?.kind === 'pick') void checkLogin(config.apiUrl); }, [open?.kind]);
   const view = useRef<Bbox | null>(null);
   const panel = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -370,7 +384,7 @@ export function App() {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} onSells={(facility) => reportFacilities(open.station, { [facility]: true }, false)} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} onSells={(facility) => reportFacilities(open.station, { [facility]: true }, false)} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} loginEnded={loginEnded} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
           </section>
         )}
         {open?.kind === 'pledge' && (

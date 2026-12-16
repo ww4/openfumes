@@ -57,3 +57,25 @@ test('when a login in front of the server has ended, it says so and uses the las
   expect(ended).toHaveBeenLastCalledWith(false);
   stop();
 });
+
+test('the login is checked without waiting for a report, and a server that cannot be reached is not called a login that ended', async () => {
+  const { checkLogin } = await import('./session.js');
+  const ended = vi.fn();
+  const stop = onLoginEnded(ended);
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response('', { status: 401 }));
+  vi.stubGlobal('fetch', fetch);
+  await checkLogin();
+  expect(ended).toHaveBeenLastCalledWith(true);
+  expect(fetch.mock.calls[0]![1]!.headers).toMatchObject({ 'X-Requested-With': 'XMLHttpRequest' });
+  vi.stubGlobal('fetch', async () => Response.json({ ok: true }));
+  await checkLogin();
+  expect(ended).toHaveBeenLastCalledWith(false);
+  vi.stubGlobal('fetch', async () => { throw new TypeError('offline'); });
+  await checkLogin();
+  expect(ended).toHaveBeenCalledTimes(2);
+  const elsewhere = vi.fn();
+  vi.stubGlobal('fetch', elsewhere);
+  await checkLogin('https://api.example.org');
+  expect(elsewhere).not.toHaveBeenCalled();
+  stop();
+});

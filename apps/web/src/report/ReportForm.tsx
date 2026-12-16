@@ -3,6 +3,7 @@ import type { StationView } from '@openfumes/scorer/views';
 import { priceBand, sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { findAddress } from '../api/geocode.js';
+import { signInAgain } from '../api/session.js';
 import type { Identity } from '../identity/identity.js';
 import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES, fuelWord } from '../format.js';
 import type { ReportDraft } from '../outbox/outbox.js';
@@ -49,6 +50,8 @@ interface Props {
   found?: 'photo' | 'here' | null;
   /** Choose another station than the one the app chose */
   onOtherStation?: () => void;
+  /** Whether the login in front of the server has ended, so reports wait until the person logs in again */
+  loginEnded?: boolean;
 }
 
 interface Field {
@@ -77,7 +80,7 @@ interface Paid extends Seen {
   explained: boolean | null;
 }
 
-export function ReportForm({ station, selectedFuel, trucks = false, onSells = async () => {}, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation }: Props) {
+export function ReportForm({ station, selectedFuel, trucks = false, onSells = async () => {}, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation, loginEnded = false }: Props) {
   const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   /** Fuels such as DEF that this person just said the station sells */
@@ -261,6 +264,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
       else if (left === 0 && shared) setResult('Sent, and posted to your Nostr feed. Thanks for reporting.');
       else if (left === 0 && shared === false) setResult('Sent. Thanks for reporting. It could not be posted to your Nostr feed.');
       else if (left === 0) setResult('Sent. Thanks for reporting.');
+      else if (loginEnded) setResult('Saved. It will send once you log in again.');
       else if (!navigator.onLine) setResult('Saved. It will send when you are back online.');
       else setResult('Saved. It will send when the server answers.');
     } catch {
@@ -274,6 +278,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
     return (
       <div className="stack">
         <p role="status" className="result">{result}</p>
+        {loginEnded && <button type="button" className="button" onClick={signInAgain}>Log in again</button>}
         {after?.(receiptName)}
         <button type="button" className="button" onClick={onClose}>Done</button>
       </div>
@@ -282,6 +287,12 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
+      {loginEnded && (
+        <div className="warning" role="alert">
+          <p>Your login has ended. Log in again before you fill this in, or the report waits until you do.</p>
+          <button type="button" className="link" onClick={signInAgain}>Log in again</button>
+        </div>
+      )}
       {found && (
         <p className="notice">
           {found === 'here' ? 'You are at this station, so the app chose it.' : 'The app chose this station from where the photo was taken.'}{' '}

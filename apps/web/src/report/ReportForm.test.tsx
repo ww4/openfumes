@@ -324,3 +324,14 @@ test('a price far from what fuel costs here takes the likeliest digit read diffe
   expect((await screen.findByLabelText<HTMLInputElement>('Diesel')).value).toBe('4.79');
   expect(screen.getByLabelText<HTMLInputElement>('Regular').value).toBe('3.09');
 });
+
+test('when the login has ended it says so before anything is typed, and the report waits for it', async () => {
+  const onSubmit = vi.fn(async (_draft: ReportDraft) => ({ sent: 0, left: 1 }));
+  const user = userEvent.setup();
+  render(<ReportForm station={station} selectedFuel="regular" canShare={false} loginEnded onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
+  expect(screen.getByRole('alert').textContent).toContain('Your login has ended');
+  await user.type(screen.getByLabelText('Regular'), '2.899');
+  await user.click(send());
+  expect(await screen.findByText('Saved. It will send once you log in again.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Log in again' })).toBeTruthy();
+});

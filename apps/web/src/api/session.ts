@@ -20,6 +20,20 @@ export function setLoginEnded(ended: boolean): void {
   for (const listener of listeners) listener(ended);
 }
 
+/**
+ * Ask whether the login still lets requests through, so that people hear it has ended before they type a price, not
+ * when they send it. Says nothing when the server cannot be reached, since that is not about the login.
+ */
+export async function checkLogin(apiUrl = ''): Promise<void> {
+  if (apiUrl !== '') return; // a server on another host has no login of ours in front of it
+  try {
+    const res = await fetch('/v1/health', { headers: ASK_FOR_401, cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+    setLoginEnded(res.status === 401);
+  } catch {
+    // offline, or the network is blocking us
+  }
+}
+
 export function signInAgain(): void {
   location.assign(SIGN_IN);
 }
