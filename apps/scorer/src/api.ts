@@ -109,9 +109,16 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
    * truck stop is on the map once, unless someone has reported a price or pledged sats at exactly those.
    */
   function stationsIn(box: Bbox, has: Facility[], pots: Pots): Station[] {
-    return index.within(box).filter(
-      (s) => (has.length === 0 || has.every((f) => scorer.facilities(s.id).facilities[f])) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)),
-    );
+    return index.within(box).filter((s) => (has.length === 0 || hasAll(s, has)) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)));
+  }
+
+  /**
+   * Whether a station has each thing asked for. Room for trucks also needs diesel, which counts as sold unless someone
+   * says it is not, as it is for every usual fuel. Nothing else, such as DEF or showers, ever narrows truck mode.
+   */
+  function hasAll(station: Station, has: Facility[]): boolean {
+    const { facilities } = scorer.facilities(station.id);
+    return has.every((f) => facilities[f]) && (!has.includes('trucks') || facilities.diesel !== false);
   }
 
   const counts = db.prepare('SELECT count(*) AS reports, max(created_at) AS lastReportAt FROM reports');

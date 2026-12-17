@@ -22,7 +22,11 @@ export function isSold(station: { facilities?: Partial<Record<Facility, boolean>
 }
 
 
-/** What to ask the server for: in truck mode, only stations known to have room for semis. The same list each time, so that nothing loads twice. */
+/**
+ * What to ask the server for: in truck mode, only stations known to have room for semis, which the server also requires to
+ * sell diesel unless it is known not to. DEF, showers and the rest are only shown, never filtered on. The same list each
+ * time, so that nothing loads twice.
+ */
 export const hasOf = (trucks: boolean): readonly Facility[] => (trucks ? TRUCKS : ANYTHING);
 
 /** The order to list fuels in. Truck drivers want diesel and DEF first. */

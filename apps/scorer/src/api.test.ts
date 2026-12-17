@@ -254,6 +254,20 @@ test('health says when the disk is nearly full', async () => {
   expect(res.json()).toMatchObject({ ok: false, problem: 'The disk is nearly full' });
 });
 
+test('truck mode needs room for trucks and diesel, and nothing else', async () => {
+  const ctx = context([
+    station('osm:node/1', 38.5, -89.9, { facilities: { trucks: true } }), // diesel not known, so it counts as sold
+    station('osm:node/2', 38.5, -89.7, { facilities: { trucks: true, diesel: false } }),
+    station('osm:node/3', 38.5, -89.5, { facilities: { trucks: true, diesel: true, def: false, showers: false } }),
+    station('osm:node/4', 38.5, -89.3, { facilities: { diesel: true, def: true } }),
+  ]);
+  const { api } = setup(undefined, ctx);
+  const ids = (await api.inject(`${BOX}&has=trucks`)).json<StationView[]>().map((v) => v.id).sort();
+  expect(ids).toEqual(['osm:node/1', 'osm:node/3']);
+  const along = (await api.inject(route({ has: ['trucks'] }))).json<RouteView>();
+  expect(along.stations.map((s) => s.id)).toEqual(['osm:node/1', 'osm:node/3']);
+});
+
 test('finds the stations that have what a driver needs', async () => {
   const ctx = context([
     station('osm:node/1', 38.5, -89.9, { facilities: { trucks: true, def: true } }),
