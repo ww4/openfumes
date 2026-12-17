@@ -233,6 +233,11 @@ pkgs.testers.runNixOSTest {
         assert [(p["kind"], p["read"]) for p in photos] == [("pump", [{"fuel": "diesel", "mills": 9799}])], photos
         machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/photos/{photos[0]['id']}.jpg | grep -a photo")
         machine.succeed("stat -c %a /var/lib/openfumes-photos | grep 750")
+        # Downloading for review gives a zip of what waits, and marks it reviewed
+        review = f"curl -fsS {login} -H 'content-type: application/json' -d '{{}}' http://127.0.0.1:4191/photos/review"
+        machine.succeed(f"{review} -o /tmp/review.zip && head -c 2 /tmp/review.zip | grep -q PK")
+        machine.fail(review)
+        assert json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/list"))["review"] == {"count": 0, "due": False}
 
     with subtest("questions on Nostr are answered by the project account, after a person approved"):
         nak = "${pkgs.lib.getExe pkgs.nak}"

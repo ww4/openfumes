@@ -18,7 +18,7 @@ export function readCopy(file, now = Date.now()) {
  * `lists` returns each list as it is now, oldest first. How many of each were reported is kept in `file`, and only goes
  * up once the email is on its way, so one that fails is tried again.
  */
-export function makeNotifier({ mailer, from, to, file, lists, page, copy = () => null, now = Date.now }) {
+export function makeNotifier({ mailer, from, to, file, lists, page, copy = () => null, review = () => null, now = Date.now }) {
   let problem = to ? null : 'No address is set. Run openfumes-admin-setup again.';
 
   const send = (subject, text) => mailer.send({ from: { address: from, name: 'OpenFumes' }, to, subject, text });
@@ -34,6 +34,33 @@ export function makeNotifier({ mailer, from, to, file, lists, page, copy = () =>
     } catch (error) {
       console.error(`Could not send an email: ${error.message}`);
     }
+  }
+
+  /**
+   * Send one email when photos that the app read wrong are ready for review: a batch is enough, or some have waited
+   * long. Not again until a review has taken them and the next batch is ready. `review` gives `{ due, count }`, or null.
+   */
+  async function checkReview() {
+    const waiting = review();
+    if (!to || !waiting) return;
+    const reviewFile = `${file}.review`;
+    const mailed = existsSync(reviewFile) && JSON.parse(readFileSync(reviewFile, 'utf8')).mailed === true;
+    if (!waiting.due) {
+      if (mailed) writeFileSync(reviewFile, JSON.stringify({ mailed: false }), { mode: 0o600 });
+      return;
+    }
+    if (mailed) return;
+    try {
+      await send(`OpenFumes: ${waiting.count} photos are ready for the reader`, [
+        `Testers sent ${waiting.count} photos that the app read wrong. They are ready to be reviewed, so the reader can learn from them.`,
+        `Download them from the admin page${page ? ` (${page})` : ''} with "Download for review", and hand the file to whoever improves the reader. That marks them reviewed, and the count starts again.`,
+        'Each photo is still deleted 90 days after it was sent.',
+      ].join('\n\n'));
+    } catch (error) {
+      console.error(`Could not send an email: ${error.message}`);
+      return;
+    }
+    writeFileSync(reviewFile, JSON.stringify({ mailed: true }), { mode: 0o600 });
   }
 
   /** Send one email about everything new, if there is anything. */
@@ -66,10 +93,11 @@ export function makeNotifier({ mailer, from, to, file, lists, page, copy = () =>
   return {
     check,
     checkCopy,
+    checkReview,
     /** What keeps emails from being sent, or null */
     problem: () => problem,
     start: () => {
-      const next = () => check().then(checkCopy).catch((error) => console.error(error)).finally(() => setTimeout(next, EVERY_MS));
+      const next = () => check().then(checkCopy).then(checkReview).catch((error) => console.error(error)).finally(() => setTimeout(next, EVERY_MS));
       void next();
     },
   };

@@ -223,10 +223,12 @@ const price = (mills) => `$${(mills / 1000).toFixed(3)}`;
 const prices = (list) => list.map((p) => `${p.fuel.replace(/_/g, ' ')} ${price(p.mills)}`).join(', ') || 'nothing';
 
 /** Photos that testers sent when the app read them wrong, newest first */
-function fillPhotos(photos) {
+function fillPhotos(photos, review) {
   $('photos-section').hidden = photos === null;
   if (photos === null) return;
   $('photos-count').textContent = photos.length;
+  $('review-count').textContent = review.count === 0 ? 'None waiting for review.' : `${review.count} waiting for review${review.due ? ', enough for a batch' : `. You get an email at 10`}.`;
+  $('review').disabled = review.count === 0;
   $('photos').replaceChildren(...photos.map((p) => {
     const li = document.createElement('li');
     const link = Object.assign(document.createElement('a'), { href: `/photos/${p.id}.jpg`, target: '_blank', rel: 'noopener' });
@@ -234,7 +236,7 @@ function fillPhotos(photos) {
     const what = document.createElement('div');
     const read = Object.assign(document.createElement('p'), { textContent: `Read as a ${p.kind}: ${prices(p.read)}` });
     const typed = Object.assign(document.createElement('p'), { textContent: `Typed: ${prices(p.typed)}` });
-    const more = Object.assign(document.createElement('span'), { className: 'quiet', textContent: [when(p.at), p.why, p.device].filter(Boolean).join(' · ') });
+    const more = Object.assign(document.createElement('span'), { className: 'quiet', textContent: [when(p.at), p.why, p.reviewed ? 'reviewed' : 'waiting for review', p.device].filter(Boolean).join(' · ') });
     what.append(read, ...(p.typed.length ? [typed] : []), more);
     li.className = 'photo';
     li.append(link, what);
@@ -243,8 +245,26 @@ function fillPhotos(photos) {
   if (photos.length === 0) $('photos').append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
 }
 
-function show({ waiting, approved, declined, feedback, photos = null, message, emailProblem, appUrl, version, copy, osm, sender, replies }) {
-  fillPhotos(photos);
+/** Download the photos waiting for review, which marks them reviewed */
+$('review').onclick = async () => {
+  $('review').disabled = true;
+  try {
+    const res = await fetch('photos/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'No answer. If your login ended, reload the page.');
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'openfumes-photos.zip';
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await res.blob()), download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    say(`Downloaded ${name}. Hand it to whoever improves the reader.`);
+    show(await ask('list'));
+  } catch (error) {
+    say(error.message, true);
+    $('review').disabled = false;
+  }
+};
+
+function show({ waiting, approved, declined, feedback, photos = null, review = { count: 0, due: false }, message, emailProblem, appUrl, version, copy, osm, sender, replies }) {
+  fillPhotos(photos, review);
   const newest = (list) => [...list].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   fillFeedback('feedback', newest(feedback.filter((f) => !f.done)));
   fillFeedback('done', newest(feedback.filter((f) => f.done)));

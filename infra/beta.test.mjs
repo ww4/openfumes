@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +9,7 @@ import { makeLoginCheck } from './beta/access.mjs';
 import { makeCloudflareMail, makePostmark, page } from './beta/mail.mjs';
 import { compose, composeReply, DEFAULT_MESSAGE, fillIn, mailLink, problemIn, reachBy, replyLink, toHtml, toText } from './beta/message.mjs';
 import { makeNotifier, readCopy } from './beta/notify.mjs';
+import { reviewDue, waitingPhotos, zip } from './beta/review.mjs';
 
 const NOW = 1796850000;
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -195,4 +197,56 @@ test('a reply quotes what they wrote, and nothing either side typed can be marku
   const link = new URL(replyLink('ana@example.com', feedback, 'Thanks'));
   assert.equal(link.pathname, 'ana%40example.com');
   assert.equal(link.searchParams.get('body'), 'Thanks\r\n\r\nOn 2026-12-16 you wrote:\r\n> The map is <b>slow</b>\r\n> sometimes');
+});
+
+test('photos are ready for review at 10, or at 3 once the oldest has waited 60 days', () => {
+  const day = 24 * 3_600_000;
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const photos = (n, oldest) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, at: new Date(now - (i === 0 ? oldest : 1) * day).toISOString() }));
+  assert.equal(reviewDue(photos(9, 10), now), false);
+  assert.equal(reviewDue(photos(10, 1), now), true);
+  assert.equal(reviewDue(photos(3, 61), now), true);
+  assert.equal(reviewDue(photos(2, 89), now), false);
+  const waiting = waitingPhotos(photos(4, 5), [{ ids: ['p1', 'p2'] }, { ids: 'bad' }]);
+  assert.deepEqual(waiting.map((p) => p.id), ['p0', 'p3']);
+});
+
+test('the photos for review come as a zip file, each file whole and named', () => {
+  const files = [{ name: 'photos.jsonl', data: Buffer.from('{"id":"a"}\n') }, { name: 'a.jpg', data: Buffer.alloc(700, 0xff) }];
+  const archive = zip(files, new Date('2026-12-17T03:04:06Z'));
+  // Read it back the way an unzip program does: from the directory at the end.
+  const end = archive.length - 22;
+  assert.equal(archive.readUInt32LE(end), 0x06054b50);
+  assert.equal(archive.readUInt16LE(end + 10), 2);
+  let at = archive.readUInt32LE(end + 16);
+  for (const { name, data } of files) {
+    assert.equal(archive.readUInt32LE(at), 0x02014b50);
+    const [crc, size, nameLength, offset] = [archive.readUInt32LE(at + 16), archive.readUInt32LE(at + 24), archive.readUInt16LE(at + 28), archive.readUInt32LE(at + 42)];
+    assert.equal(archive.toString('utf8', at + 46, at + 46 + nameLength), name);
+    assert.equal(archive.readUInt32LE(offset), 0x04034b50);
+    const start = offset + 30 + archive.readUInt16LE(offset + 26);
+    assert.deepEqual(archive.subarray(start, start + size), data);
+    assert.equal(crc, crc32(data));
+    assert.equal(archive.readUInt16LE(offset + 12), (46 << 9) | (12 << 5) | 17); // 2026-12-17
+    at += 46 + nameLength;
+  }
+});
+
+test('emails once when photos are ready for review, and again only for the next batch', async () => {
+  let ready = { count: 4, due: false };
+  const { state, make } = notifier({ review: () => ready });
+  const it = make();
+  await it.checkReview();
+  assert.equal(state.mails.length, 0);
+  ready = { count: 10, due: true };
+  await it.checkReview();
+  await make().checkReview();
+  assert.equal(state.mails.length, 1);
+  assert.equal(state.mails[0].subject, 'OpenFumes: 10 photos are ready for the reader');
+  assert.ok(state.mails[0].text.includes('Download for review'));
+  ready = { count: 0, due: false }; // downloaded
+  await it.checkReview();
+  ready = { count: 11, due: true };
+  await it.checkReview();
+  assert.equal(state.mails.length, 2);
 });

@@ -231,6 +231,7 @@ in
           MESSAGE_FILE = "${state}/openfumes-admin/message.json";
           OFFSITE_FILE = "${state}/openfumes-offsite/last.json";
           NOTIFIED_FILE = "${state}/openfumes-admin/notified.json";
+          REVIEWED_FILE = "${state}/openfumes-admin/reviewed.jsonl";
           NOTIFY_FROM = cfg.admin.from;
           MAIL_FROM = cfg.admin.sender;
           MAIL_FROM_NAME = cfg.admin.senderName;

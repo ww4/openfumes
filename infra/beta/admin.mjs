@@ -8,6 +8,7 @@ import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
 import { compose, composeReply, DEFAULT_MESSAGE, EMAIL, MAX_REPLY, problemIn, reachBy } from './message.mjs';
 import { MailError, makeCloudflareMail, makePostmark, page } from './mail.mjs';
 import { makeNotifier, readCopy } from './notify.mjs';
+import { reviewDue, waitingPhotos, zip } from './review.mjs';
 import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
 import { makeReplies, ReplyError } from '../../apps/answers/src/admin.mjs';
 import { makeRelays } from '../../apps/answers/src/nostr.mjs';
@@ -20,6 +21,8 @@ const FEEDBACK = need('FEEDBACK_FILE');
 /** Left out, there are no photos to show */
 const PHOTOS = env.PHOTOS_DIR;
 const PHOTO = /^\/photos\/([0-9a-f-]{36})\.jpg$/;
+/** Which photos were downloaded for review, one line for each download */
+const REVIEWED = PHOTOS ? need('REVIEWED_FILE') : null;
 const DECLINED = need('DECLINED_FILE');
 const DONE = need('DONE_FILE');
 const MESSAGE = need('MESSAGE_FILE');
@@ -46,7 +49,29 @@ const notifier = makeNotifier({
   mailer, from: need('NOTIFY_FROM'), to: env.NOTIFY_TO,
   file: need('NOTIFIED_FILE'), page: env.ADMIN_URL, copy: () => readCopy(env.OFFSITE_FILE),
   lists: { requests: () => read(REQUESTS), feedback: () => read(FEEDBACK) },
+  review: () => (PHOTOS ? reviewState() : null),
 });
+
+/** Photos still on the server, oldest first */
+const photosKept = () => read(join(PHOTOS, 'photos.jsonl')).filter((p) => typeof p.id === 'string' && existsSync(join(PHOTOS, `${p.id}.jpg`)));
+/** Those not yet downloaded for review */
+const waiting = () => waitingPhotos(photosKept(), read(REVIEWED));
+
+/** How many photos wait for review, and whether that is a batch */
+function reviewState() {
+  const photos = waiting();
+  return { count: photos.length, due: reviewDue(photos) };
+}
+
+/** The photos waiting for review and what the app said about each, as one file, and mark them reviewed. */
+function takeForReview(who) {
+  const batch = waiting();
+  if (batch.length === 0) return null;
+  const list = batch.map((p) => `${JSON.stringify(p)}\n`).join('');
+  const archive = zip([{ name: 'photos.jsonl', data: Buffer.from(list) }, ...batch.map((p) => ({ name: `${p.id}.jpg`, data: readFileSync(join(PHOTOS, `${p.id}.jpg`)) }))]);
+  appendFileSync(REVIEWED, `${JSON.stringify({ at: new Date().toISOString(), by: who, ids: batch.map((p) => p.id) })}\n`, { mode: 0o600, flush: true });
+  return archive;
+}
 
 /** Only once openfumes-osm-setup has given it an account */
 const osm = env.OSM_TOKEN ? makeOsm({ token: env.OSM_TOKEN, scorer: need('SCORER_URL'), file: need('OSM_FILE'), about: need('OSM_ABOUT'), api: env.OSM_API }) : null;
@@ -82,7 +107,8 @@ async function overview() {
     approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '', emailed: emailed.get(email.toLowerCase()) ?? null })),
     declined: left.filter((r) => declined.get(r.email.toLowerCase())),
     feedback: withDone(read(FEEDBACK)),
-    photos: PHOTOS ? read(join(PHOTOS, 'photos.jsonl')).filter((p) => existsSync(join(PHOTOS, `${p.id}.jpg`))).reverse().slice(0, 200) : null,
+    photos: PHOTOS ? withReviewed(photosKept().reverse().slice(0, 200)) : null,
+    review: PHOTOS ? reviewState() : null,
     message: savedMessage(),
     emailProblem: notifier.problem(),
     copy: readCopy(env.OFFSITE_FILE),
@@ -90,6 +116,12 @@ async function overview() {
     sender: postmark ? `${SENDER.name} <${SENDER.address}>` : null,
     replies: replies ? (({ waiting, mine }) => waiting.length + mine.length)(replies.overview()) : null,
   };
+}
+
+/** Each photo says whether it was downloaded for review */
+function withReviewed(photos) {
+  const reviewed = new Set(read(REVIEWED).flatMap((r) => (Array.isArray(r.ids) ? r.ids : [])));
+  return photos.map((p) => ({ ...p, reviewed: reviewed.has(p.id) }));
 }
 
 /** The newest word counts here too. */
@@ -167,6 +199,14 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/list') return answer(200, await overview());
     const photo = req.method === 'GET' && PHOTOS ? PHOTO.exec(path) : null;
     if (photo) return existsSync(join(PHOTOS, `${photo[1]}.jpg`)) ? answer(200, readFileSync(join(PHOTOS, `${photo[1]}.jpg`)), 'image/jpeg') : answer(404, { error: 'Not found' });
+    if (req.method === 'POST' && path === '/photos/review' && PHOTOS) {
+      // Another site can make a logged-in browser send a form here, but not with this type.
+      if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
+      const archive = takeForReview(who);
+      if (!archive) return answer(409, { error: 'No photos are waiting for review' });
+      res.setHeader('content-disposition', `attachment; filename="openfumes-photos-${new Date().toISOString().slice(0, 16).replace(':', '')}.zip"`);
+      return answer(200, archive, 'application/zip');
+    }
     if (req.method === 'GET' && path === '/osm/list' && osm) return answer(200, await osm.overview());
     if (req.method === 'GET' && path === '/replies/list' && replies) return answer(200, replies.overview());
     const replyName = req.method === 'POST' && replies && path.startsWith('/replies/') ? path.slice('/replies/'.length) : '';
