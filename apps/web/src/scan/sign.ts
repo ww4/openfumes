@@ -85,21 +85,63 @@ export async function readSign(photo: Pixels, first: readonly TextPiece[], reade
   const pieces = [...most.pieces, ...labels];
   const prices = understandSign(pieces, most.amounts);
   if (prices.length > 0) return { prices, pieces };
-  return { prices: unnamedPair(most.amounts), pieces: first };
+  return { prices: unnamedPair(most.amounts.map((a) => ({ ...a, color: colorOf(photo, a.box) }))), pieces: first };
 }
 
-/** Diesel costs at least this many times regular, on a sign with two prices and no names that can be read */
+/** Diesel costs at least this many times regular, on a sign with two prices and no names or colors to tell them apart */
 const DIESEL_OVER = 1.4;
 
+export type Color = 'red' | 'green' | 'other';
+
 /**
- * Two prices one above the other, with names too small to read: most such signs show regular, then diesel. Taken only
- * when the lower one costs much more, as diesel does, and always for the driver to check.
+ * Two prices one above the other, with names too small to read: most such signs show regular, then diesel. In the US,
+ * a sign that lights them in two colors shows gasoline in red and diesel in green, which settles it. In one color, they
+ * are taken only when the lower costs much more, as diesel does. Always for the driver to check.
  */
-export function unnamedPair(amounts: readonly Amount[]): SignPrice[] {
+export function unnamedPair(amounts: readonly (Amount & { color?: Color })[]): SignPrice[] {
   if (amounts.length !== 2) return [];
-  const [top, below] = [...amounts].sort((a, b) => a.box.y - b.box.y) as [Amount, Amount];
-  if (below.box.y - top.box.y < 0.5 * top.box.height || below.mills < DIESEL_OVER * top.mills) return [];
-  return [{ fuel: 'regular', mills: top.mills, payment: 'credit', sure: false }, { fuel: 'diesel', mills: below.mills, payment: 'credit', sure: false }];
+  const [top, below] = [...amounts].sort((a, b) => a.box.y - b.box.y) as [Amount & { color?: Color }, Amount & { color?: Color }];
+  if (below.box.y - top.box.y < 0.5 * top.box.height) return [];
+  const price = (fuel: Fuel, { mills }: Amount): SignPrice => ({ fuel, mills, payment: 'credit', sure: false });
+  const colors = [top.color, below.color];
+  if (colors.includes('red') && colors.includes('green')) {
+    const [gas, diesel] = top.color === 'red' ? [top, below] : [below, top];
+    return [price('regular', gas), price('diesel', diesel)];
+  }
+  if (below.mills < DIESEL_OVER * top.mills) return [];
+  return [price('regular', top), price('diesel', below)];
+}
+
+/**
+ * The color of the lit digits in a box: red, green, or neither, such as white, amber or a sign that cannot tell. Green
+ * LEDs often come out teal in a photo, and the blue of a sign's face around them counts for neither.
+ */
+export function colorOf(photo: Pixels, box: Box): Color {
+  let [red, green] = [0, 0];
+  // The middle of the box only: its edges can reach into the row above or below, in another color.
+  const [left, top] = [Math.max(0, Math.floor(box.x - box.width * 0.4)), Math.max(0, Math.floor(box.y - box.height * 0.3))];
+  const [right, bottom] = [Math.min(photo.width, Math.ceil(box.x + box.width * 0.4)), Math.min(photo.height, Math.ceil(box.y + box.height * 0.3))];
+  const step = Math.max(1, Math.floor(Math.min(right - left, bottom - top) / 60));
+  for (let y = top; y < bottom; y += step) {
+    for (let x = left; x < right; x += step) {
+      const at = (y * photo.width + x) * 4;
+      const [r, g, b] = [photo.data[at]!, photo.data[at + 1]!, photo.data[at + 2]!];
+      const [high, low] = [Math.max(r, g, b), Math.min(r, g, b)];
+      if (high < 100 || (high - low) / high < 0.35) continue; // dark, or near gray
+      const hue = hueOf(r, g, b, high, low);
+      if (hue >= 330 || hue <= 25) red++;
+      else if (hue >= 90 && hue <= 175) green++;
+    }
+  }
+  if (red + green < 15) return 'other';
+  return red > 0.75 * (red + green) ? 'red' : green > 0.75 * (red + green) ? 'green' : 'other';
+}
+
+/** Hue in degrees, red at 0 */
+function hueOf(r: number, g: number, b: number, high: number, low: number): number {
+  const spread = high - low || 1;
+  const hue = high === r ? ((g - b) / spread) % 6 : high === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
+  return (hue * 60 + 360) % 360;
 }
 
 /** The part of the photo between these edges, cut to the photo, or null when too little is left */

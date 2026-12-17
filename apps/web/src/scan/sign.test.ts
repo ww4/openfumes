@@ -1,5 +1,5 @@
 import type { Reading, TextPiece } from './ocr.js';
-import { agree, asDigits, besideEachOther, pricesIn, understandSign, unnamedPair } from './sign.js';
+import { agree, asDigits, besideEachOther, colorOf, pricesIn, understandSign, unnamedPair } from './sign.js';
 import { wordsOn } from './understand.js';
 
 const box = (x: number, y: number, width = 100, height = 40) => ({ x, y, width, height, angle: 0 });
@@ -102,4 +102,23 @@ test('two prices with names too small to read are regular above diesel, to check
   // Premium is not far enough above regular to be taken for diesel
   expect(unnamedPair([amount(3429, 1215), amount(4199, 1530)])).toEqual([]);
   expect(unnamedPair([amount(3429, 1215)])).toEqual([]);
+});
+
+test('red is gasoline and green is diesel, where a sign lights its prices in both', () => {
+  const amount = (mills: number, y: number, color: 'red' | 'green' | 'other') => ({ box: { x: 100, y, width: 200, height: 80, angle: 0 }, mills, sure: true, color });
+  // Diesel on top, and only a little dearer: the colors settle what the prices cannot
+  expect(unnamedPair([amount(3599, 100, 'green'), amount(3299, 220, 'red')]).map((p) => [p.fuel, p.mills])).toEqual([['regular', 3299], ['diesel', 3599]]);
+  // One color: diesel only when much dearer
+  expect(unnamedPair([amount(3299, 100, 'red'), amount(3599, 220, 'red')])).toEqual([]);
+  expect(unnamedPair([amount(3299, 100, 'other'), amount(4799, 220, 'other')]).map((p) => p.fuel)).toEqual(['regular', 'diesel']);
+});
+
+test('the color of lit digits: red, teal-looking green, and neither for white or the blue around them', () => {
+  const photo = (r: number, g: number, b: number) => ({ width: 40, height: 20, data: new Uint8Array(40 * 20 * 4).map((_, i) => [r, g, b, 255][i % 4]!) });
+  const box = { x: 20, y: 10, width: 40, height: 20, angle: 0 };
+  expect(colorOf(photo(240, 20, 40), box)).toBe('red');
+  expect(colorOf(photo(0, 200, 120), box)).toBe('green');
+  expect(colorOf(photo(240, 240, 240), box)).toBe('other');
+  expect(colorOf(photo(40, 80, 240), box)).toBe('other');
+  expect(colorOf(photo(240, 160, 0), box)).toBe('other'); // amber
 });
