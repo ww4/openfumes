@@ -12,6 +12,8 @@
     # So that the prices outlive this server. The first two were seen to keep kinds like ours for months.
     mirrorRelays = [ "wss://nostr.mom" "wss://relay.nostr.net" "wss://nos.lol" "wss://offchain.pub" ];
     admin.url = "https://admin.openfumes.org";
+    # The Android app's signing certificate (apps/android). Public: it is in every copy of the app.
+    android.certFingerprints = [ "4D:5B:7C:ED:AF:72:FF:26:47:2A:7C:DB:BA:38:A9:2A:E4:8B:4F:F9:1E:03:DA:98:E0:1C:D5:FF:42:BC:28:87" ];
   };
 
   services.comin = {
