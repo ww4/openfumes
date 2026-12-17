@@ -60,3 +60,31 @@ export async function setLightningAddress(identity: Identity, address: string): 
     throw new ProfileError('The server did not save it. Try again in a moment.');
   }
 }
+
+/** What a Lightning address's wallet service says about itself, or null when it did not answer usefully */
+export interface AddressCheck {
+  /** Whether it can take a zap, which is how rewards are paid */
+  allowsNostr: boolean;
+  /** The smallest payment it takes, in sats */
+  minSats: number;
+}
+
+/** Ask the wallet service behind an address what it takes (LNURL-pay). Pays nothing. */
+export async function checkAddress(address: string, fetchJson: (url: string) => Promise<unknown> = defaultFetch): Promise<AddressCheck | null> {
+  const [user, host] = address.trim().split('@');
+  if (!user || !host) return null;
+  try {
+    const info = (await fetchJson(`https://${host}/.well-known/lnurlp/${encodeURIComponent(user)}`)) as { allowsNostr?: unknown; minSendable?: unknown } | null;
+    if (!info) return null;
+    const min = typeof info.minSendable === 'number' ? Math.ceil(info.minSendable / 1000) : 1;
+    return { allowsNostr: info.allowsNostr === true, minSats: min };
+  } catch {
+    return null;
+  }
+}
+
+async function defaultFetch(url: string): Promise<unknown> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  return res.json();
+}

@@ -196,7 +196,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
             <p>Your rewards are under <a href="#you/history">History</a> in the You tab.</p>
             <p><strong>If it isn't there,</strong> someone else may have reported first, or the pledge was for another fuel. Anonymous reports and your own pledges don't count.</p>
             <p><strong>If it says it is waiting,</strong> the person who pledged hasn't paid yet. They can only pay while they have OpenFumes open, and unless they chose otherwise it asks them first, so they can check the price. After {CLAIM_PAY_WINDOW_S / DAY_S} days it counts against their record, but they can still pay.</p>
-            <p><strong>Check your Lightning address</strong> under <a href="#you/payment">Payment</a>. Nobody can pay you without one, and you can add it after you win. It has to be from a wallet that accepts payments from Nostr. Strike and Alby Hub do. Cash App doesn't. Strike doesn't accept less than 100 sats.</p>
+            <p><strong>Check your Lightning address</strong> under <a href="#you/payment">Payment</a>. Nobody can pay you without one, and you can add it after you win. It has to be from a wallet that accepts payments from Nostr. Cash App doesn't. It also has to accept small payments: many rewards are 21 sats or so, and some wallets take nothing that small. When you save an address, OpenFumes asks its wallet and tells you if it won't take them.</p>
           </>
         ),
       },
@@ -210,7 +210,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
               <li><Out href={LINKS.strike}>Strike</Out> is a phone app where a company holds your balance for you.</li>
               <li><Out href={LINKS.albyHub}>Alby Hub</Out> is a wallet you run yourself, and it can also pay rewards.</li>
             </ul>
-            <p>There are <Out href={LINKS.lightningAddresses}>more wallets with Lightning addresses</Out>. Not all of them can receive rewards. OpenFumes is not connected to any of these companies.</p>
+            <p>There are <Out href={LINKS.lightningAddresses}>more wallets with Lightning addresses</Out>. Not all of them can receive rewards: a wallet has to accept payments from Nostr, and payments as small as 21 sats. OpenFumes is not connected to any of these companies.</p>
           </>
         ),
       },

@@ -1,7 +1,8 @@
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import type { Identity } from '../identity/identity.js';
 import type { FoundProfile } from '../relay/profile.js';
-import { getLightningAddress, setLightningAddress } from './lightning.js';
+import { checkAddress, getLightningAddress, setLightningAddress } from './lightning.js';
+import { walletWarning } from './LightningAddress.js';
 
 const found = vi.hoisted(() => ({ current: null as FoundProfile | null }));
 const sent = vi.hoisted(() => ({ calls: [] as { urls: string[]; event: Event }[], ok: true }));
@@ -73,4 +74,22 @@ test('reads an address, or null when there is no usable one', async () => {
   expect(await read('{broken')).toBeNull();
   found.current = { event: null, relays: [], publicAnswers: 3 };
   expect(await getLightningAddress('x')).toBeNull();
+});
+
+describe('checking what a wallet takes', () => {
+  test('reads the minimum and whether it takes zaps, and asks the right place', async () => {
+    const asked: string[] = [];
+    const check = await checkAddress(' joe@wallet.com', async (url) => { asked.push(url); return { allowsNostr: true, minSendable: 100_000 }; });
+    expect(asked).toEqual(['https://wallet.com/.well-known/lnurlp/joe']);
+    expect(check).toEqual({ allowsNostr: true, minSats: 100 });
+    expect(await checkAddress('joe@wallet.com', async () => { throw new Error('down'); })).toBeNull();
+  });
+
+  test('warns about a wallet that misses small rewards, or cannot be paid at all', () => {
+    expect(walletWarning({ allowsNostr: true, minSats: 1 })).toBeNull();
+    expect(walletWarning({ allowsNostr: true, minSats: 21 })).toBeNull();
+    expect(walletWarning({ allowsNostr: true, minSats: 100 })).toMatch(/takes nothing under 100 sats/);
+    expect(walletWarning({ allowsNostr: false, minSats: 1 })).toMatch(/does not accept payments from Nostr/);
+    expect(walletWarning(null)).toMatch(/did not answer/);
+  });
 });
