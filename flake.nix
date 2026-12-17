@@ -15,7 +15,7 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
     in
     {
-      devShells = forAll (pkgs: {
+      devShells = nixpkgs.lib.recursiveUpdate (forAll (pkgs: {
         default = pkgs.mkShell {
           packages = [ pkgs.nodejs_22 pkgs.pnpm pkgs.sqlite pkgs.osmium-tool pkgs.curl pkgs.strfry pkgs.librsvg ];
         };
@@ -24,7 +24,27 @@
           packages = [ pkgs.nodejs_22 ];
           CHROMIUM = "${pkgs.chromium}/bin/chromium";
         };
-      });
+      })) {
+        # Builds the Android app in apps/android. Google ships the SDK for x86_64 only. Using it means accepting
+        # the Android SDK license, which is why this shell is separate. apps/android/README.md says how to use it.
+        x86_64-linux.android =
+          let
+            pkgs = import nixpkgs { system = "x86_64-linux"; config = { allowUnfree = true; android_sdk.accept_license = true; }; };
+            sdk = (pkgs.androidenv.composeAndroidPackages {
+              platformVersions = [ "36" ];
+              buildToolsVersions = [ "36.0.0" ];
+              includeEmulator = false;
+              includeNDK = false;
+            }).androidsdk;
+          in
+          pkgs.mkShell {
+            packages = [ pkgs.jdk17 pkgs.gradle_9 sdk pkgs.librsvg pkgs.imagemagick ];
+            ANDROID_HOME = "${sdk}/libexec/android-sdk";
+            JAVA_HOME = pkgs.jdk17.home;
+            # The aapt2 that Gradle downloads does not run on NixOS; this one does.
+            GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/libexec/android-sdk/build-tools/36.0.0/aapt2";
+          };
+      };
 
       nixosModules.default = import ./infra/nixos/module.nix { inherit self; };
 

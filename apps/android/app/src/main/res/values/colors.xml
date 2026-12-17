@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The web app's theme color, and the cream behind its icons -->
+    <color name="brand">#0a4a94</color>
+    <color name="ground">#fdf9e7</color>
+</resources>

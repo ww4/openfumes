@@ -57,6 +57,16 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         ),
       },
       {
+        id: 'android',
+        question: 'Is there an Android app?',
+        answer: (
+          <>
+            <p>Yes, OpenFumes is on <Out href={LINKS.zapstore}>Zapstore</Out>, an app store for Android built on Nostr. Search for OpenFumes there. You don't need Zapstore to use OpenFumes: adding this page to your home screen from your browser's menu works too.</p>
+            <p>The app opens this same page in your phone's browser, so it usually has the same account as that browser. On a phone without Chrome it opens in a browser tab, with a thin address bar at the top.</p>
+          </>
+        ),
+      },
+      {
         id: 'name',
         question: 'Can people see my name instead of a code?',
         answer: <p>The name comes from your Nostr profile, and OpenFumes can't change it yet. If you use the same account in a Nostr app, you can set a name there. <Out href={LINKS.nostr}>Learn about Nostr</Out></p>,

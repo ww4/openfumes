@@ -127,6 +127,17 @@ in
       default = "OpenFumes";
       description = "The name shown as the sender of the emails to testers.";
     };
+    android.package = lib.mkOption {
+      type = lib.types.strMatching "[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+";
+      default = "org.openfumes.app";
+      description = "The Android app's package name, from apps/android/app/build.gradle.kts.";
+    };
+    android.certFingerprints = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "([0-9A-F]{2}:){31}[0-9A-F]{2}");
+      default = [ ];
+      example = [ "AB:CD:...:EF" ];
+      description = "SHA-256 fingerprints of the certificates the Android app is signed with, in capitals with colons as keytool prints them. They are public. Listed at /.well-known/assetlinks.json on the app's address, so phones open the app full screen and not with an address bar. apps/android/README.md says how to get one.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -138,6 +149,13 @@ in
       "${state}/openfumes-offsite".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-blocked".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-nostr".d = { mode = "0755"; user = "root"; group = "root"; };
+    };
+    # Says that the Android app belongs to this site. nginx.conf serves it.
+    environment.etc."openfumes/assetlinks.json" = lib.mkIf (cfg.android.certFingerprints != [ ]) {
+      text = builtins.toJSON [{
+        relation = [ "delegate_permission/common.handle_all_urls" ];
+        target = { namespace = "android_app"; package_name = cfg.android.package; sha256_cert_fingerprints = cfg.android.certFingerprints; };
+      }];
     };
     environment.systemPackages = [ backup import' secret block offsite adminSetup osmSetup answersSetup ];
 

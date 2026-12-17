@@ -81,7 +81,7 @@ Then switch off Rocket Loader and Email Address Obfuscation for this domain, bec
 
 ### Behind a login
 
-To let only some people in, protect the address with a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) application for the whole host, with no path left out. The app notices when someone's login ends, and offers to log in again.
+To let only some people in, protect the address with a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) application for the whole host, with no path left out but one: `/.well-known/assetlinks.json` needs a Bypass policy if there is an Android app (`apps/android/README.md`). The app notices when someone's login ends, and offers to log in again.
 
 People's keys are in their browser and belong to the exact address they opened. Pick an address the app can keep: after a move, only those with a backup of their key still have it.
 

@@ -13,7 +13,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = { config, pkgs, ... }: {
     imports = [ self.nixosModules.default ];
     virtualisation.memorySize = 2048;
-    services.openfumes = { enable = true; publicUrl = "https://openfumes.example"; };
+    services.openfumes = { enable = true; publicUrl = "https://openfumes.example"; android.certFingerprints = [ "${pkgs.lib.concatStringsSep ":" (builtins.genList (_: "AB") 32)}" ]; };
     # There is no Cloudflare here, so the stand-in has its names.
     networking.hosts."127.0.0.1" = [ "${team}.cloudflareaccess.com" "api.cloudflare.com" "api.postmarkapp.com" r2 ];
     networking.firewall.allowedTCPPorts = [ 443 ];
@@ -77,6 +77,14 @@ pkgs.testers.runNixOSTest {
         machine.succeed("curl -fsSI http://127.0.0.1:8080/ | grep -i content-security-policy")
         machine.fail("systemctl is-active openfumes-scorer openfumes-relay openfumes-tunnel openfumes-admin")
         machine.succeed("curl -fsS -d '{\"email\":\"early@example.com\"}' http://127.0.0.1:8081/request")
+
+    with subtest("the site says the Android app belongs to it"):
+        links = json.loads(machine.succeed("curl -fsS http://127.0.0.1:8080/.well-known/assetlinks.json"))
+        assert links[0]["target"]["package_name"] == "org.openfumes.app", links
+        assert links[0]["target"]["sha256_cert_fingerprints"] == [":".join(["AB"] * 32)], links
+        machine.succeed("curl -fsSI http://127.0.0.1:8080/.well-known/assetlinks.json | grep -i 'content-type: application/json'")
+        spare.wait_for_open_port(8080)
+        spare.succeed("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/.well-known/assetlinks.json | grep 404")
 
     with subtest("an archive that is not whole is refused, and changes nothing"):
         machine.fail("tar -C / -c etc/hostname | openfumes-import")

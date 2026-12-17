@@ -1,0 +1,35 @@
+# The OpenFumes listing on Zapstore. zsp reads it from this folder: README.md says how to publish a release.
+repository: https://github.com/ww4/openfumes
+# The signed APK. It is not in the repository: whoever holds the signing key signs the build and saves it here.
+release_source: ./openfumes.apk
+
+name: OpenFumes
+summary: Gas prices along your route, reported by drivers, on Nostr.
+description: |
+  **OpenFumes is in a closed beta.** The app asks you to log in before the map opens. To join, ask at
+  [openfumes.org](https://openfumes.org).
+
+  OpenFumes shows fuel prices near you and along your route. Drivers report them, by typing them in or by taking a
+  photo of the station's sign, which the app reads on your phone.
+
+  - Plan a trip and see the cheapest stations on the way
+  - Diesel, DEF and truck-friendly stations, and EV chargers
+  - Reports are Nostr events. Use your own key, an extension or a signer app such as Amber, or let the app make one
+  - Put sats on a station to reward whoever reports its prices, over Lightning
+  - No ads, and no tracking of what you do in the app
+
+  The app opens OpenFumes in your phone's browser, so it updates the moment the site does. The code is open source
+  under the AGPL.
+license: AGPL-3.0-or-later
+website: https://openfumes.org
+tags: [nostr, maps, fuel, gas, travel, lightning]
+
+icon: ./zapstore/icon.png
+images:
+  - ./zapstore/map.png
+  - ./zapstore/trip.png
+release_notes: ./CHANGELOG.md
+
+supported_nips: ["01", "46", "47", "57"]
+# The listing is all here, so zsp fetches nothing from the repository.
+metadata_sources: []
