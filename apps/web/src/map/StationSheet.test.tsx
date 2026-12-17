@@ -58,6 +58,18 @@ test('shows the pot, who pledged it and what they have paid before', async () =>
   expect(container.textContent).not.toMatch(/guarantee/i);
 });
 
+test('one pledger is said once, not as a total and again as a pledge', async () => {
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(String(url).includes('/v1/people') ? { name: 'joe' } : String(url).includes('/v1/pledges')
+      ? [{ id: '1', pubkey: 'a'.repeat(64), sats: 21, fuel: 'regular', record: { open: 1, paid: 0, lapsed: 0, verified: false } }]
+      : { features: [] }));
+  const { container } = show({ ...base, potSats: 21, verifiedSats: 0, pledgeCount: 1 });
+  await vi.waitFor(() => expect(container.querySelector('.pot-total')!.textContent).toMatch(/21 sats reward, not verified.*for reporting the regular price$/));
+  expect(screen.getAllByText('21 sats reward, not verified')).toHaveLength(1);
+  expect(container.textContent).not.toMatch(/pledged by/);
+  expect(await screen.findByText('New, has not paid anyone yet')).toBeTruthy();
+});
+
 test('shows where it is and links to directions', async () => {
   show(base);
   expect(await screen.findByText('Main Street, Springfield')).toBeTruthy();

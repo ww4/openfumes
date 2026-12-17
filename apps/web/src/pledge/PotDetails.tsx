@@ -33,6 +33,24 @@ export function PotDetails({ station }: { station: StationView }) {
   );
   if (station.pledgeCount === 0) return fromLists ? <div className="pot">{fromLists}</div> : null;
   const unverified = station.potSats - station.verifiedSats;
+  // With one pledger, the total and their pledge are the same thing, so say it once.
+  const only = station.pledgeCount === 1 && pledges.length === 1 ? pledges[0]! : null;
+  if (only) {
+    return (
+      <div className="pot">
+        <p className="pot-total">
+          <Reward sats={only.sats} verified={only.record.verified} />
+          <span>for reporting {only.fuel ? `the ${fuelWord(only.fuel)}` : 'a'} price</span>
+        </p>
+        <ul>
+          <li>
+            <Person pubkey={only.pubkey}>{only.record.verified && <Verified />}</Person>
+            <span className="muted">{describeRecord(only.record)}</span>
+          </li>
+        </ul>
+      </div>
+    );
+  }
   return (
     <div className="pot">
       {fromLists}
