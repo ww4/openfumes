@@ -121,7 +121,12 @@ export function WalletSettings({ connected, onChange }: Props) {
           >
             Connect wallet
           </button>
-          {failed && <p className="error" role="alert">The wallet window could not be loaded. Check your connection and try again.</p>}
+          {failed && (
+            <div className="error stack" role="alert">
+              <p>The wallet window could not be loaded. OpenFumes may have been updated since this page was opened, or you were signed out. Reload the page and try again.</p>
+              <button type="button" className="button secondary" onClick={() => location.reload()}>Reload</button>
+            </div>
+          )}
         </>
       )}
     </div>
