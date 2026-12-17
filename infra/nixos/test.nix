@@ -65,6 +65,15 @@ pkgs.testers.runNixOSTest {
         machine.succeed("curl -fsS http://127.0.0.1:8081/ | grep openfumes")
         machine.succeed("curl -fsS http://127.0.0.1:8081/map.webp -o /dev/null")
         machine.succeed("curl -fsS http://127.0.0.1:8081/version | grep -E '^[0-9a-f]{7}|unknown'")
+        # The preview of the app in the page, and the prices it reads, but nothing that sends or installs anything
+        machine.succeed("curl -fsS http://127.0.0.1:8081/ | grep 'src=\"/preview\"'")
+        machine.succeed("curl -fsSI http://127.0.0.1:8081/ | grep -i 'content-security-policy' | grep \"frame-src 'self'\"")
+        machine.succeed("curl -fsS http://127.0.0.1:8081/preview | grep data-preview")
+        machine.succeed("curl -fsSI http://127.0.0.1:8081/preview | grep -i 'content-security-policy' | grep \"frame-ancestors 'self'\"")
+        script = machine.succeed("curl -fsS http://127.0.0.1:8081/preview | grep -o '/assets/[^\"]*\\.js' | head -1").strip()
+        machine.succeed(f"curl -fsS http://127.0.0.1:8081{script} -o /dev/null")
+        machine.succeed("curl -fsS http://127.0.0.1:8081/theme.js -o /dev/null")
+        machine.fail("curl -fsS http://127.0.0.1:8081/registerSW.js")
         machine.succeed("curl -fsSI http://127.0.0.1:8080/ | grep -i content-security-policy")
         machine.fail("systemctl is-active openfumes-scorer openfumes-relay openfumes-tunnel openfumes-admin")
         machine.succeed("curl -fsS -d '{\"email\":\"early@example.com\"}' http://127.0.0.1:8081/request")
@@ -99,6 +108,14 @@ pkgs.testers.runNixOSTest {
         machine.succeed("! grep -q STATIONS_PATH /var/lib/openfumes-secrets/scorer.env")
         machine.succeed("curl -fsS 'http://127.0.0.1:8080/v1/stations?bbox=-85.8,38.2,-85.7,38.3' | grep osm:")
         machine.fail("tar -C /old -c etc | openfumes-import")
+
+    with subtest("the preview on the splash page reads prices, and nothing else"):
+        machine.wait_until_succeeds("curl -fsS 'http://127.0.0.1:8081/v1/stations?bbox=-90,38,-89,39' | grep '^\\['", timeout=120)
+        machine.succeed("curl -fsS http://127.0.0.1:8081/v1/activity | grep cells")
+        machine.succeed("curl -fsS http://127.0.0.1:8081/v1/bounties | grep '^\\['")
+        machine.fail("curl -fsS -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8081/v1/stations")
+        machine.fail("curl -fsS http://127.0.0.1:8081/v1/leaderboard")
+        machine.fail("curl -fsS http://127.0.0.1:8081/v1/export/reports.ndjson")
 
     with subtest("the relay runs its write policy"):
         machine.succeed("(${pkgs.lib.getExe pkgs.nak} event -k 1 -c hi ws://127.0.0.1:7777 2>&1 || true) | grep 'only takes fuel price events'")

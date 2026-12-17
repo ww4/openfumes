@@ -41,6 +41,9 @@ h1 { margin-top: clamp(1.5rem, 5vw, 4rem); font-size: clamp(4.25rem, 1.4rem + 8.
 .eg { margin-top: 1rem; font-size: 1rem; }
 .hero figure { align-self: end; margin-top: 2.25rem; height: 41rem; overflow: hidden; }
 .hero .phone { border-bottom: 0; border-radius: 40px 40px 0 0; }
+.hero .live { margin-block: 2.25rem; }
+.hero iframe.phone { height: 100%; border-bottom: 10px solid var(--ink); border-radius: 40px; background: var(--wash); }
+.eg a { color: inherit; font-weight: 700; }
 
 .why { padding-block: clamp(4rem, 9vw, 7.5rem); }
 .why .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem 3rem; margin-top: 2rem; font-size: 1.25rem; line-height: 1.45; }
@@ -87,6 +90,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
   .hero .words { padding-block: 1.25rem 0; } h1 { font-size: clamp(4.25rem, 22vw, 9rem); margin-top: 1.5rem; }
   .lede { font-size: 1.25rem; margin-top: 1.25rem; } .hero .button { margin-top: 1.25rem; }
   .hero figure { justify-self: center; width: min(100%, 22rem); height: 30rem; margin-top: 2rem; }
+  .hero .live { width: 100%; height: min(36rem, 80svh); margin-block: 2rem; }
+  .hero iframe.phone { border-width: 6px; border-radius: 22px; }
   .why .cols { font-size: 1.25rem; } .trip figure { order: 2; justify-self: center; width: min(100%, 21rem); }
   .pair { gap: 4rem; } .read { height: 23rem; } .warn { height: auto; padding-block: .75rem; }
   .us { margin-inline: -20px; } .count { position: static; padding: .75rem 20px 0; }

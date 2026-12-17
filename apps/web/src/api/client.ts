@@ -25,8 +25,19 @@ export async function requestNow<T>(path: string, body?: object): Promise<T> {
   return (await request<T>(path, body, false)).data;
 }
 
+/** Answers given in place of the server's, for the example prices in the preview. Undefined is a request it cannot answer. */
+let standIn: ((path: string) => unknown) | null = null;
+export function answerWith(answers: ((path: string) => unknown) | null): void {
+  standIn = answers;
+}
+
 /** Fetch JSON. When the network or the server fails, the last answer to the same request is used if there is one. */
 async function request<T>(path: string, body?: object, cache = true): Promise<Cached<T>> {
+  if (standIn) {
+    const data = standIn(path);
+    if (data === undefined) throw new ApiError(404, 'Not in the example');
+    return { data: data as T, fetchedAt: unixNow(), fromCache: false };
+  }
   const key = body ? `${path} ${JSON.stringify(body)}` : path;
   try {
     const res = await fetch(config.apiUrl + path, {

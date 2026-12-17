@@ -27,7 +27,7 @@ followDevice();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <App preview={document.body.dataset.preview !== undefined} />
     </ErrorBoundary>
   </StrictMode>,
 );

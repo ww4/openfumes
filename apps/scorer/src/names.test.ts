@@ -119,3 +119,12 @@ test('while drivers disagree, the newest name shows', async () => {
   await s.scorer.handleEvent(says(keys.c, 'Shell'));
   expect(await s.view()).toMatchObject({ name: 'Shell', nameSource: 'drivers' });
 });
+
+test('the public map gets the name, but not who suggested it', async () => {
+  const s = setup();
+  expect(await s.scorer.handleEvent(says(keys.a, 'Corner Fuel'))).toBe('processed');
+  const res = await s.api.inject({ url: '/v1/stations?bbox=-90,38,-89,39', headers: { 'x-openfumes-public': '1' } });
+  const seen = res.json().find((x: { id: string }) => x.id === BLANK);
+  expect(seen).toMatchObject({ name: 'Corner Fuel', nameSource: 'driver', nameSuggestions: [] });
+  expect(res.body).not.toContain(A);
+});

@@ -28,6 +28,8 @@ interface Props {
   focus?: LonLat[] | null;
   /** Areas where stations have recent prices, shaded while the map is too wide for stations, or null to show none */
   activity?: ActivityView | null;
+  /** Inside a page that scrolls, so one finger scrolls the page and it takes two to move the map */
+  cooperative?: boolean;
 }
 
 /** How strongly each shade of `ActivityCell` fills its area. Matches the key in ActivityNote. */
@@ -118,7 +120,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, activity = null }: Props) {
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, activity = null, cooperative = false }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -169,6 +171,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,
+      cooperativeGestures: cooperative,
     });
     map.current = m;
     m.touchZoomRotate.disableRotation();

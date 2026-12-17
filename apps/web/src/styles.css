@@ -334,3 +334,11 @@ input[type='radio'] { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; marg
 .hex.shade-1 { opacity: 0.3; }
 .hex.shade-2 { opacity: 0.55; }
 .hex.shade-3 { opacity: 0.85; }
+
+/* The preview on the splash page has no tabs. */
+.app.preview { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'bar' 'map'; }
+.app.preview.panel-open { grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); grid-template-areas: 'bar' 'map' 'panel'; }
+.app.preview .button.report-here { bottom: 1.5rem; text-decoration: none; text-align: center; }
+@media (min-width: 56rem) {
+  .app.preview, .app.preview.panel-open { grid-template: auto minmax(0, 1fr) / 25rem minmax(0, 1fr); grid-template-areas: 'bar map' 'panel map'; }
+}

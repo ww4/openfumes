@@ -35,6 +35,9 @@ export default defineConfig({
     }),
   ],
   worker: { format: 'es' },
+  // preview.html is the app as the splash page shows it, to people without an account. The splash page serves only it and
+  // assets/, so its registerSW.js and manifest are not found there and nothing is installed.
+  build: { rollupOptions: { input: { main: 'index.html', preview: 'preview.html' } } },
   server: {
     // In development the scorer and the relay run beside Vite; in production one host serves all three.
     proxy: {

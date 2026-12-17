@@ -2,7 +2,7 @@ import { FUELS, type Facilities, type Fuel, type NameEvidence } from '@openfumes
 import { stockUp } from './anonymous/passes.js';
 import type { ActivityView, ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getActivity, getBounties, getChargers, getReporter, getStations, type Cached } from './api/client.js';
+import { answerWith, ApiError, getActivity, getBounties, getChargers, getReporter, getStations, type Cached } from './api/client.js';
 import { findAddress } from './api/geocode.js';
 import { config } from './config.js';
 import { checkLogin, onLoginEnded, signInAgain } from './api/session.js';
@@ -49,6 +49,8 @@ import { loadSetting, saveSetting } from './settings.js';
 import { closeYouPage, useYouPage } from './address.js';
 import { Address } from './ui/Address.js';
 import { hasConnection } from './wallet/nwc.js';
+import { exampleAnswers, exampleFocus } from './preview/example.js';
+import { findHotSpot } from './preview/hotspot.js';
 
 const MapView = lazy(() => import('./map/MapView.js'));
 
@@ -73,9 +75,14 @@ const BOUNTY_NEAR_M = 80_000;
 type Open =
   | { kind: 'station' | 'pledge' | 'watch'; station: StationView }
   | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: Found }
-  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | null;
+  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | { kind: 'join' } | null;
 
-export function App() {
+/**
+ * The app. As a `preview`, on the splash page for people without an account: the map and the list, with truck and
+ * rewards mode, starting where there are many prices. No tabs, no account, and whatever would send something asks
+ * them to join instead.
+ */
+export function App({ preview = false }: { preview?: boolean } = {}) {
   const [tab, setTab] = useState<Tab>('map');
   const [fuel, setFuel] = useState<Fuel>(() => FUELS.find((f) => f === loadSetting('fuel')) ?? 'regular');
   /** Whether chargers are shown instead of gas stations */
@@ -118,9 +125,10 @@ export function App() {
   const { owed, pay, resolve } = useOwedClaims(identity);
   const [backupPrompt, setBackupPrompt] = useState(false);
   const [loginEnded, setLoginEnded] = useState(false);
-  useEffect(() => onLoginEnded(setLoginEnded), []);
+  useEffect(() => (preview ? undefined : onLoginEnded(setLoginEnded)), [preview]);
   // A login can end while the app sits in the background, so look when it comes back and now and then while it is open.
   useEffect(() => {
+    if (preview) return;
     const look = () => { if (document.visibilityState === 'visible') void checkLogin(config.apiUrl); };
     look();
     document.addEventListener('visibilitychange', look);
@@ -129,14 +137,14 @@ export function App() {
       document.removeEventListener('visibilitychange', look);
       clearInterval(timer);
     };
-  }, []);
+  }, [preview]);
   // And when someone starts a report, which is when it matters.
   useEffect(() => { if (open?.kind === 'report' || open?.kind === 'pick') void checkLogin(config.apiUrl); }, [open?.kind]);
   const view = useRef<Bbox | null>(null);
   const panel = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
   // Otherwise a form opened from far down a page starts halfway.
-  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' || open.kind === 'missing' ? open.kind : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
+  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' || open.kind === 'missing' || open.kind === 'join' ? open.kind : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
   useLayoutEffect(() => { panel.current?.scrollTo?.(0, 0); }, [shown]);
   const request = useRef(0);
 
@@ -191,6 +199,7 @@ export function App() {
   }, [checkPoints, loadStations]);
 
   useEffect(() => {
+    if (preview) return;
     const load = () => void loadIdentity().then((who) => {
       setIdentity(who);
       void checkPoints(who);
@@ -201,7 +210,20 @@ export function App() {
     currentPosition().then(setStart, () => {});
     void hasConnection().then(setWalletConnected);
     return stop;
-  }, [checkPoints]);
+  }, [checkPoints, preview]);
+
+  /** In the preview, whether the prices are examples, because no place has enough real ones yet */
+  const [example, setExample] = useState(false);
+  useEffect(() => {
+    if (!preview) return;
+    void findHotSpot().then((spot) => {
+      if (spot) return setFocus(spot);
+      answerWith(exampleAnswers(unixNow));
+      setExample(true);
+      setActivity(null);
+      setFocus(exampleFocus(unixNow()));
+    });
+  }, [preview]);
 
   useEffect(() => {
     if (!identity) return;
@@ -294,7 +316,7 @@ export function App() {
     setOpen({ kind: 'station', station });
     setFocus([[station.lon, station.lat]]);
   };
-  const report = (station: StationView) => setOpen({ kind: 'report', station });
+  const report = (station: StationView) => setOpen(preview ? { kind: 'join' } : { kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
   // Prices reload after a report is sent, so show the newest copy of the open station.
   const refreshed = (station: StationView) =>
@@ -334,12 +356,12 @@ export function App() {
     const nearest = (await nearestStations(here).catch(() => null))?.stations[0];
     if (nearest) setOpen((now) => now ?? { kind: 'station', station: nearest.station });
   }, [listing, electric, loadStations]);
-  const pull = usePull(root, tab === 'map' && open === null, refresh);
+  const pull = usePull(root, !preview && tab === 'map' && open === null, refresh);
   const isDevice = start !== null && (middle === null || distanceM(start, middle) < NEAR_DEVICE_M);
   const here = isDevice ? start : middle;
 
   return (
-    <div ref={root} className={`app ${panelOpen ? 'panel-open' : listing ? 'list-open' : ''}`}>
+    <div ref={root} className={`app ${preview ? 'preview' : ''} ${panelOpen ? 'panel-open' : listing ? 'list-open' : ''}`}>
       {pull.state !== 'idle' && (
         <p className="pull" role="status" style={pull.state === 'pulling' ? { transform: `translate(-50%, ${Math.min(pull.px, PULL_PX * 1.5) / 2}px)` } : undefined}>
           {pull.state === 'refreshing' ? 'Refreshing…' : pull.px >= PULL_PX ? 'Release to refresh' : 'Pull to refresh'}
@@ -385,6 +407,7 @@ export function App() {
             onBounties={chooseBounties}
             focus={focus}
             activity={shownActivity}
+            cooperative={preview && window.top !== window.self}
           />
         </Suspense>
         {loginEnded && (
@@ -394,9 +417,13 @@ export function App() {
           </div>
         )}
         {shownActivity && !loginEnded && <ActivityNote days={shownActivity.days} />}
-        {mapNote && !shownActivity && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
-        {!panelOpen && !electric && (
+        {example && <p className="map-note" role="status">Example prices. Not enough drivers have reported real ones yet.</p>}
+        {mapNote && !example && !shownActivity && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
+        {!panelOpen && !electric && !preview && (
           <button type="button" className="button report-here" onClick={() => setOpen({ kind: 'pick' })}>Report prices</button>
+        )}
+        {!panelOpen && preview && (
+          <a className="button report-here" href="/#beta" target="_top">Join the beta</a>
         )}
       </main>
 
@@ -429,14 +456,24 @@ export function App() {
             trucks={trucks}
             now={unixNow}
             onReport={() => report(refreshed(open.station))}
-            onPledge={() => setOpen({ kind: 'pledge', station: open.station })}
-            onWatch={() => setOpen({ kind: 'watch', station: open.station })}
+            onPledge={() => setOpen(preview ? { kind: 'join' } : { kind: 'pledge', station: open.station })}
+            onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
             onClose={() => setOpen(null)}
-            facts={mine === null ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
+            facts={mine === null || preview ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
           >
-            {askName(refreshed(open.station))}
+            {!preview && askName(refreshed(open.station))}
           </StationSheet>
+        )}
+        {open?.kind === 'join' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <h2>Join the beta</h2>
+              <button type="button" className="link" onClick={() => setOpen(null)}>Back</button>
+            </header>
+            <p>Reporting prices, rewards and watch lists are for beta testers for now. Anyone can look around.</p>
+            <a className="button" href="/#beta" target="_top">Request beta access</a>
+          </section>
         )}
         {open?.kind === 'report' && (
           <section className="stack">
@@ -535,7 +572,7 @@ export function App() {
         )}
       </aside>
 
-      <nav className="tabs" aria-label="Main">
+      {!preview && <nav className="tabs" aria-label="Main">
         {TABS.map(([id, name]) => (
           <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => choose(id)}>
             <TabIcon tab={id} />
@@ -545,7 +582,7 @@ export function App() {
             )}
           </button>
         ))}
-      </nav>
+      </nav>}
       <Faq />
     </div>
   );

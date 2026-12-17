@@ -56,6 +56,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   const chargers = new StationIndex(deps.chargers?.values() ?? []);
   const api = Fastify({ ajv: { customOptions: { coerceTypes: false } } });
   void api.register(cors, { origin: '*' });
+  // The map on the splash page, for people without an account, shows prices but not who said what about a station. The
+  // web server there marks its requests with this header, and visitors cannot set it.
+  api.addHook('preSerialization', async (req, _reply, payload: unknown) =>
+    (req.headers['x-openfumes-public'] === '1' && Array.isArray(payload) ? payload.map(withoutPeople) : payload));
 
   const pubkeyParam = { schema: { params: { type: 'object', properties: { pubkey: { type: 'string', pattern: PUBKEY } } } } };
 
@@ -470,4 +474,11 @@ function findCheapest(stations: RouteStation[], fuel: Fuel): RouteStation | unde
     }
   }
   return best?.station;
+}
+
+/** A station as the public map gets it: without the keys of the drivers who suggested its name or what it has. */
+export function withoutPeople(item: unknown): unknown {
+  if (typeof item !== 'object' || item === null || !('nameSuggestions' in item)) return item;
+  const { facilitySuggestions: _, ...station } = item as StationView;
+  return { ...station, nameSuggestions: [] };
 }
