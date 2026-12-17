@@ -177,6 +177,18 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         ),
       },
       {
+        id: 'watch-lists',
+        question: 'What are the bronze coins?',
+        answer: (
+          <>
+            <p>They are small rewards from someone's watch list. A watch list is a set of stations a person keeps an eye on, such as the ones on their commute. They can turn on a reward for it. Then a station on the list that goes a few days without a price gets a small reward, which rises a little each day until someone reports one.</p>
+            <p>These rewards are thank-yous, usually worth a few cents. Pledges are shown with a full gold or grey coin and watch-list rewards with a bronze outline, so you can tell them apart.</p>
+            <p>They are paid the same way as pledges, by the person whose list it is, and only for a price of a fuel that goes in a car or truck. Each list has a monthly limit. Once it is reached, that list's rewards leave the map until the next month.</p>
+            <p>Make your own lists under <a href="#you/watch">Watch lists</a> in the You tab, or with Watch on any station. Lists stay on your device. If you turn on a reward, the stations on that list become public so that drivers can see them. The list's name stays on your device.</p>
+          </>
+        ),
+      },
+      {
         id: 'rewards',
         question: 'Why don\'t I see my reward?',
         answer: (

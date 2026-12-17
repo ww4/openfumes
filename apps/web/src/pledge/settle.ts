@@ -9,6 +9,8 @@ export type SettleOutcome =
   | 'no_address'
   | 'address_unreachable'
   | 'invoice_mismatch'
+  /** The reporter's wallet takes no payment this small */
+  | 'below_minimum'
   | 'pay_failed'
   | 'already_in_progress'
   /** The wallet never answered and the invoice has expired: only the person can tell whether it was paid */
@@ -159,8 +161,8 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
 async function requestInvoice(
   claim: ClaimView,
   deps: SettleDeps,
-): Promise<{ bolt11: string; expiresAt: number; request: Event } | 'no_address' | 'address_unreachable' | 'invoice_mismatch'> {
-  const msats = claim.sats * 1000;
+): Promise<{ bolt11: string; expiresAt: number; request: Event } | 'no_address' | 'address_unreachable' | 'invoice_mismatch' | 'below_minimum'> {
+  let sats = claim.sats;
   let bolt11: unknown;
   let request: Event;
   try {
@@ -168,9 +170,16 @@ async function requestInvoice(
     const [user, host] = address?.split('@') ?? [];
     if (!user || !host) return 'no_address';
     const service = ((await deps.fetchJson(`https://${host}/.well-known/lnurlp/${encodeURIComponent(user)}`)) ?? {}) as {
-      callback?: string; allowsNostr?: boolean; nostrPubkey?: string;
+      callback?: string; allowsNostr?: boolean; nostrPubkey?: string; minSendable?: number;
     };
     if (!service.allowsNostr || !service.nostrPubkey || !service.callback?.startsWith('https://')) return 'no_address';
+    // Some wallets take nothing below a minimum. A reward from a watch list is rounded up to it, within the list's most.
+    const least = Math.ceil((typeof service.minSendable === 'number' ? service.minSendable : 0) / 1000);
+    if (least > sats) {
+      if (!claim.list || least > (claim.listMaxSats ?? sats)) return 'below_minimum';
+      sats = least;
+    }
+    const msats = sats * 1000;
 
     request = await deps.sign({
       kind: KIND_ZAP_REQUEST,
@@ -187,6 +196,6 @@ async function requestInvoice(
     return 'address_unreachable';
   }
   const invoice = typeof bolt11 === 'string' ? deps.decodeInvoice(bolt11) : null;
-  if (!invoice || invoice.satoshi !== claim.sats) return 'invoice_mismatch';
+  if (!invoice || invoice.satoshi !== sats) return 'invoice_mismatch';
   return { bolt11: bolt11 as string, expiresAt: invoice.expiresAt, request };
 }

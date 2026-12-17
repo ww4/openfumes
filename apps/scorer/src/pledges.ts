@@ -249,8 +249,8 @@ export class PledgeBook {
           SELECT 1 FROM awards a
           WHERE a.report_id = c.report_id AND a.reason = 'confirmed_bonus' AND a.fuel = c.fuel AND a.payment = c.payment
         ) AS confirmed
-        , p.list FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE c.${side} = ? AND c.reporter <> c.pledger AND ${CLAIM_COUNTS} ORDER BY c.seq DESC LIMIT 200`)
-      .all(pubkey) as ClaimRow[];
+        , p.list, CASE WHEN p.list IS NOT NULL THEN p.json END AS list_json FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE c.${side} = ? AND c.reporter <> c.pledger AND ${CLAIM_COUNTS} ORDER BY c.seq DESC LIMIT 200`)
+      .all(pubkey) as (ClaimRow & { list_json: string | null })[];
     return rows.map((row) => ({
       ...toClaim(row),
       stationName: nameOf(row.station_id),
@@ -261,6 +261,7 @@ export class PledgeBook {
       reporterEstablished: row.paid_at === null && this.isEstablished(row.reporter),
       paidAt: row.paid_at,
       status: row.paid_at !== null ? 'paid' : now - row.created_at > CLAIM_PAY_WINDOW_S ? 'lapsed' : 'unpaid',
+      ...listMax(row.list_json),
     }));
   }
 }
@@ -279,4 +280,11 @@ function toClaim(row: ClaimRow): PublishedClaim {
     id: row.id, createdAt: row.created_at, pledgeId: row.pledge_id, reportId: row.report_id, pledger: row.pledger,
     reporter: row.reporter, stationId: row.station_id, sats: row.sats, ...(row.list ? { list: row.list } : {}),
   };
+}
+
+/** The most a watch list pays at one station, from the list as it was when the reward was won */
+function listMax(json: string | null): { listMaxSats?: number } {
+  if (!json) return {};
+  const max = (JSON.parse(json) as Event).tags.find((t) => t[0] === 'max')?.[1];
+  return max && /^\d+$/.test(max) ? { listMaxSats: Number(max) } : {};
 }

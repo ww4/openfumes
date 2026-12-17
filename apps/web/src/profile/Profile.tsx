@@ -1,3 +1,4 @@
+import type { Fuel } from '@openfumes/protocol';
 import type { ClaimView, PledgerRecord, ReporterView, StationView } from '@openfumes/scorer/views';
 import { VERIFIED_MIN_PEOPLE } from '@openfumes/scoring';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -9,6 +10,7 @@ import { MyPledges } from '../pledge/MyPledges.js';
 import { Person } from '../ui/Person.js';
 import { Verified } from '../ui/Verified.js';
 import { WalletSettings } from '../wallet/WalletSettings.js';
+import { WatchLists } from '../watch/WatchLists.js';
 import { About } from './About.js';
 import { Account } from './Account.js';
 import { AccountHelp } from './AccountHelp.js';
@@ -29,19 +31,25 @@ interface Props {
   onIdentity: (identity: Identity) => void;
   /** Opens a station on the map */
   onShowStation: (station: StationView) => void;
+  /** For watch lists: the fuel to show, the stations on the map and along a route, and reporting a price */
+  fuel?: Fuel;
+  mapStations?: StationView[];
+  routeStations?: StationView[];
+  onReport?: (station: StationView) => void;
 }
 
 const ABOUT = config.feedback || config.sourceUrl ? 'Feedback and about' : 'About';
 const MENU: [address: string, name: string, about: string][] = [
   ['#you/account', 'Account', 'Backup, other devices and Nostr'],
   ['#you/history', 'History', 'Prices you reported and rewards you won'],
+  ['#you/watch', 'Watch lists', 'Stations you keep an eye on, and rewards for them'],
   ['#you/payment', 'Payment', 'Getting paid, and paying for pledges'],
   ['#you/about', ABOUT, config.feedback || config.sourceUrl ? 'Tell us what works and what does not' : 'Data and source code'],
   ['#faq', 'Questions and answers', 'Privacy, points, rewards and more'],
 ];
 
 /** The You tab: a menu, and the pages behind it. */
-export function Profile({ identity, waiting, walletConnected, onWallet, onIdentity, onShowStation, children }: Props) {
+export function Profile({ identity, waiting, walletConnected, onWallet, onIdentity, onShowStation, fuel = 'regular', mapStations = [], routeStations = [], onReport = onShowStation, children }: Props) {
   const page = useYouPage();
   /** Goes up when a move has changed what this key holds */
   const [version, setVersion] = useState(0);
@@ -105,6 +113,13 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
         {standing && !standing.verified && standing.paid + standing.open > 0 && (
           <p className="muted">Pay {VERIFIED_MIN_PEOPLE} different people and your pledges earn a check mark that makes them stand out on the map.</p>
         )}
+      </Page>
+    );
+  }
+  if (page === 'watch') {
+    return (
+      <Page title="Watch lists">
+        <WatchLists identity={identity} fuel={fuel} mapStations={mapStations} routeStations={routeStations} walletConnected={walletConnected} onShowStation={onShowStation} onReport={onReport} />
       </Page>
     );
   }

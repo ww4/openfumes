@@ -156,3 +156,8 @@ export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
 export function getBounties(): Promise<Cached<StationView[]>> {
   return request('/v1/bounties');
 }
+
+/** The stations with these ids, in the same order, leaving out those the server does not know */
+export function getStationsById(ids: string[]): Promise<Cached<StationView[]>> {
+  return request('/v1/stations/by-id', { ids });
+}

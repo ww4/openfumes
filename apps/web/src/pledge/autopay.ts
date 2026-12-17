@@ -1,4 +1,4 @@
-import { parsePledge, parseReport } from '@openfumes/protocol';
+import { monthStart, parseBountyList, parsePledge, parseReport } from '@openfumes/protocol';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { AUTOPAY_DAILY_SATS } from '@openfumes/scoring';
 import { get, set } from 'idb-keyval';
@@ -51,6 +51,8 @@ const isAmount = (n: unknown): n is number => typeof n === 'number' && Number.is
 export interface AutoPayDeps {
   /** The pledge and the report as their authors signed them, where the relay has them. Throws when it does not answer. */
   findEvents: (ids: string[]) => Promise<Event[]>;
+  /** The newest version of a watch list with a reward, by its address, or null. Throws when no relay answers. */
+  findList: (address: string) => Promise<Event | null>;
   /** Every key of this person */
   ownKeys: () => Promise<ReadonlySet<string>>;
   pay: () => Promise<SettleOutcome>;
@@ -62,10 +64,11 @@ const SPENT = 'paid without asking';
 interface Spent { pledgeId: string; sats: number; at: number }
 
 /** After these the wallet has certainly paid nothing. */
-const NOT_PAID: ReadonlySet<SettleOutcome> = new Set(['no_address', 'address_unreachable', 'invoice_mismatch', 'pay_failed', 'other_device', 'server_unreachable']);
+const NOT_PAID: ReadonlySet<SettleOutcome> = new Set(['no_address', 'address_unreachable', 'invoice_mismatch', 'below_minimum', 'pay_failed', 'other_device', 'server_unreachable']);
 
 /** Pay a claim if the rule allows it without asking. Null when it is for the person to decide. */
 export async function autoPay(claim: ClaimView, rule: AutoPayRule, deps: AutoPayDeps): Promise<SettleOutcome | null> {
+  if (claim.list) return autoPayReward(claim, deps);
   if (!shouldAutoPay(rule, claim) || !(await isOwed(claim, deps))) return null;
   if (!(await reserve(claim, rule.dailySats, deps.now()))) return null;
   const outcome = await deps.pay();
@@ -114,5 +117,59 @@ function change(next: (spent: Spent[]) => Spent[]): Promise<void> {
   const work = async () => set(SPENT, next((await get<Spent[]>(SPENT)) ?? []));
   const run = last.then(async () => { await (navigator.locks ? navigator.locks.request('openfumes-spent', work) : work()); });
   last = run.catch(() => {});
+  return run;
+}
+
+const REWARDS = 'rewards paid without asking';
+interface RewardSpent { pledgeId: string; list: string; sats: number; at: number }
+
+/**
+ * Pay a reward from a watch list without asking, as turning the reward on agreed to, when the reporter is established
+ * and the list as its owner signed it covers it. This browser also keeps to the list's monthly cap by its own count, so
+ * that a server that got it wrong cannot spend more.
+ */
+async function autoPayReward(claim: ClaimView, deps: AutoPayDeps): Promise<SettleOutcome | null> {
+  if (!claim.reporterEstablished) return null;
+  const cap = await rewardCap(claim, deps);
+  if (cap === null) return null;
+  const now = deps.now();
+  let fits = false;
+  await changeRewards((spent) => {
+    const others = spent.filter((r) => r.at >= monthStart(now) - DAY_S * 31 && r.pledgeId !== claim.pledgeId);
+    const thisMonth = others.filter((r) => r.list === claim.list && r.at >= monthStart(now)).reduce((sum, r) => sum + r.sats, 0);
+    fits = thisMonth + claim.sats <= cap;
+    return fits ? [...others, { pledgeId: claim.pledgeId, list: claim.list!, sats: claim.sats, at: now }] : spent;
+  });
+  if (!fits) return null;
+  const outcome = await deps.pay();
+  if (NOT_PAID.has(outcome)) await changeRewards((spent) => spent.filter((r) => r.pledgeId !== claim.pledgeId));
+  return outcome;
+}
+
+/** The list's monthly cap, if the list as signed by this person pays this reward to someone who reported that price. */
+async function rewardCap(claim: ClaimView, deps: AutoPayDeps): Promise<number | null> {
+  try {
+    const [listEvent, events] = await Promise.all([deps.findList(claim.list!), deps.findEvents([claim.reportId])]);
+    const reportEvent = events.find((e) => e.id === claim.reportId);
+    if (!listEvent || !reportEvent) return null;
+    const [list, report] = [parseBountyList(listEvent), parseReport(reportEvent)];
+    if (!list.ok || !report.ok) return null;
+    const keys = await deps.ownKeys();
+    const { price } = claim;
+    const owed = keys.has(list.value.pubkey) && !keys.has(claim.reporter) && list.value.stations.includes(claim.stationId) &&
+      claim.sats <= list.value.maxSats && report.value.pubkey === claim.reporter && report.value.stationId === claim.stationId &&
+      report.value.prices.some((p) => p.fuel === price.fuel && p.payment === price.payment && p.mills === price.mills);
+    return owed ? list.value.capSats : null;
+  } catch (error) {
+    console.warn('Could not look up what a reward is for:', error);
+    return null;
+  }
+}
+
+let lastRewards: Promise<unknown> = Promise.resolve();
+function changeRewards(next: (spent: RewardSpent[]) => RewardSpent[]): Promise<void> {
+  const work = async () => set(REWARDS, next((await get<RewardSpent[]>(REWARDS)) ?? []));
+  const run = lastRewards.then(async () => { await (navigator.locks ? navigator.locks.request('openfumes-rewards', work) : work()); });
+  lastRewards = run.catch(() => {});
   return run;
 }

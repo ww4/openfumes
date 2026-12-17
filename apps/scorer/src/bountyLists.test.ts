@@ -29,8 +29,9 @@ function setup() {
   const scorer = new Scorer({ db, ctx, now: () => time, publish: async (t) => void published.push(finalizeEvent(t, ourKey)) });
   const api = buildApi({ scorer, db, stations: ctx.stations, reference, router: noRouter, now: () => time });
   const get = async (url: string) => (await api.inject(url)).json();
+  const post = async (url: string, payload: object) => (await api.inject({ method: 'POST', url, payload })).json();
   return {
-    scorer, get, setTime: (t: number) => { time = t; },
+    scorer, get, post, setTime: (t: number) => { time = t; },
     claims: () => published.filter((e) => e.kind === KIND_CLAIM).map((e) => { const c = parseClaim(e); if (!c.ok) throw new Error(c.error); return c.value; }),
     /** What lists offer at each station, as the map gets it */
     offered: async () => Object.fromEntries((await get('/v1/stations?bbox=-90,38,-89,39')).map((s: { id: string; autoSats?: number }) => [s.id, s.autoSats ?? 0])),
@@ -51,7 +52,7 @@ test('a station without a price for days gets a reward that rises each day, and 
   expect(claim).toMatchObject({ pledger: A, reporter: getPublicKey(keys.c), stationId: 'osm:node/1', sats: 91, list: `33669:${A}:commute` });
   expect(await s.offered()).toEqual({ 'osm:node/1': 0, 'osm:node/2': 121 });
   const [view] = await s.get(`/v1/claims?pledger=${A}`);
-  expect(view).toMatchObject({ id: claim!.id, list: `33669:${A}:commute`, sats: 91, status: 'unpaid' });
+  expect(view).toMatchObject({ id: claim!.id, list: `33669:${A}:commute`, sats: 91, status: 'unpaid', listMaxSats: 210 });
 
   // Won once for each time without a price
   await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 10 * DAY + 60, mills: 2799 }));
@@ -93,6 +94,13 @@ test('a newer list replaces the older one, and one with no stations is off', asy
   await s.scorer.handleEvent(listEvent(keys.a, { at: NOW + 62, d: 'a' }));
   await s.scorer.handleEvent(listEvent(keys.c, { at: NOW + 62, d: 'a' }));
   expect(await s.offered()).toEqual({ 'osm:node/1': 42, 'osm:node/2': 42 });
+});
+
+test('the stations of a list can be asked for by id', async () => {
+  const s = setup();
+  await s.scorer.handleEvent(listEvent(keys.a, { stations: ['osm:node/2'] }));
+  const api = await s.post('/v1/stations/by-id', { ids: ['osm:node/2', 'osm:node/9', 'nonsense'] });
+  expect(api.map((v: { id: string; autoSats?: number }) => [v.id, v.autoSats])).toEqual([['osm:node/2', 21]]);
 });
 
 test('a list outside the limits, or for another server, is ignored', async () => {

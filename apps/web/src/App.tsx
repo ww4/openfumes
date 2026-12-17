@@ -17,6 +17,8 @@ import { chargerMark, stationMark } from './map/marks.js';
 import { TruckBanner } from './map/TruckBanner.js';
 import { BountyBanner } from './map/BountyBanner.js';
 import { BountyList, byDistance } from './map/BountyList.js';
+import { useLists } from './watch/lists.js';
+import { WatchPicker } from './watch/WatchPicker.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
@@ -65,7 +67,7 @@ const BOUNTY_NEAR_M = 80_000;
 
 /** What the panel shows on top of the current tab */
 type Open =
-  | { kind: 'station' | 'pledge'; station: StationView }
+  | { kind: 'station' | 'pledge' | 'watch'; station: StationView }
   | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: Found }
   | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | null;
 
@@ -98,6 +100,7 @@ export function App() {
   const [bountyStations, setBountyStations] = useState<StationView[] | 'failed' | null>(null);
   /** Where the map was last asked to look */
   const [focus, setFocus] = useState<LonLat[] | null>(null);
+  const watchLists = useLists();
   const { owed, pay, resolve } = useOwedClaims(identity);
   const [backupPrompt, setBackupPrompt] = useState(false);
   const [loginEnded, setLoginEnded] = useState(false);
@@ -409,6 +412,8 @@ export function App() {
             now={unixNow}
             onReport={() => report(refreshed(open.station))}
             onPledge={() => setOpen({ kind: 'pledge', station: open.station })}
+            onWatch={() => setOpen({ kind: 'watch', station: open.station })}
+            watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
             onClose={() => setOpen(null)}
             facts={mine === null ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
           >
@@ -437,6 +442,18 @@ export function App() {
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
             <PledgeForm fuel={fuel} onSubmit={(terms) => pledge(open.station, terms)} onClose={() => showStation(open.station)} />
+          </section>
+        )}
+        {open?.kind === 'watch' && (
+          <section className="stack">
+            <header className="sheet-header">
+              <div>
+                <h2>Watch {open.station.name}</h2>
+                <Address station={open.station} />
+              </div>
+              <button type="button" className="link" onClick={() => showStation(open.station)}>Back</button>
+            </header>
+            <WatchPicker station={open.station} identity={identity} onClose={() => showStation(open.station)} />
           </section>
         )}
         {open?.kind === 'pick' && (
@@ -471,6 +488,10 @@ export function App() {
             onWallet={setWalletConnected}
             onIdentity={setIdentity}
             onShowStation={goToStation}
+            fuel={fuel}
+            mapStations={nearby}
+            routeStations={route && 'stations' in route ? route.stations : []}
+            onReport={(station) => { closeYouPage(); setTab('map'); report(station); }}
           >
             {owed.map(({ claim, outcome }) => (
               <ClaimPrompt

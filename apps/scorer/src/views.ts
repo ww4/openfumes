@@ -182,6 +182,11 @@ export interface ClaimView extends PublishedClaim {
   reporterEstablished: boolean;
   status: ClaimStatus;
   paidAt: number | null;
+  /**
+   * For a reward from a watch list: the most that list pays at one station. A reporter's wallet that takes no less than
+   * more than the reward may be paid up to this.
+   */
+  listMaxSats?: number;
 }
 
 /** What a person says about themselves on Nostr. Anyone can pick any name, so it proves nothing. */

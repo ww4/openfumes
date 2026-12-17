@@ -1,5 +1,5 @@
 import type { ClaimView } from '@openfumes/scorer/views';
-import { KIND_PLEDGE, KIND_REPORT, KIND_ZAP_REQUEST } from '@openfumes/protocol';
+import { KIND_BOUNTY_LIST, KIND_PLEDGE, KIND_REPORT, KIND_ZAP_REQUEST } from '@openfumes/protocol';
 import { config } from '../config.js';
 import { ownKeys, type Identity } from '../identity/identity.js';
 import { unixNow } from '../format.js';
@@ -52,6 +52,14 @@ export function payIfAllowed(identity: Identity, claim: ClaimView, rule: AutoPay
       const answers = await ask(config.relayUrls, { kinds: [KIND_PLEDGE, KIND_REPORT], ids });
       if (answers.length === 0) throw new Error('No relay answered');
       return answers.flatMap((a) => a.events);
+    },
+    findList: async (address) => {
+      const [, pubkey = '', ...rest] = address.split(':');
+      const d = rest.join(':');
+      const answers = await ask(config.relayUrls, { kinds: [KIND_BOUNTY_LIST], authors: [pubkey], '#d': [d] });
+      if (answers.length === 0) throw new Error('No relay answered');
+      const found = answers.flatMap((a) => a.events).filter((e) => e.pubkey === pubkey && e.tags.some((t) => t[0] === 'd' && t[1] === d));
+      return found.sort((a, b) => b.created_at - a.created_at)[0] ?? null;
     },
     ownKeys: async () => new Set([identity.pubkey, ...(await ownKeys())]),
     pay: () => payClaim(identity, claim),

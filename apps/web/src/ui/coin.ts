@@ -5,7 +5,13 @@ export const COIN_LOOKS = {
   gold: { rim: '#b86e00', face: '#ffc52e', shine: '#ffe9a3', bolt: '#8f4700' },
   grey: { rim: '#8b949e', face: '#d5dbe1', shine: '#eef2f6', bolt: '#6b7480' },
 };
-export type CoinLook = keyof typeof COIN_LOOKS;
+export type CoinLook = keyof typeof COIN_LOOKS | 'auto';
+
+/**
+ * A reward from someone's watch list, which rises a little each day until a driver reports a price. Only an outline, in
+ * bronze, so that it never passes for a pledge.
+ */
+export const AUTO_COIN = { color: '#b06f3c', r: 10.2, width: 2.4 };
 
 /** Circles from the back to the front, all centred on the coin. */
 export const COIN_RINGS = [

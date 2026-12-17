@@ -144,6 +144,19 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     return reply.send(found.slice(0, MAX_STATIONS).map((s) => view(s, pots)));
   });
 
+  // The stations on a watch list, wherever they are. Ids that are not known, or no longer, are left out.
+  api.post<{ Body: { ids: string[] } }>(
+    '/v1/stations/by-id',
+    { schema: { body: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', maxItems: MAX_STATIONS, items: { type: 'string', maxLength: 40 } } } } } },
+    (req): StationView[] => {
+      const pots = scorer.pots(now());
+      return req.body.ids.flatMap((id) => {
+        const station = isStationId(id) ? deps.stations.get(id) : undefined;
+        return station ? [view(station, pots)] : [];
+      });
+    },
+  );
+
   api.post<{ Body: { from: LonLat; to: LonLat; fuel: Fuel; has?: Facility[] } }>(
     '/v1/route',
     {

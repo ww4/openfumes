@@ -1,4 +1,4 @@
-import { buildPledgeTemplate, buildReportTemplate } from '@openfumes/protocol';
+import { bountyListAddress, buildBountyListTemplate, buildPledgeTemplate, buildReportTemplate } from '@openfumes/protocol';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { clear } from 'idb-keyval';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
@@ -25,7 +25,7 @@ function owed(sats = 500, key = me) {
 }
 
 function deps({ pledge, report }: ReturnType<typeof owed>, over: Partial<AutoPayDeps> = {}) {
-  return { findEvents: async () => [report, pledge], ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async () => 'paid' as const), now: () => NOW, ...over };
+  return { findEvents: async () => [report, pledge], findList: async () => null, ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async () => 'paid' as const), now: () => NOW, ...over };
 }
 
 beforeEach(async () => {
@@ -94,4 +94,41 @@ test('what was not paid does not count, and what may have been does', async () =
   expect(await autoPay(a.claim, ALLOW, deps(a, { pay: async () => 'pay_failed' }))).toBe('pay_failed');
   expect(await autoPay(b.claim, ALLOW, deps(b, { pay: async () => 'already_in_progress' }))).toBe('already_in_progress');
   expect(await autoPay(c.claim, ALLOW, deps(c))).toBeNull();
+});
+
+function reward(opts: { sats?: number; capSats?: number; stations?: string[]; established?: boolean } = {}) {
+  const { sats = 41, capSats = 100, stations = ['osm:node/1'], established = true } = opts;
+  const { report, claim } = owed(sats);
+  const list = finalizeEvent(buildBountyListTemplate({
+    d: 'commute', createdAt: NOW - 100, scorer: 'f'.repeat(64), stations: stations as never, startSats: 21, dailySats: 10, maxSats: 210, afterS: 3 * 86_400, capSats, since: NOW - 1e6,
+  }), me);
+  const pledgeId = Math.random().toString(16).slice(2).padEnd(64, '0');
+  return {
+    claim: { ...claim, pledgeId, list: bountyListAddress({ pubkey: getPublicKey(me), d: 'commute' }), listMaxSats: 210, reporterEstablished: established },
+    deps: { findEvents: async () => [report], findList: async () => list, ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async () => 'paid' as const), now: () => NOW },
+  };
+}
+
+test('a reward from a watch list is paid without asking to an established reporter, whatever the rule', async () => {
+  const r = reward();
+  expect(await autoPay(r.claim, DEFAULT_RULE, r.deps)).toBe('paid');
+  const fresh = reward({ established: false });
+  expect(await autoPay(fresh.claim, DEFAULT_RULE, fresh.deps)).toBeNull();
+});
+
+test('a reward the signed list does not cover is left to the person', async () => {
+  const gone = reward({ stations: ['osm:node/2'] });
+  expect(await autoPay(gone.claim, DEFAULT_RULE, gone.deps)).toBeNull();
+  const tooMuch = reward({ sats: 211 });
+  expect(await autoPay(tooMuch.claim, DEFAULT_RULE, tooMuch.deps)).toBeNull();
+  const missing = reward();
+  expect(await autoPay(missing.claim, DEFAULT_RULE, { ...missing.deps, findList: async () => null })).toBeNull();
+});
+
+test("this browser keeps to the list's monthly cap by its own count", async () => {
+  const [a, b, c] = [reward({ sats: 41 }), reward({ sats: 41 }), reward({ sats: 41 })];
+  expect(await autoPay(a.claim, DEFAULT_RULE, a.deps)).toBe('paid');
+  expect(await autoPay(b.claim, DEFAULT_RULE, b.deps)).toBe('paid');
+  expect(await autoPay(c.claim, DEFAULT_RULE, c.deps)).toBeNull();
+  expect(c.deps.pay).not.toHaveBeenCalled();
 });

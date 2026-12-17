@@ -15,7 +15,7 @@ export interface Mark {
   order: number;
   name: string;
   break: string;
-  coin: 'coin-gold' | 'coin-grey' | 'no-coin';
+  coin: 'coin-gold' | 'coin-grey' | 'coin-auto' | 'no-coin';
   pot: string;
   quietPot: string;
   price: string;
@@ -27,6 +27,7 @@ const NO_PRICE = '- - -';
 export function stationMark(s: StationView | RouteStation, fuel: Fuel): Mark {
   const price = bestPrice(s, fuel);
   const text = price ? formatPrice(price.mills) : '';
+  const auto = s.autoSats ?? 0;
   return {
     id: s.id,
     lat: s.lat,
@@ -36,11 +37,12 @@ export function stationMark(s: StationView | RouteStation, fuel: Fuel): Mark {
     order: price ? price.mills : s.verifiedSats > 0 ? 5e5 : s.name === UNNAMED ? 2e6 : 1e6,
     // The brand is what the sign says. The station's own name is on its sheet.
     name: s.brand ?? s.name,
-    // Sats from verified pledgers stand out. Others are shown small, and only where there is nothing better.
-    break: s.potSats > 0 ? '\n' : '',
-    coin: s.verifiedSats > 0 ? 'coin-gold' : s.potSats > 0 ? 'coin-grey' : 'no-coin',
+    // Sats from verified pledgers stand out. Others are shown small, and only where there is nothing better. Rewards from
+    // watch lists come last, as a small outline coin, so that real pledges stand out from them.
+    break: s.potSats > 0 || auto > 0 ? '\n' : '',
+    coin: s.verifiedSats > 0 ? 'coin-gold' : s.potSats > 0 ? 'coin-grey' : auto > 0 ? 'coin-auto' : 'no-coin',
     pot: s.verifiedSats > 0 ? ` ${s.verifiedSats.toLocaleString('en-US')}` : '',
-    quietPot: s.verifiedSats === 0 && s.potSats > 0 ? ` ${s.potSats.toLocaleString('en-US')}` : '',
+    quietPot: s.verifiedSats === 0 && s.potSats > 0 ? ` ${s.potSats.toLocaleString('en-US')}` : s.potSats === 0 && auto > 0 ? ` ${auto.toLocaleString('en-US')}` : '',
     price: price ? text.slice(0, -1) : NO_PRICE,
     tenths: text.slice(-1),
   };

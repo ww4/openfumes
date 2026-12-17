@@ -182,3 +182,25 @@ test('if the payment cannot be recorded first, it is not made', async () => {
   await expect(s.settle()).rejects.toThrow();
   expect(s.pay).not.toHaveBeenCalled();
 });
+
+describe('a wallet that takes no small payments', () => {
+  const strict = (minSats: number) => setup({
+    fetchJson: vi.fn(async (url: string) => {
+      if (url.includes('/.well-known/')) return { callback: 'https://wallet.example/pay', allowsNostr: true, nostrPubkey: 'e'.repeat(64), minSendable: minSats * 1000 };
+      return { pr: `invoice-1-${new URL(url).searchParams.get('amount')}` };
+    }),
+  });
+
+  test('gets a reward from a watch list rounded up, within the most the list pays', async () => {
+    const s = strict(100);
+    expect(await settleClaim({ ...claim, pledgeId: '1'.repeat(64), sats: 21, list: `33669:${'f'.repeat(64)}:x`, listMaxSats: 210 }, s.deps)).toBe('paid');
+    expect(s.pay).toHaveBeenCalledExactlyOnceWith('invoice-1-100000');
+  });
+
+  test('is not paid a pledge, or a reward it would take past the most', async () => {
+    const s = strict(100);
+    expect(await settleClaim({ ...claim, pledgeId: '2'.repeat(64), sats: 21 }, s.deps)).toBe('below_minimum');
+    expect(await settleClaim({ ...claim, pledgeId: '3'.repeat(64), sats: 21, list: `33669:${'f'.repeat(64)}:x`, listMaxSats: 50 }, s.deps)).toBe('below_minimum');
+    expect(s.pay).not.toHaveBeenCalled();
+  });
+});

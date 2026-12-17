@@ -13,6 +13,10 @@ interface Props {
   trucks?: boolean;
   onReport: () => void;
   onPledge: () => void;
+  /** Adds the station to a watch list, or takes it off one */
+  onWatch?: (() => void) | undefined;
+  /** Whether it is on one of this person's watch lists */
+  watched?: boolean;
   /** Asks for the station's name, when there is something to ask */
   children?: ReactNode;
   /** For correcting what the station has */
@@ -21,7 +25,7 @@ interface Props {
   now: () => number;
 }
 
-export function StationSheet({ station, trucks = false, onReport, onPledge, onClose, now, children, facts }: Props) {
+export function StationSheet({ station, trucks = false, onReport, onPledge, onWatch, watched = false, onClose, now, children, facts }: Props) {
   const prices = station.prices.filter((p) => p.freshness !== 'expired');
   return (
     <section className="stack" aria-label={station.name}>
@@ -72,6 +76,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onCl
       <button type="button" className="button" onClick={onReport}>Report prices</button>
       <div className="actions">
         <button type="button" className="button secondary" onClick={onPledge}>Pledge sats</button>
+        {onWatch && <button type="button" className="button secondary" aria-pressed={watched} onClick={onWatch}>{watched ? 'Watching' : 'Watch'}</button>}
         <a className="button secondary" href={directionsUrl(station.lat, station.lon, station.name)}>Directions</a>
       </div>
       <StationFacts station={station} trucks={trucks} editor={facts} />

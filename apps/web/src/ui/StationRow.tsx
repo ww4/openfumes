@@ -26,7 +26,7 @@ export function StationRow({ station, fuel, place, badge, onSelect, onReport }: 
         {station.verifiedSats > 0 ? (
           <Reward sats={station.verifiedSats} verified />
         ) : (
-          station.potSats > 0 && <Reward sats={station.potSats} verified={false} />
+          station.potSats > 0 ? <Reward sats={station.potSats} verified={false} /> : (station.autoSats ?? 0) > 0 && <Reward sats={station.autoSats!} verified={false} auto />
         )}
         {badge && <span className="badge-sign">{badge}</span>}
       </button>

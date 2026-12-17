@@ -22,7 +22,8 @@ export function BountyList({ bounties, here, isDevice, fuel, onSelect, onReport 
   if (bounties === null) return <p role="status">Finding rewards…</p>;
   if (bounties === 'failed') return <p>The server did not answer, so the rewards could not be found.</p>;
   const rows = byDistance(bounties, here).slice(0, MAX_ROWS);
-  const total = bounties.reduce((sum, s) => sum + s.potSats, 0);
+  const total = bounties.reduce((sum, s) => sum + s.potSats + (s.autoSats ?? 0), 0);
+  const fromLists = bounties.some((s) => (s.autoSats ?? 0) > 0);
   return (
     <section className="stack" aria-label="Rewards">
       <header className="sheet-header">
@@ -34,6 +35,7 @@ export function BountyList({ bounties, here, isDevice, fuel, onSelect, onReport 
         <p className="muted">
           {bounties.length === 1 ? 'One station has' : `${bounties.length.toLocaleString('en-US')} stations have`} {total.toLocaleString('en-US')} sats waiting
           for the first driver to report a price there. A gold coin means the person who pledged has a record of paying.
+          {fromLists && ' A bronze outline is a small reward from a watch list. It rises a little each day until someone reports a price.'}
         </p>
       )}
       <ol className="rows">

@@ -24,10 +24,18 @@ export function PotDetails({ station }: { station: StationView }) {
     return () => { current = false; };
   }, [station.id, station.pledgeCount, station.potSats]);
 
-  if (station.pledgeCount === 0) return null;
+  const auto = station.autoSats ?? 0;
+  const fromLists = auto > 0 && (
+    <p className="pot-total">
+      <Reward sats={auto} verified={false} auto />
+      <span>from watch lists, for any fuel. It rises a little each day until someone reports a price.</span>
+    </p>
+  );
+  if (station.pledgeCount === 0) return fromLists ? <div className="pot">{fromLists}</div> : null;
   const unverified = station.potSats - station.verifiedSats;
   return (
     <div className="pot">
+      {fromLists}
       <p className="pot-total">
         {station.verifiedSats > 0 && <Reward sats={station.verifiedSats} verified />}
         {unverified > 0 && <Reward sats={unverified} verified={false} />}

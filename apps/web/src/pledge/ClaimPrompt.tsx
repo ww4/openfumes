@@ -9,6 +9,7 @@ const MESSAGES: Partial<Record<SettleOutcome, string>> = {
   no_address: 'They have no Lightning address yet, so they cannot be paid. The claim stays open for them to add one.',
   address_unreachable: 'Their wallet service did not answer. Nothing was paid. Try again later.',
   invoice_mismatch: 'Their wallet service asked for a different amount, so nothing was paid.',
+  below_minimum: 'Their wallet takes no payment this small, so nothing was paid. The claim stays open.',
   pay_failed: 'Your wallet did not make the payment. Check its balance and spending limit, then try again.',
   server_unreachable: 'The server did not answer, so nothing was paid. Another device of yours might be paying this. Try again later.',
   already_in_progress: 'Waiting for your wallet to answer. Do not pay this another way.',
@@ -41,6 +42,7 @@ export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve,
   return (
     <section className="claim" aria-label={`Claim for ${sats}`}>
       <p><strong>Pay {sats} to <Person pubkey={claim.reporter} /></strong></p>
+      {claim.list && <p className="muted">A reward from one of your watch lists.</p>}
       <p>
         They reported {fuelWord(claim.price.fuel)} at <Price mills={claim.price.mills} /> at {claim.stationName}.{' '}
         {claim.confirmed ? 'A second person reported the same price.' : 'Nobody else has confirmed it yet.'}

@@ -34,8 +34,8 @@ async function show(answers: { claims?: ClaimView[]; reports?: PastReport[] | nu
 test('the menu leads to a page for each part, and back', async () => {
   await show({});
   const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
-  expect(links).toEqual(['#you/account', '#you/history', '#you/payment', '#you/about', '#faq']);
-  for (const [hash, title] of [['#you/account', 'Account'], ['#you/history', 'History'], ['#you/payment', 'Payment']] as const) {
+  expect(links).toEqual(['#you/account', '#you/history', '#you/watch', '#you/payment', '#you/about', '#faq']);
+  for (const [hash, title] of [['#you/account', 'Account'], ['#you/history', 'History'], ['#you/watch', 'Watch lists'], ['#you/payment', 'Payment']] as const) {
     await goTo(hash);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(title);
   }

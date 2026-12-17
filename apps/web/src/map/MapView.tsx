@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
 import type { Mark } from './marks.js';
 import { useDark } from '../theme.js';
-import { COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS, type CoinLook } from '../ui/coin.js';
+import { AUTO_COIN, COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS, type CoinLook } from '../ui/coin.js';
 
 export type Bbox = [west: number, south: number, east: number, north: number];
 
@@ -79,11 +79,24 @@ const COIN_RATIO = 3;
 
 /** The reward coin as a picture, `size` pixels wide. */
 function drawCoin(name: CoinLook, size: number): ImageData {
-  const look = COIN_LOOKS[name];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size * COIN_RATIO;
   const c = canvas.getContext('2d')!;
   c.scale(canvas.width / COIN_BOX, canvas.width / COIN_BOX);
+  if (name === 'auto') {
+    c.beginPath();
+    c.arc(COIN_BOX / 2, COIN_BOX / 2, AUTO_COIN.r, 0, 2 * Math.PI);
+    c.lineWidth = AUTO_COIN.width;
+    c.strokeStyle = AUTO_COIN.color;
+    c.stroke();
+    c.beginPath();
+    COIN_BOLT.forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath();
+    c.fillStyle = AUTO_COIN.color;
+    c.fill();
+    return c.getImageData(0, 0, canvas.width, canvas.height);
+  }
+  const look = COIN_LOOKS[name];
   for (const { r, part } of COIN_RINGS) {
     c.beginPath();
     c.arc(COIN_BOX / 2, COIN_BOX / 2, r, 0, 2 * Math.PI);
@@ -171,6 +184,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       }
       m.addImage('coin-gold', drawCoin('gold', 20), { pixelRatio: COIN_RATIO });
       m.addImage('coin-grey', drawCoin('grey', 14), { pixelRatio: COIN_RATIO });
+      m.addImage('coin-auto', drawCoin('auto', 12), { pixelRatio: COIN_RATIO });
       m.addImage('no-coin', new ImageData(1, 1));
       m.addSource('route', { type: 'geojson', data: EMPTY });
       m.addSource('stations', { type: 'geojson', data: EMPTY });
