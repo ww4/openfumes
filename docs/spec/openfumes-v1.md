@@ -299,6 +299,41 @@ A pledge is paid at most once.
 
 Another app that pays claims has to do the same.
 
+### Kind 33669: watch list with a reward
+
+A watch list is a set of stations someone keeps an eye on. The app keeps lists on the device. Only a list whose owner turns on a reward is sent, as this event, signed by the owner. It is addressable: a newer event with the same `d` tag replaces the one before, and one with no stations turns the reward off. The list's name is never in it.
+
+```json
+{
+  "kind": 33669,
+  "content": "",
+  "tags": [
+    ["d", "<random id the app picks>"],
+    ["p", "<scorer pubkey>", "", "scorer"],
+    ["i", "osm:node:123456789"],
+    ["i", "osm:way:2345"],
+    ["k", "osm"],
+    ["amount", "21"],
+    ["daily", "10"],
+    ["max", "210"],
+    ["after", "259200"],
+    ["cap", "2100"],
+    ["since", "1797454800"],
+    ["t", "openfumes"]
+  ]
+}
+```
+
+At time `t`, a station on the list offers `min(max, amount + daily × whole days since start)`, where start is the later of `since` and the station's newest price plus `after` seconds. A station that never had a price starts at `since`. The first accepted report of a fuel for cars or trucks (not DEF, kerosene or propane) that is not the owner's wins what is offered at the report's `created_at`, and the scorer issues a claim for it (kind 3663) with `["a", "33669:<owner pubkey>:<d>", "", "list"]` beside the `pledge` tag. The `pledge` tag then holds the SHA-256 of `<list address>|<station id>|<id of the report with the station's newest price, or "none">`, which stays the same for as long as the station goes without a price, so a list pays once for each such time. The app pays and remembers it the same way as a pledge.
+
+All of a list's claims in one calendar month (UTC), paid or not, add up to no more than `cap`; the last may be cut short to fit. Once the cap is reached, the list's stations show no reward until the month ends.
+
+Limits: 500 stations, `amount` at least 1, `max` at least `amount` and at most 5,000, `daily` at most 5,000, `after` from 1 to 30 days, `cap` from 1 to 1,000,000, and 20 lists with stations per person. A list outside them is ignored. Like a pledge, the one `p` tag must name this relay's scorer.
+
+The owner's app pays a list's claim without asking when the reporter is established (see Rules above), the newest list on the relay still covers the station and the amount, and its own count of this month's payments stays under `cap`. It asks about the rest. When the reporter's wallet takes no less than more than the claim, it may pay up to `max`, and a receipt for more than the claim still marks a list's claim paid.
+
+The relay keeps these events, and the scorer does not copy them to public relays.
+
 ## Anonymous reports
 
 Every report is public and names a station and a time, so the reports of one key say where that key's owner goes. Someone can report under a key that the app made and that is not their Nostr account, but those reports can still be linked to each other. An anonymous report cannot: it is signed with a key that is used once.
