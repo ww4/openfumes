@@ -87,3 +87,13 @@ export const VERIFIED_MIN_SHARE = 0.9;
 export const AUTOPAY_MIN_POINTS = 100;
 /** and by default it then pays at most this much in any 24 hours */
 export const AUTOPAY_DAILY_SATS = 1000;
+
+/** Limits on lists with automatic rewards, so that one event cannot make the scorer do unbounded work */
+export const BOUNTY_LIST_MAX_STATIONS = 500;
+/** How many lists with rewards one person can have on at once */
+export const BOUNTY_LISTS_PER_PERSON = 20;
+/** No station gets more than this from one list, which is far less than a pledge may be: these are thank-yous */
+export const BOUNTY_MAX_SATS = 5000;
+export const BOUNTY_MIN_AFTER_S = 86_400; // 1 day
+export const BOUNTY_MAX_AFTER_S = 2_592_000; // 30 days
+export const BOUNTY_MAX_CAP_SATS = 1_000_000;

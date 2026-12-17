@@ -77,7 +77,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     }
   }
 
-  type Pots = ReturnType<typeof scorer.pledges.pots>;
+  type Pots = ReturnType<typeof scorer.pots>;
   function view(station: Station, pots: Pots): StationView {
     const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address } = station;
     const { facilities, suggestions: facilitySuggestions } = scorer.facilities(id);
@@ -99,7 +99,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       ...(Object.keys(facilities).length > 0 && { facilities }), ...(facilitySuggestions.length > 0 && { facilitySuggestions }),
       ...(phone && { phone }), ...(hours && { hours }), ...(address && { address }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }),
     };
-    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0 };
+    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}) };
   }
 
   /**
@@ -133,7 +133,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     if (typeof box === 'string') return reply.code(400).send({ message: box });
     const has = req.query.has ? req.query.has.split(',') : [];
     if (!has.every(isFacility)) return reply.code(400).send({ message: `has must be one or more of ${FACILITIES.join(', ')}` });
-    const pots = scorer.pledges.pots(now());
+    const pots = scorer.pots(now());
     const found = stationsIn(box, has, pots);
     if (found.length > MAX_STATIONS) {
       // Keep the ones with reports, then the ones nearest the middle.
@@ -159,7 +159,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       const { from, to, fuel, has = [] } = req.body;
       const route = await findRoute(from, to, reply);
       if (!route) return reply;
-      const pots = scorer.pledges.pots(now());
+      const pots = scorer.pots(now());
       const nearby = stationsIn(corridorBox(route.line, CORRIDOR_M), has, pots);
       const stations: RouteStation[] = stationsAlongRoute(route.line, nearby, CORRIDOR_M).map(
         ({ station, alongM, offsetM }) => ({ ...view(station, pots), alongM, offsetM, cheapest: false }),
@@ -249,7 +249,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     if (station && !pledger && isStationId(station)) found = scorer.pledges.openAt(station, time);
     else if (pledger && !station && new RegExp(PUBKEY).test(pledger)) found = scorer.pledges.openBy(pledger, time);
     else return reply.code(400).send({ statusCode: 400, message: 'Give a station id or a pledger key' });
-    const pots = scorer.pledges.pots(time);
+    const pots = scorer.pots(time);
     const stationOf = (id: StationId) => {
       const known = deps.stations.get(id);
       return known ? view(known, pots) : null;
@@ -259,9 +259,9 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       .sort((a, b) => Number(b.record.verified) - Number(a.record.verified)); // otherwise in the order found
   });
 
-  // Every station with sats waiting, wherever it is, for people who go looking for them. Verified sats first.
+  // Every station with sats waiting, wherever it is, for people who go looking for them. Verified sats first, automatic rewards last.
   api.get('/v1/bounties', (): StationView[] => {
-    const pots = scorer.pledges.pots(now());
+    const pots = scorer.pots(now());
     const found: Station[] = [];
     for (const id of pots.keys()) {
       const station = deps.stations.get(id);
@@ -269,7 +269,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     }
     return found
       .map((s) => view(s, pots))
-      .sort((a, b) => b.verifiedSats - a.verifiedSats || b.potSats - a.potSats)
+      .sort((a, b) => b.verifiedSats - a.verifiedSats || b.potSats - a.potSats || (b.autoSats ?? 0) - (a.autoSats ?? 0))
       .slice(0, MAX_STATIONS);
   });
 

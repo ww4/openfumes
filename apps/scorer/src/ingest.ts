@@ -1,5 +1,5 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, FACILITIES, buildStationPriceTemplate, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
+  buildClaimTemplate, buildPointsTemplate, FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
   type ChargePoints, type Charger, type ChargerId, type Facilities, type Facility, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
@@ -7,6 +7,7 @@ import {
   type ApplyResult, type CurrentCost, type ScoringContext, type ScoringState, type StationFacilities, type StationNaming,
 } from '@openfumes/scoring';
 import { verifiedSymbol, verifyEvent, type Event, type EventTemplate } from 'nostr-tools/pure';
+import { BountyBook, type BountyOffer, type LastPrice } from './bountyLists.js';
 import { ChargeBook, isReportable } from './charging.js';
 import type { Db } from './db.js';
 import { FacilityBook } from './facilities.js';
@@ -54,12 +55,13 @@ interface Ingested {
 export class Scorer {
   readonly #deps: ScorerDeps;
   readonly pledges: PledgeBook;
+  readonly bounties: BountyBook;
   readonly moves: MoveBook;
   readonly names: NameBook;
   readonly charges: ChargeBook;
   readonly facilityReports: FacilityBook;
   readonly passes: PassBook;
-  readonly #store: (event: Event, report: Report, result: ApplyResult) => PublishedClaim[];
+  readonly #store: (event: Event, report: Report, result: ApplyResult, offers: BountyOffer[]) => PublishedClaim[];
   readonly #exists: (id: string) => boolean;
   readonly #isBlocked: (event: Event) => boolean;
   #state: ScoringState = emptyState();
@@ -83,6 +85,7 @@ export class Scorer {
     };
     const { db } = deps;
     this.pledges = new PledgeBook(db, deps.ctx, renamed);
+    this.bounties = new BountyBook(db, deps.ctx);
     this.moves = new MoveBook(db);
     this.names = new NameBook(db);
     this.charges = new ChargeBook(db);
@@ -93,13 +96,13 @@ export class Scorer {
     const award = db.prepare(
       'INSERT INTO awards (pubkey, report_id, station_id, fuel, payment, points, reason) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
-    this.#store = db.transaction((event: Event, r: Report, result: ApplyResult) => {
+    this.#store = db.transaction((event: Event, r: Report, result: ApplyResult, offers: BountyOffer[]) => {
       report.run(r.id, r.pubkey, r.createdAt, JSON.stringify(event), r.pass ? 1 : 0);
       for (const l of result.accepted) line.run(r.id, l.fuel, l.payment, 1, null);
       for (const { line: l, reason } of result.rejected) line.run(r.id, l.fuel, l.payment, 0, reason);
       for (const a of result.awards) award.run(a.pubkey, a.reportId, a.stationId, a.fuel, a.payment, a.points, a.reason);
       // A pledge is paid to someone, and this is from nobody.
-      return r.pass ? [] : this.pledges.claim(r, result.accepted, result.station);
+      return r.pass ? [] : this.pledges.claim(r, result.accepted, result.station, offers);
     });
     const exists = db.prepare('SELECT 1 FROM reports WHERE id = ?');
     this.#exists = (id) => exists.get(id) !== undefined;
@@ -161,7 +164,7 @@ export class Scorer {
     othersBefore(Infinity);
   }
 
-  /** Handle an event that just arrived: a report, a station's name, what it has, a charging price, a pledge, a deletion, half of an account move or a zap receipt. */
+  /** Handle an event that just arrived: a report, a station's name, what it has, a charging price, a pledge, a list with rewards, a deletion, half of an account move or a zap receipt. */
   async handleEvent(event: Event): Promise<IngestOutcome> {
     const ingested = this.#tryIngest(event, true);
     await this.#publishResults(ingested);
@@ -251,6 +254,23 @@ export class Scorer {
 
   station(id: StationId): StationState | null {
     return stationState(this.#state, id);
+  }
+
+  /** The newest price at a station, of any fuel, or null when it has none */
+  lastPrice(id: StationId): LastPrice {
+    let last: LastPrice = null;
+    for (const p of this.station(id)?.prices ?? []) if (!last || p.createdAt > last.at) last = { at: p.createdAt, reportId: p.reportId };
+    return last;
+  }
+
+  /** Sats waiting at each station: open pledges, and what lists with automatic rewards offer now */
+  pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number; autoSats: number }> {
+    const pots = new Map([...this.pledges.pots(now)].map(([id, pot]) => [id, { ...pot, autoSats: 0 }]));
+    for (const [id, autoSats] of this.bounties.offeredEverywhere(now, (station) => this.lastPrice(station)?.at ?? null)) {
+      if (this.#isGone(id)) continue;
+      pots.set(id, { ...(pots.get(id) ?? { sats: 0, verifiedSats: 0, count: 0 }), autoSats });
+    }
+    return pots;
   }
 
   /** What a station is called, with what drivers say when OpenStreetMap does not know. */
@@ -347,13 +367,17 @@ export class Scorer {
     if (this.#isBlocked(event)) return { outcome: 'blocked' };
     if (event.kind === KIND_DELETION) return { outcome: this.pledges.cancel(event, (key) => this.currentKey(key)) ? 'processed' : 'invalid' };
     if (event.kind === KIND_ZAP_RECEIPT) return { outcome: this.#keepReceipt(event) ? 'processed' : 'invalid' };
-    if (this.#exists(event.id) || this.pledges.has(event.id) || this.names.has(event.id) || this.charges.has(event.id) || this.facilityReports.has(event.id)) return { outcome: 'duplicate' };
+    if (this.#exists(event.id) || this.pledges.has(event.id) || this.bounties.has(event.id) || this.names.has(event.id) || this.charges.has(event.id) || this.facilityReports.has(event.id)) return { outcome: 'duplicate' };
 
     const ahead = event.created_at - this.#deps.now();
     const badClock = ahead > MAX_CLOCK_DIFFERENCE_S || (live && ahead < -MAX_CLOCK_DIFFERENCE_S);
     if (event.kind === KIND_PLEDGE) {
       if (badClock) return { outcome: 'dropped_clock' };
       return { outcome: this.pledges.add(event, this.currentKey(event.pubkey)) ? 'processed' : 'invalid' };
+    }
+    if (event.kind === KIND_BOUNTY_LIST) {
+      if (badClock) return { outcome: 'dropped_clock' };
+      return { outcome: this.bounties.add(event, this.currentKey(event.pubkey)) ? 'processed' : 'invalid' };
     }
     if (event.kind === KIND_MOVE) {
       if (badClock) return { outcome: 'dropped_clock' };
@@ -369,8 +393,10 @@ export class Scorer {
     const { pass, pubkey, createdAt } = report;
     if (pass && !this.passes.isGenuine(pass, pubkey, createdAt)) return { outcome: 'invalid' };
 
+    // What lists offered just before this report, going by the price it may replace
+    const offers = pass ? [] : this.bounties.offers(report.stationId, this.lastPrice(report.stationId), report.createdAt, (key) => this.currentKey(key));
     const result = applyReport(this.#state, report, this.#deps.ctx);
-    const claims = this.#store(event, { ...report, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result);
+    const claims = this.#store(event, { ...report, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result, offers);
     this.#state = result.state;
     return { outcome: 'processed', createdAt: report.createdAt, result, awards: result.awards, claims };
   }

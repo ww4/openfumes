@@ -69,6 +69,8 @@ export interface StationView {
   /** The part of it promised by verified pledgers */
   verifiedSats: number;
   pledgeCount: number;
+  /** Sats that lists with automatic rewards offer now for a price here. Left out when none do. */
+  autoSats?: number;
 }
 
 export interface RouteStation extends StationView {

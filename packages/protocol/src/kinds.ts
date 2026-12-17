@@ -14,6 +14,8 @@ export const KIND_CHARGE_REPORT = 3666;
 export const KIND_FACILITIES = 3667;
 /** The scorer's word that it accepted these events. Addressable, so that a newer list replaces one with the same d tag. */
 export const KIND_COPIED = 33668;
+/** Stations whose owner pays a small reward, rising each day, for a price after some days without one. Addressable by the d tag. */
+export const KIND_BOUNTY_LIST = 33669;
 /** Defined by NIP-09 and NIP-57 */
 export const KIND_DELETION = 5;
 export const KIND_ZAP_REQUEST = 9734;

@@ -166,9 +166,30 @@ export function openDb(path: string): Db {
       PRIMARY KEY (region, fuel, valid_from)
     );
   `);
+  db.exec(`
+    -- The newest event of each list with automatic rewards. owner is the key its author used when it came, after moves.
+    CREATE TABLE IF NOT EXISTS bounty_lists (
+      address TEXT PRIMARY KEY,
+      id TEXT NOT NULL UNIQUE,
+      owner TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      stations INTEGER NOT NULL,
+      json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS bounty_lists_by_owner ON bounty_lists (owner);
+    CREATE TABLE IF NOT EXISTS bounty_list_stations (
+      address TEXT NOT NULL REFERENCES bounty_lists (address) ON DELETE CASCADE,
+      station_id TEXT NOT NULL,
+      PRIMARY KEY (address, station_id)
+    );
+    CREATE INDEX IF NOT EXISTS bounty_list_stations_by_station ON bounty_list_stations (station_id);
+  `);
   // Filled at every start from the operator's list. See blocked.ts
   db.exec('CREATE TEMP TABLE IF NOT EXISTS blocked (id TEXT PRIMARY KEY) WITHOUT ROWID');
   const columns = db.pragma('table_info(reports)') as { name: string }[];
   if (!columns.some((c) => c.name === 'anonymous')) db.exec('ALTER TABLE reports ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0');
+  // A row for each automatic reward that was won, standing in for a pledge, names the list it came from.
+  const pledgeColumns = db.pragma('table_info(pledges)') as { name: string }[];
+  if (!pledgeColumns.some((c) => c.name === 'list')) db.exec('ALTER TABLE pledges ADD COLUMN list TEXT');
   return db;
 }

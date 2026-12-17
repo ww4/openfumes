@@ -1,3 +1,4 @@
+export * from './bountyList.js';
 export * from './charger.js';
 export * from './chargeReport.js';
 export * from './claim.js';

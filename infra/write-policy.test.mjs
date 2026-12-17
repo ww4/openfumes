@@ -69,6 +69,13 @@ test('a pledge must name the scorer of this relay, so that no other server picks
   assert.equal(action(request(3662, { event: { tags: [] }, request: { sourceType: 'Import' } })), 'accept');
 });
 
+test('a list with rewards must name the scorer too, and have the right date', () => {
+  const list = (tags, created_at = NOW) => decide(request(33669, { event: { tags, created_at } }), SCORER);
+  assert.equal(list([['d', 'x'], ['p', SCORER, '', 'scorer']]).action, 'accept');
+  assert.match(list([['d', 'x'], ['p', 'e'.repeat(64), '', 'scorer']]).msg, /list names another server/);
+  assert.match(list([['d', 'x'], ['p', SCORER, '', 'scorer']], NOW + 3600).msg, /Check your clock/);
+});
+
 test('a zap request is taken only when it pays a claim', () => {
   assert.equal(action(request(9734, { event: { tags: [['k', '3663']] } })), 'accept');
   assert.equal(action(request(9734, { event: { tags: [['k', '1']] } })), 'reject');

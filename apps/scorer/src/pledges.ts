@@ -1,6 +1,7 @@
-import { buildClaimTemplate, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
-import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, judgePledge, matchPledges, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
+import { buildClaimTemplate, type Claim, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
+import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, isForEngines, judgePledge, matchPledges, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
 import { getEventHash, type Event } from 'nostr-tools/pure';
+import type { BountyOffer } from './bountyLists.js';
 import type { Db } from './db.js';
 import type { ClaimView, PledgerRecord } from './views.js';
 
@@ -37,6 +38,8 @@ interface ClaimRow {
   mills: number;
   confirmed: number;
   paid_at: number | null;
+  /** From pledges.list: the list with automatic rewards it came from, if it did */
+  list: string | null;
 }
 
 /** SQL for whether someone had reports by name accepted on enough days, far enough apart */
@@ -85,21 +88,38 @@ export class PledgeBook {
     return parsed.value.ids.map((id) => cancel.run(id, currentKey(parsed.value.pubkey)).changes).some((changes) => changes > 0);
   }
 
-  /** Record the claims a report wins. Call it in the transaction that stores the report, with the station's new state. */
-  claim(report: Report, accepted: PriceLine[], station: StationState | null): PublishedClaim[] {
+  /**
+   * Record the claims a report wins. Call it in the transaction that stores the report, with the station's new state and
+   * what lists with automatic rewards offered there just before it.
+   */
+  claim(report: Report, accepted: PriceLine[], station: StationState | null, offers: BountyOffer[] = []): PublishedClaim[] {
     if (accepted.length === 0 || report.pubkey === this.#ctx.scorerPubkey) return [];
     const open = this.#db.prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND ${COUNTS} ORDER BY seq`).all(report.stationId) as PledgeRow[];
+    // Each reward won is stored as a pledge that was claimed at once, so that it is paid, counted and shown like one.
+    const won = isForEngines(accepted) ? offers.filter((o) => o.owner !== report.pubkey) : [];
+    const addWon = this.#db.prepare(
+      "INSERT INTO pledges (id, pubkey, station_id, fuel, sats, created_at, expires_at, status, json, list) VALUES (?, ?, ?, NULL, ?, ?, ?, 'claimed', ?, ?)",
+    );
+    for (const o of won) addWon.run(o.bountyId, o.owner, report.stationId, o.sats, report.createdAt, report.createdAt + 1, o.json, o.address);
+    const bounties: Pledge[] = won.map((o) => ({
+      id: o.bountyId, pubkey: o.owner, createdAt: report.observedAt - 1, stationId: report.stationId, geohash: '',
+      scorer: this.#ctx.scorerPubkey, fuel: null, sats: o.sats, expiresAt: report.createdAt + 1, note: '',
+    }));
+    const listOf = new Map(won.map((o) => [o.bountyId, o.address]));
     const insert = this.#db.prepare(
       'INSERT INTO claims (id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, fuel, payment, mills, confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
     const fuelOf = new Map(open.map((p) => [p.id, p.fuel]));
     const close = this.#db.prepare("UPDATE pledges SET status = 'claimed' WHERE id = ?");
-    return matchPledges(open.map(toPledge), report, accepted).map((claim) => {
+    return matchPledges([...open.map(toPledge), ...bounties], report, accepted).map((matched) => {
+      const list = listOf.get(matched.pledgeId);
+      const claim: Claim = list ? { ...matched, list } : matched;
       // The event is signed later, but its id does not depend on the signature.
       const createdAt = report.createdAt;
       const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, RULES_VERSION), pubkey: this.#ctx.scorerPubkey });
       const wanted = fuelOf.get(claim.pledgeId) ?? null;
-      const line = accepted.find((l) => wanted === null || l.fuel === wanted)!; // matchPledges found one
+      // A pledge or reward for any fuel is for what goes in a car or truck.
+      const line = accepted.find((l) => (wanted === null ? isForEngines([l]) : l.fuel === wanted))!; // matchPledges found one
       const confirmed = station?.prices.some(
         (p) => p.reportId === report.id && p.fuel === line.fuel && p.payment === line.payment && p.status === 'confirmed',
       );
@@ -113,7 +133,7 @@ export class PledgeBook {
   }
 
   findClaim(id: string): (PublishedClaim & { paidAt: number | null }) | null {
-    const row = this.#db.prepare('SELECT * FROM claims WHERE id = ?').get(id) as ClaimRow | undefined;
+    const row = this.#db.prepare('SELECT c.*, p.list FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE c.id = ?').get(id) as ClaimRow | undefined;
     return row ? { ...toClaim(row), paidAt: row.paid_at } : null;
   }
 
@@ -229,7 +249,7 @@ export class PledgeBook {
           SELECT 1 FROM awards a
           WHERE a.report_id = c.report_id AND a.reason = 'confirmed_bonus' AND a.fuel = c.fuel AND a.payment = c.payment
         ) AS confirmed
-        FROM claims c WHERE c.${side} = ? AND c.reporter <> c.pledger AND ${CLAIM_COUNTS} ORDER BY c.seq DESC LIMIT 200`)
+        , p.list FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE c.${side} = ? AND c.reporter <> c.pledger AND ${CLAIM_COUNTS} ORDER BY c.seq DESC LIMIT 200`)
       .all(pubkey) as ClaimRow[];
     return rows.map((row) => ({
       ...toClaim(row),
@@ -257,6 +277,6 @@ function toPledge(row: PledgeRow): Pledge {
 function toClaim(row: ClaimRow): PublishedClaim {
   return {
     id: row.id, createdAt: row.created_at, pledgeId: row.pledge_id, reportId: row.report_id, pledger: row.pledger,
-    reporter: row.reporter, stationId: row.station_id, sats: row.sats,
+    reporter: row.reporter, stationId: row.station_id, sats: row.sats, ...(row.list ? { list: row.list } : {}),
   };
 }

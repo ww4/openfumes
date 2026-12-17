@@ -5,10 +5,10 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-/** Reports, pledges, station names, facilities, charging prices and account moves, which anyone may send if the date is right */
-const DATED_KINDS = new Set([3660, 3662, 3664, 3665, 3666, 3667]);
-/** A promise to pay whoever the scorer says won */
-const PLEDGE = 3662;
+/** Reports, pledges, station names, facilities, charging prices, account moves and lists with rewards, which anyone may send if the date is right */
+const DATED_KINDS = new Set([3660, 3662, 3664, 3665, 3666, 3667, 33669]);
+/** Promises to pay whoever the scorer says won: a pledge, and a list with automatic rewards */
+const NAMES_SCORER = new Set([3662, 33669]);
 /** Says that a pledger is about to pay a claim (kind 3663), so that their other devices do not pay it too */
 const ZAP_REQUEST = 9734;
 const CLAIM = '3663';
@@ -40,9 +40,9 @@ export function decide({ event, receivedAt, sourceType }, scorerPubkey, blocked 
     if (LIVE_SOURCES.has(sourceType) && difference > MAX_CLOCK_DIFFERENCE_S) {
       return reject('invalid: the date is more than 10 minutes off. Check your clock');
     }
-    const judges = event.kind === PLEDGE ? event.tags.filter((t) => t[0] === 'p') : null;
+    const judges = NAMES_SCORER.has(event.kind) ? event.tags.filter((t) => t[0] === 'p') : null;
     if (judges && LIVE_SOURCES.has(sourceType) && (judges.length !== 1 || judges[0][1] !== scorerPubkey)) {
-      return reject(judges.length === 0 ? OUT_OF_DATE : 'blocked: this pledge names another server');
+      return reject(judges.length === 0 ? OUT_OF_DATE : event.kind === 3662 ? 'blocked: this pledge names another server' : 'blocked: this list names another server');
     }
   } else if (event.kind === ZAP_REQUEST) {
     if (!event.tags.some((t) => t[0] === 'k' && t[1] === CLAIM)) return reject('blocked: this relay only takes fuel price events');

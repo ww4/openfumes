@@ -14,10 +14,13 @@ export function validateZapReceipt(receipt: Event, claim: PublishedClaim, provid
   if (!description || !bolt11 || value(receipt, 'p') !== claim.reporter) return false;
 
   let request: Event;
+  let paid: number;
   try {
     if (validateZapRequest(description) !== null) return false; // also checks the signature
     request = JSON.parse(description) as Event;
-    if (getSatoshisAmountFromBolt11(bolt11) !== claim.sats) return false;
+    // A reward from a list may be paid with more, up to what the reporter's wallet takes at least.
+    paid = getSatoshisAmountFromBolt11(bolt11);
+    if (claim.list ? paid < claim.sats : paid !== claim.sats) return false;
   } catch {
     return false;
   }
@@ -25,7 +28,7 @@ export function validateZapReceipt(receipt: Event, claim: PublishedClaim, provid
   return (
     value(request, 'e') === claim.id &&
     value(request, 'p') === claim.reporter &&
-    (amount === undefined || amount === String(claim.sats * 1000))
+    (amount === undefined || amount === String(paid * 1000))
   );
 }
 

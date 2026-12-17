@@ -1,5 +1,5 @@
-import type { Claim, Pledge, PriceLine, Report } from '@openfumes/protocol';
-import { PLEDGE_MAX_SATS, PLEDGE_MAX_TTL_S, PLEDGE_MIN_SATS } from './constants.js';
+import type { BountyList, Claim, Pledge, PriceLine, Report } from '@openfumes/protocol';
+import { BOUNTY_LIST_MAX_STATIONS, BOUNTY_MAX_AFTER_S, BOUNTY_MAX_CAP_SATS, BOUNTY_MAX_SATS, BOUNTY_MIN_AFTER_S, PLEDGE_MAX_SATS, PLEDGE_MAX_TTL_S, PLEDGE_MIN_SATS } from './constants.js';
 import type { ScoringContext } from './types.js';
 
 const NOT_FOR_ENGINES: readonly string[] = ['def', 'kerosene', 'propane'];
@@ -39,3 +39,18 @@ export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine
       pledgeId: p.id, reportId: report.id, pledger: p.pubkey, reporter: report.pubkey, stationId: p.stationId, sats: p.sats,
     }));
 }
+
+export type BountyListRejection = 'other_scorer' | 'too_many_stations' | 'amount' | 'after' | 'cap';
+
+/** The first reason to ignore a list with automatic rewards, or null if it counts. Unknown stations are simply never paid for. */
+export function judgeBountyList(l: BountyList, ctx: ScoringContext): BountyListRejection | null {
+  if (l.scorer !== ctx.scorerPubkey) return 'other_scorer';
+  if (l.stations.length > BOUNTY_LIST_MAX_STATIONS) return 'too_many_stations';
+  if (l.startSats < 1 || l.maxSats < l.startSats || l.maxSats > BOUNTY_MAX_SATS || l.dailySats > BOUNTY_MAX_SATS) return 'amount';
+  if (l.afterS < BOUNTY_MIN_AFTER_S || l.afterS > BOUNTY_MAX_AFTER_S) return 'after';
+  if (l.capSats < 1 || l.capSats > BOUNTY_MAX_CAP_SATS) return 'cap';
+  return null;
+}
+
+/** Whether a report has a price that a reward for any fuel is for */
+export const isForEngines = (accepted: PriceLine[]): boolean => accepted.some((line) => !NOT_FOR_ENGINES.includes(line.fuel));
