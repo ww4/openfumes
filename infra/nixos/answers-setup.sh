@@ -22,4 +22,4 @@ systemctl restart openfumes-admin
 sleep 2
 systemctl is-active -q openfumes-admin || refuse "the admin page did not start. See: journalctl -u openfumes-admin -n 20"
 systemctl start --no-block openfumes-answers
-echo "OK the admin page has a link to the replies now. It looks for questions every 15 minutes, and nothing is posted until you approve it there"
+echo "OK the admin page has a Nostr tab now. It looks for questions every 15 minutes, and nothing is posted until you approve it there"

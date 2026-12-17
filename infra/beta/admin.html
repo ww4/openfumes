@@ -4,58 +4,190 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>OpenFumes beta</title>
+<title>OpenFumes admin</title>
 <link rel="stylesheet" href="admin.css">
 <script src="admin.js" type="module"></script>
 </head>
 <body>
-<header><h1>OpenFumes beta</h1></header>
+<header class="top">
+  <div class="title">
+    <h1>OpenFumes admin</h1>
+    <p id="health" class="health" aria-live="polite">Loading…</p>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#home" data-tab="home">Home</a>
+    <a href="#testers" data-tab="testers">Testers <span class="n" id="n-testers"></span></a>
+    <a href="#feedback" data-tab="feedback">Feedback <span class="n" id="n-feedback"></span></a>
+    <a href="#photos" data-tab="photos" hidden>Photos <span class="n" id="n-photos"></span></a>
+    <a href="#nostr" data-tab="nostr" hidden>Nostr <span class="n" id="n-nostr"></span></a>
+    <a href="#osm" data-tab="osm" hidden>OpenStreetMap <span class="n" id="n-osm"></span></a>
+    <a href="#settings" data-tab="settings">Settings</a>
+  </nav>
+</header>
+
 <main>
-<p id="message" role="status" hidden></p>
-<p id="email-problem" class="bad" hidden></p>
-<p id="copy-problem" class="bad" hidden>The nightly copy at Cloudflare did not go out. <code>journalctl -u openfumes-offsite -n 30</code> on the server says why.</p>
-<section><h2>Feedback <span id="feedback-count"></span></h2><ul id="feedback"></ul>
-  <details><summary>Done <span id="done-count"></span></summary><ul id="done"></ul></details></section>
-<section id="photos-section" hidden><h2>Photos the app read wrong <span id="photos-count"></span></h2>
-  <p class="quiet">Sent by testers who chose to, to make the reader better. Each goes after 90 days.</p>
-  <div class="row"><span id="review-count"></span><button id="review" type="button">Download for review</button></div>
-  <ul id="photos"></ul></section>
-<section><h2>Waiting <span id="waiting-count"></span></h2><ul id="waiting"></ul></section>
-<section>
-  <h2>Can open the app <span id="approved-count"></span></h2>
-  <ul id="approved"></ul>
-  <form id="add">
-    <label for="email">Add someone who did not ask</label>
-    <div class="row"><input id="email" type="email" autocomplete="off" required><button>Add</button></div>
-  </form>
-  <details id="writing"><summary>Edit the email</summary>
-    <form id="edit">
-      <p class="quiet"><span id="how-sent"></span> These are filled in for each person: <code>{email}</code>, <code>{area}</code> and <code>{asked}</code>, the day they asked, and <code>{app}</code>, the app's address. Not everyone gives an area, so you can say what to write then: <code>{area|your area}</code>.</p>
-      <p class="quiet">For formatting: <code>**bold**</code>, <code>*slanted*</code>, <code>[words](https://link)</code>, a line that starts with <code>- </code> for a list, and an empty line between paragraphs. People whose mail app does not show formatting get the same message as plain text.</p>
-      <label for="subject">Subject</label>
-      <input id="subject" maxlength="150" autocomplete="off">
-      <label for="body">Message</label>
-      <textarea id="body" rows="12" maxlength="3000"></textarea>
-      <p id="message-problem" class="bad" role="alert"></p>
-      <p id="unsaved" hidden>Not saved yet. "Email them" still uses the last saved message.</p>
-      <div class="row"><button id="save">Save</button><button id="default" type="button" class="plain">Back to the original</button></div>
-    </form>
-    <h3>As <span id="preview-for"></span> gets it</h3>
-    <div id="preview"><strong id="preview-subject"></strong><div id="preview-body" class="letter"></div></div>
-  </details>
-  <p class="quiet">Cloudflare does not tell people they were approved, so email them. Someone you remove can stay in until their login ends, which is up to a day unless you changed it.</p>
+<p id="email-problem" class="alert" hidden></p>
+<p id="copy-problem" class="alert" hidden>The nightly copy at Cloudflare did not go out. <code>journalctl -u openfumes-offsite -n 30</code> on the server says why.</p>
+
+<section id="tab-home" data-tab="home">
+  <h2 class="hide">Needs you</h2>
+  <div id="home"></div>
 </section>
-<p id="replies" hidden><a href="/replies">Replies on Nostr</a> <span id="replies-count" class="quiet"></span></p>
-<p id="osm" hidden><a href="/osm">Changes for OpenStreetMap</a></p>
-<details><summary>Declined <span id="declined-count"></span></summary><ul id="declined"></ul></details>
+
+<section id="tab-testers" data-tab="testers" hidden>
+  <h2 class="hide">Testers</h2>
+  <div class="seg" role="tablist" aria-label="Which testers">
+    <button type="button" role="tab" data-show="t-asked" aria-selected="true">Asked <span id="waiting-count"></span></button>
+    <button type="button" role="tab" data-show="t-approved">Can open the app <span id="approved-count"></span></button>
+    <button type="button" role="tab" data-show="t-declined">Declined <span id="declined-count"></span></button>
+  </div>
+  <div data-panel="t-asked">
+    <p class="quiet small">Approving adds them to the Cloudflare group that can open the app.</p>
+    <ul id="waiting" class="rows"></ul>
+  </div>
+  <div data-panel="t-approved" hidden>
+    <p id="not-emailed" class="note" hidden></p>
+    <ul id="approved" class="rows"></ul>
+    <form id="add" class="inline">
+      <label for="email">Add someone who did not ask</label>
+      <div class="row"><input id="email" type="email" autocomplete="off" placeholder="name@example.com" required><button>Add</button></div>
+    </form>
+    <p class="quiet small">Cloudflare does not tell people they were approved, so email them. Someone you remove can stay in until their login ends. The invitation email is under <a href="#settings">Settings</a>.</p>
+  </div>
+  <div data-panel="t-declined" hidden>
+    <ul id="declined" class="rows"></ul>
+  </div>
+</section>
+
+<section id="tab-feedback" data-tab="feedback" hidden>
+  <h2 class="hide">Feedback</h2>
+  <div class="seg" role="tablist" aria-label="Which feedback">
+    <button type="button" role="tab" data-show="f-open" aria-selected="true">Waiting <span id="feedback-count"></span></button>
+    <button type="button" role="tab" data-show="f-done">Done <span id="done-count"></span></button>
+  </div>
+  <div data-panel="f-open"><ul id="feedback" class="rows"></ul></div>
+  <div data-panel="f-done" hidden><ul id="done" class="rows"></ul></div>
+</section>
+
+<section id="tab-photos" data-tab="photos" hidden>
+  <h2 class="hide">Photos the app read wrong</h2>
+  <div class="lead-row">
+    <div><strong id="review-count"></strong><p class="quiet small">Sent by testers who chose to, to make the reader better. Each photo goes after 90 days. The download is a dated zip, and it marks them reviewed.</p></div>
+    <button id="review" type="button">Download for review</button>
+  </div>
+  <ul id="photos" class="photos"></ul>
+  <p class="quiet small">Showing the newest <span id="photos-count"></span>.</p>
+</section>
+
+<section id="tab-nostr" data-tab="nostr" hidden>
+  <h2 class="hide">Replies on Nostr</h2>
+  <p id="r-no-account" class="alert" hidden>The project account is not set up, so nothing can be posted yet. Run <code>openfumes-answers-setup</code> on the server.</p>
+  <p class="quiet small"><span id="r-account"></span> <span id="r-last-run"></span></p>
+  <div id="r-ready" hidden>
+    <div class="seg" role="tablist" aria-label="Which replies">
+      <button type="button" role="tab" data-show="r-open" aria-selected="true">To answer <span id="r-open-count"></span></button>
+      <button type="button" role="tab" data-show="r-other-panel">Not about OpenFumes <span id="r-other-count"></span></button>
+      <button type="button" role="tab" data-show="r-posted-panel">Posted <span id="r-posted-count"></span></button>
+      <button type="button" role="tab" data-show="r-skipped-panel">Skipped <span id="r-skipped-count"></span></button>
+    </div>
+    <div data-panel="r-open">
+      <h3>Drafts <span id="r-waiting-count" class="quiet"></span></h3>
+      <p class="quiet small">Questions the project account can answer. Change a draft if you like, then post it. Everyone can see what you post, and a post can't be taken back.</p>
+      <ul id="r-waiting" class="rows"></ul>
+      <h3>For you <span id="r-mine-count" class="quiet"></span></h3>
+      <p class="quiet small">Criticism, privacy worries, well-known accounts and questions the help page doesn't answer. Answer from your own account, or post as the project if it fits.</p>
+      <ul id="r-mine" class="rows"></ul>
+    </div>
+    <div data-panel="r-other-panel" hidden><ul id="r-other" class="rows"></ul></div>
+    <div data-panel="r-posted-panel" hidden><ul id="r-posted" class="rows"></ul></div>
+    <div data-panel="r-skipped-panel" hidden><ul id="r-skipped" class="rows"></ul></div>
+    <p class="quiet small">Which accounts and posts it looks at is under <a href="#settings">Settings</a>.</p>
+  </div>
+</section>
+
+<section id="tab-osm" data-tab="osm" hidden>
+  <h2 class="hide">Changes for OpenStreetMap</h2>
+  <div id="o-ready" hidden>
+    <div class="seg" role="tablist" aria-label="Which changes">
+      <button type="button" role="tab" data-show="o-open" aria-selected="true">Waiting <span id="o-changes-count"></span></button>
+      <button type="button" role="tab" data-show="o-sent-panel">Sent <span id="o-sent-count"></span></button>
+      <button type="button" role="tab" data-show="o-declined-panel">Not to be sent <span id="o-declined-count"></span></button>
+      <button type="button" role="tab" data-show="o-overruled-panel">Changed by mappers <span id="o-overruled-count"></span></button>
+    </div>
+    <div data-panel="o-open">
+      <p class="quiet small">At least two drivers agree on each of these, and agreed that OpenStreetMap gets it. Open the station on the map when one seems odd, and tick the ones that are right.</p>
+      <ul id="o-changes" class="rows"></ul>
+      <div class="row batch"><button id="o-send" type="button" disabled>Send</button><button id="o-decline" type="button" class="plain" disabled>Do not send</button></div>
+      <p class="quiet small">Everyone can see what you send, under the project's OpenStreetMap account. Undoing it takes another edit there.</p>
+    </div>
+    <div data-panel="o-sent-panel" hidden><ul id="o-sent" class="rows"></ul></div>
+    <div data-panel="o-declined-panel" hidden><ul id="o-declined" class="rows"></ul></div>
+    <div data-panel="o-overruled-panel" hidden>
+      <p class="quiet small">A mapper changed these after drivers agreed on them, so the app shows what OpenStreetMap says now. Nothing is sent back. If drivers confirm it again, their word counts again.</p>
+      <ul id="o-overruled" class="rows"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="tab-settings" data-tab="settings" hidden>
+  <h2 class="hide">Settings</h2>
+  <div class="panel">
+    <h3>Invitation email</h3>
+    <form id="edit">
+      <p class="quiet small"><span id="how-sent"></span> These are filled in for each person: <code>{email}</code>, <code>{area}</code>, <code>{asked}</code> (the day they asked) and <code>{app}</code> (the app's address). Not everyone gives an area, so you can say what to write then: <code>{area|your area}</code>.</p>
+      <p class="quiet small">Formatting: <code>**bold**</code>, <code>*slanted*</code>, <code>[words](https://link)</code>, a line that starts with <code>- </code> for a list, and an empty line between paragraphs. Mail apps that don't show formatting get the same message as plain text.</p>
+      <div class="split">
+        <div class="stack">
+          <label for="subject">Subject</label>
+          <input id="subject" maxlength="150" autocomplete="off">
+          <label for="body">Message</label>
+          <textarea id="body" rows="12" maxlength="3000"></textarea>
+          <p id="message-problem" class="bad small" role="alert"></p>
+          <p id="unsaved" class="small" hidden>Not saved yet. "Email them" still uses the last saved message.</p>
+          <div class="row"><button id="save">Save</button><button id="default" type="button" class="plain">Back to the original</button></div>
+        </div>
+        <div class="stack">
+          <span class="label">As <span id="preview-for"></span> gets it</span>
+          <div id="preview" class="letter-box"><strong id="preview-subject"></strong><div id="preview-body" class="letter"></div></div>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="panel" id="r-settings" hidden>
+    <h3>What to watch on Nostr</h3>
+    <form id="r-watch">
+      <p class="quiet small">One per line. Replies to the project account are always watched.</p>
+      <label for="r-people">Accounts whose mentions and replies to look at (npub)</label>
+      <textarea id="r-people" rows="3" autocomplete="off" spellcheck="false"></textarea>
+      <label for="r-posts">Posts by others whose replies to look at (note, nevent or a link to the post)</label>
+      <textarea id="r-posts" rows="3" autocomplete="off" spellcheck="false"></textarea>
+      <label for="r-to-me">People you answer yourself, always (npub)</label>
+      <textarea id="r-to-me" rows="3" autocomplete="off" spellcheck="false"></textarea>
+      <div class="row"><button id="r-save">Save</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h3>Server</h3>
+    <dl class="facts">
+      <dt>Running version</dt><dd id="version"></dd>
+      <dt>Backup copy outside the server</dt><dd id="copy"></dd>
+      <dt>Emails</dt><dd id="mail"></dd>
+    </dl>
+  </div>
+</section>
 </main>
+
+<p id="message" role="status" hidden></p>
+
 <dialog id="send" aria-labelledby="send-title">
   <form method="dialog">
     <h2 id="send-title">Send this email?</h2>
     <p class="quiet">From <span id="send-from"></span><br>To <strong id="send-to"></strong></p>
     <p id="send-before" hidden></p>
     <p id="send-unsaved" hidden>This is the saved message. Your latest changes are not saved yet.</p>
-    <div id="send-preview"><strong id="send-subject"></strong><div id="send-body" class="letter"></div></div>
+    <div id="send-preview" class="letter-box"><strong id="send-subject"></strong><div id="send-body" class="letter"></div></div>
     <p id="send-problem" class="bad" role="alert"></p>
     <div class="row"><button id="send-go" type="button">Send</button><button class="plain">Cancel</button></div>
   </form>
@@ -66,13 +198,12 @@
     <p class="quiet">From <span id="reply-from"></span><br>To <strong id="reply-to"></strong></p>
     <label for="reply-text">Your reply</label>
     <textarea id="reply-text" rows="8"></textarea>
-    <p class="quiet">Same formatting as the invitation: <code>**bold**</code>, <code>[words](https://link)</code>, <code>- </code> for a list. What they wrote is quoted under it.</p>
+    <p class="quiet small">Same formatting as the invitation: <code>**bold**</code>, <code>[words](https://link)</code>, <code>- </code> for a list. What they wrote is quoted under it.</p>
     <label class="check"><input id="reply-done" type="checkbox"> Move it to Done</label>
-    <div id="reply-preview"><strong id="reply-subject"></strong><div id="reply-body" class="letter"></div></div>
+    <div id="reply-preview" class="letter-box"><strong id="reply-subject"></strong><div id="reply-body" class="letter"></div></div>
     <p id="reply-problem" class="bad" role="alert"></p>
     <div class="row"><button id="reply-go" type="button">Send</button><button class="plain">Cancel</button></div>
   </form>
 </dialog>
-<footer class="quiet"><span id="copy"></span><br>Running version <span id="version"></span></footer>
 </body>
 </html>

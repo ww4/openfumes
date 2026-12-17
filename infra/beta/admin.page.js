@@ -1,13 +1,12 @@
 import { compose, composeReply, DEFAULT_MESSAGE, fillIn, mailLink, MAX_REPLY, problemIn, reachBy, replyLink, toHtml } from './message.mjs';
-
-const $ = (id) => document.getElementById(id);
-const say = (text, bad = false) => {
-  $('message').textContent = text;
-  $('message').hidden = !text;
-  $('message').className = bad ? 'bad' : '';
-};
+import { startReplies } from './replies.js';
+import { startOsm } from './osm.js';
+import { $, count, make, say } from './shell.js';
 
 const when = (at) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+/** A Nostr address is long; the start and end are enough to recognise it. */
+const shortNpub = (contact) => (/^npub1\w{20,}$/.test(contact ?? '') ? `${contact.slice(0, 12)}…${contact.slice(-6)}` : contact);
+const none = (text = 'None') => make('li', { className: 'empty', textContent: text });
 
 async function ask(path, body) {
   let res;
@@ -22,9 +21,7 @@ async function ask(path, body) {
 }
 
 function button(label, path, body, done, quiet = false) {
-  const b = document.createElement('button');
-  b.textContent = label;
-  if (quiet) b.className = 'plain';
+  const b = make('button', { type: 'button', textContent: label, className: quiet ? 'plain' : '' });
   b.onclick = async () => {
     if (path === 'remove' && !confirm(`Remove ${body.email}?`)) return;
     b.disabled = true;
@@ -40,15 +37,8 @@ function button(label, path, body, done, quiet = false) {
 }
 
 function invitation(message, person, appUrl, sender) {
-  if (!sender) {
-    const a = document.createElement('a');
-    a.href = mailLink(message, person, appUrl);
-    a.textContent = 'Email them';
-    return a;
-  }
-  const b = document.createElement('button');
-  b.textContent = person.emailed ? 'Email again' : 'Email them';
-  if (person.emailed) b.className = 'plain';
+  if (!sender) return make('a', { href: mailLink(message, person, appUrl), textContent: 'Email them' });
+  const b = make('button', { type: 'button', textContent: person.emailed ? 'Email again' : 'Email them', className: person.emailed ? 'plain' : '' });
   b.onclick = () => openSend(message, person, appUrl, sender);
   return b;
 }
@@ -109,65 +99,48 @@ function showMessage(message, person, appUrl, sender) {
   preview();
 }
 
+/** One person: their address, where they are and when they asked, then what can be done */
+function personRow(person, controls) {
+  const more = [person.area, person.at && `asked ${when(person.at)}`, person.emailed && `emailed ${when(person.emailed)}`].filter(Boolean).join(' · ');
+  return make('li', {},
+    make('div', {}, make('strong', { textContent: person.email }), make('span', { className: 'quiet', textContent: more })),
+    make('div', { className: 'row' }, ...controls(person)));
+}
+
 function fill(id, people, controls) {
   $(`${id}-count`).textContent = people.length;
-  $(id).replaceChildren(...people.map((person) => {
-    const li = document.createElement('li');
-    const who = document.createElement('div');
-    const name = document.createElement('strong');
-    const more = document.createElement('span');
-    name.textContent = person.email;
-    more.textContent = [person.area, person.at && `asked ${when(person.at)}`, person.emailed && `emailed ${when(person.emailed)}`].filter(Boolean).join(', ');
-    more.className = 'quiet';
-    who.append(name, more);
-    const act = document.createElement('div');
-    act.className = 'row';
-    act.append(...controls(person));
-    li.append(who, act);
-    return li;
-  }));
-  if (people.length === 0) $(id).append(Object.assign(document.createElement('li'), { textContent: 'Nobody', className: 'quiet' }));
+  $(id).replaceChildren(...(people.length ? people.map((person) => personRow(person, controls)) : [none('Nobody')]));
+}
+
+/** One piece of feedback, with what was written back under it. Short on the home view. */
+function feedbackRow(f, short = false) {
+  const what = make('div', {},
+    make('p', { className: short ? 'feedback clamp' : 'feedback', textContent: f.message }),
+    make('span', { className: 'quiet', textContent: [shortNpub(f.contact), when(f.at), f.device].filter(Boolean).join(' · ') }),
+    ...(short ? [] : (f.answers ?? []).map(answered)));
+  const act = make('div', { className: 'row' }, ...answerControl(f),
+    f.done ? button('Not done', 'reopen', { id: f.id }, 'Back in Waiting.', true) : button('Done', 'done', { id: f.id }, 'Moved to Done.', true));
+  return make('li', {}, what, act);
 }
 
 function fillFeedback(id, list) {
   $(`${id}-count`).textContent = list.length;
-  $(id).replaceChildren(...list.map((f) => {
-    const li = document.createElement('li');
-    const what = document.createElement('div');
-    const message = document.createElement('p');
-    const more = document.createElement('span');
-    message.textContent = f.message;
-    message.className = 'feedback';
-    more.className = 'quiet';
-    more.textContent = [f.contact, when(f.at), f.device].filter(Boolean).join(' · ');
-    what.append(message, more, ...(f.answers ?? []).map(answered));
-    const act = document.createElement('div');
-    act.className = 'row';
-    act.append(...answerControl(f), f.done ? button('Not done', 'reopen', { id: f.id }, '', true) : button('Done', 'done', { id: f.id }, 'Moved to Done.', true));
-    li.append(what, act);
-    return li;
-  }));
-  if (list.length === 0) $(id).append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
+  $(id).replaceChildren(...(list.length ? list.map((f) => feedbackRow(f)) : [none(id === 'feedback' ? 'Nothing waiting.' : 'None')]));
 }
 
 /** What was written back, under the feedback it answers */
 function answered(a) {
-  const box = Object.assign(document.createElement('div'), { className: 'answer' });
-  const head = Object.assign(document.createElement('span'), { className: 'quiet', textContent: `You replied ${when(a.at)} to ${a.to}` });
-  const text = Object.assign(document.createElement('p'), { className: 'feedback', textContent: a.text });
-  box.append(head, text);
-  return box;
+  return make('div', { className: 'answer' },
+    make('span', { className: 'quiet', textContent: `You replied ${when(a.at)} to ${a.to}` }),
+    make('p', { className: 'feedback', textContent: a.text }));
 }
 
 /** How to answer: an email from the page, the owner's own mail app without Postmark, or their Nostr profile. Nothing when they left no way. */
 function answerControl(f) {
   const reach = reachBy(f.contact);
-  if (reach?.npub) {
-    return [Object.assign(document.createElement('a'), { href: `https://njump.me/${reach.npub}`, target: '_blank', rel: 'noopener', textContent: 'Reply on Nostr' })];
-  }
+  if (reach?.npub) return [make('a', { href: `https://njump.me/${reach.npub}`, target: '_blank', rel: 'noopener', textContent: 'Reply on Nostr' })];
   if (!reach?.email) return [];
-  const b = document.createElement('button');
-  b.textContent = f.answers?.length ? 'Reply again' : 'Reply';
+  const b = make('button', { type: 'button', textContent: f.answers?.length ? 'Reply again' : 'Reply' });
   b.onclick = () => openReply(f, reach.email);
   return [b];
 }
@@ -221,52 +194,116 @@ const drafts = new Map();
 
 const price = (mills) => `$${(mills / 1000).toFixed(3)}`;
 const prices = (list) => list.map((p) => `${p.fuel.replace(/_/g, ' ')} ${price(p.mills)}`).join(', ') || 'nothing';
+const waitingText = (review) => review.count === 0 ? 'Nothing waiting for review' : `${review.count} waiting for review${review.due ? ', enough for a batch' : ''}`;
 
 /** Photos that testers sent when the app read them wrong, newest first */
 function fillPhotos(photos, review) {
-  $('photos-section').hidden = photos === null;
   if (photos === null) return;
-  $('photos-count').textContent = photos.length;
-  $('review-count').textContent = review.count === 0 ? 'None waiting for review.' : `${review.count} waiting for review${review.due ? ', enough for a batch' : `. You get an email at 10`}.`;
+  $('photos-count').textContent = photos.length === 1 ? '1 photo' : `${photos.length} photos`;
+  $('review-count').textContent = `${waitingText(review)}.${review.count > 0 && !review.due ? ' You get an email at 10.' : ''}`;
   $('review').disabled = review.count === 0;
-  $('photos').replaceChildren(...photos.map((p) => {
-    const li = document.createElement('li');
-    const link = Object.assign(document.createElement('a'), { href: `/photos/${p.id}.jpg`, target: '_blank', rel: 'noopener' });
-    link.append(Object.assign(document.createElement('img'), { src: `/photos/${p.id}.jpg`, alt: `Photo of a ${p.kind}`, loading: 'lazy' }));
-    const what = document.createElement('div');
-    const read = Object.assign(document.createElement('p'), { textContent: `Read as a ${p.kind}: ${prices(p.read)}` });
-    const typed = Object.assign(document.createElement('p'), { textContent: `Typed: ${prices(p.typed)}` });
-    const more = Object.assign(document.createElement('span'), { className: 'quiet', textContent: [when(p.at), p.why, p.reviewed ? 'reviewed' : 'waiting for review', p.device].filter(Boolean).join(' · ') });
-    what.append(read, ...(p.typed.length ? [typed] : []), more);
-    li.className = 'photo';
-    li.append(link, what);
-    return li;
-  }));
-  if (photos.length === 0) $('photos').append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
+  $('photos').replaceChildren(...(photos.length ? photos.map((p) => make('li', {},
+    make('a', { href: `/photos/${p.id}.jpg`, target: '_blank', rel: 'noopener' }, make('img', { src: `/photos/${p.id}.jpg`, alt: `Photo of a ${p.kind}`, loading: 'lazy' })),
+    ...(p.reviewed ? [] : [make('span', { className: 'waiting', textContent: 'Not reviewed' })]),
+    make('p', { textContent: `Read as a ${p.kind}: ${prices(p.read)}` }),
+    ...(p.typed.length ? [make('p', { textContent: `Typed: ${prices(p.typed)}` })] : []),
+    make('p', { className: 'quiet', textContent: [when(p.at), p.why, p.device].filter(Boolean).join(' · ') }))) : [none('No photos yet.')]));
 }
 
 /** Download the photos waiting for review, which marks them reviewed */
-$('review').onclick = async () => {
-  $('review').disabled = true;
+async function downloadForReview(b) {
+  b.disabled = true;
   try {
     const res = await fetch('photos/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'No answer. If your login ended, reload the page.');
     const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'openfumes-photos.zip';
-    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await res.blob()), download: name });
+    const link = make('a', { href: URL.createObjectURL(await res.blob()), download: name });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
     say(`Downloaded ${name}. Hand it to whoever improves the reader.`);
     show(await ask('list'));
   } catch (error) {
     say(error.message, true);
-    $('review').disabled = false;
+    b.disabled = false;
   }
-};
+}
+$('review').onclick = () => downloadForReview($('review'));
 
-function show({ waiting, approved, declined, feedback, photos = null, review = { count: 0, due: false }, message, emailProblem, appUrl, version, copy, osm, sender, replies }) {
-  fillPhotos(photos, review);
+/** A group on the home view: a heading, a link to the whole list, and rows */
+function group(title, tab, linkText, rows) {
+  return make('div', { className: 'group' },
+    make('div', { className: 'group-head' }, make('h3', { textContent: title }), make('a', { href: `#${tab}`, textContent: linkText })),
+    make('ul', { className: 'rows' }, ...rows));
+}
+
+const summaryRow = (title, detail, ...controls) => make('li', {},
+  make('div', {}, make('strong', { textContent: title }), make('span', { className: 'quiet', textContent: detail })),
+  make('div', { className: 'row' }, ...controls));
+
+const more = (n, tab, what) => n > 0 ? [make('li', { className: 'empty' }, make('a', { href: `#${tab}`, textContent: `${n} more ${what}` }))] : [];
+
+const SHOWN = 5;
+let last = null;
+
+/** Only what needs a decision, from every section */
+function fillHome() {
+  if (!last) return;
+  const { waiting, approved, feedback, review, photos, message, appUrl, sender, replies } = last;
+  const groups = [];
+  if (waiting.length) {
+    groups.push(group('Asked to join', 'testers', 'All testers', [
+      ...waiting.slice(0, SHOWN).map((p) => personRow(p, ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Decline', 'decline', { email }, `${email} was declined.`, true)])),
+      ...more(waiting.length - SHOWN, 'testers', 'asked'),
+    ]));
+  }
+  // Without Postmark the page cannot know who was emailed, so this only shows with it.
+  const unsent = sender ? approved.filter((p) => !p.emailed) : [];
+  if (unsent.length) {
+    groups.push(group('Approved, not emailed yet', 'testers', 'All testers', [
+      ...unsent.slice(0, SHOWN).map((p) => personRow(p, (person) => [invitation(message, person, appUrl, sender)])),
+      ...more(unsent.length - SHOWN, 'testers', 'not emailed'),
+    ]));
+  }
+  if (feedback.length) {
+    groups.push(group('Feedback', 'feedback', 'All feedback', [...feedback.slice(0, SHOWN).map((f) => feedbackRow(f, true)), ...more(feedback.length - SHOWN, 'feedback', 'waiting')]));
+  }
+  if (replies) {
+    groups.push(group('Nostr', 'nostr', 'All replies', [summaryRow(`${replies} ${replies === 1 ? 'question' : 'questions'} to answer`, 'Drafts to check and post, and ones for you to answer yourself.',
+      make('a', { href: '#nostr', textContent: 'Answer them' }))]));
+  }
+  if (photos !== null && review.count > 0) {
+    const b = make('button', { type: 'button', className: review.due ? '' : 'plain', textContent: 'Download for review' });
+    b.onclick = () => downloadForReview(b);
+    groups.push(group('Photos', 'photos', 'All photos', [summaryRow(waitingText(review), review.due ? 'Time to hand them on.' : 'You get an email at 10.', b)]));
+  }
+  if (osmWaiting) {
+    groups.push(group('OpenStreetMap', 'osm', 'All changes', [summaryRow(`${osmWaiting} ${osmWaiting === 1 ? 'change' : 'changes'} to look at`, 'Drivers agree on these.', make('a', { href: '#osm', textContent: 'Look at them' }))]));
+  }
+  $('home').replaceChildren(...(groups.length ? groups : [make('div', { className: 'clear' }, make('strong', { textContent: 'Nothing needs you right now.' }), 'New requests, feedback and replies show up here.')]));
+}
+
+let osmWaiting = 0;
+
+function health({ emailProblem, copy, version }) {
+  const copyOk = Boolean(copy?.at) && !copy?.old;
+  const copyText = copy?.at ? `Backup copy ${when(copy.at)}` : 'No backup copy outside the server yet';
+  $('health').replaceChildren(
+    make('span', { className: copyOk ? '' : 'off', textContent: copyText }),
+    make('span', { className: emailProblem ? 'off' : '', textContent: emailProblem ? 'Emails to you are failing' : 'Emails working' }),
+  );
+  $('copy').textContent = copyText;
+  $('mail').textContent = emailProblem ? `Not working. ${emailProblem}` : 'Working';
+  $('version').textContent = version;
+}
+
+function show(data) {
+  const { waiting, approved, declined, feedback, photos = null, review = { count: 0, due: false }, message, emailProblem, appUrl, copy, osm, sender, replies } = data;
   const newest = (list) => [...list].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  fillFeedback('feedback', newest(feedback.filter((f) => !f.done)));
+  const open = newest(feedback.filter((f) => !f.done));
+  last = { ...data, waiting: newest(waiting), feedback: open, review, photos };
+
+  fillPhotos(photos, review);
+  fillFeedback('feedback', open);
   fillFeedback('done', newest(feedback.filter((f) => f.done)));
   $('email-problem').hidden = !emailProblem;
   $('email-problem').textContent = emailProblem ? `You are not getting emails about new requests and feedback. ${emailProblem}` : '';
@@ -274,14 +311,66 @@ function show({ waiting, approved, declined, feedback, photos = null, review = {
   showMessage(message, approved.at(-1) ?? waiting[0] ?? { email: 'someone@example.com', area: '', at: null }, appUrl, sender);
   $('how-sent').textContent = sender ? `"Email them" shows the email first, then sends it from ${sender}. Replies go to that address.` : '"Email them" opens this in your own mail app.';
   fill('approved', approved, (person) => [invitation(message, person, appUrl, sender), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
+  const unsent = sender ? approved.filter((p) => !p.emailed).length : 0;
+  $('not-emailed').hidden = unsent === 0;
+  $('not-emailed').textContent = unsent === 1 ? '1 person you approved has not been emailed yet.' : `${unsent} people you approved have not been emailed yet.`;
   fill('declined', newest(declined), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Back to waiting', 'restore', { email }, `${email} is waiting again.`, true)]);
-  $('copy').textContent = copy?.at ? `Last backup copy ${when(copy.at)}` : 'No backup copy outside the server yet';
   $('copy-problem').hidden = !copy?.old;
-  $('version').textContent = version;
-  $('osm').hidden = !osm;
-  $('replies').hidden = replies === null || replies === undefined;
-  $('replies-count').textContent = replies ? `${replies} to answer` : '';
+  health(data);
+
+  tabShown('photos', photos !== null);
+  tabShown('nostr', replies !== null && replies !== undefined);
+  tabShown('osm', Boolean(osm));
+  $('r-settings').hidden = replies === null || replies === undefined;
+  count('testers', waiting.length);
+  count('feedback', open.length);
+  count('photos', review.count);
+  count('nostr', replies ?? 0);
+  fillHome();
+  route();
 }
+
+function tabShown(tab, on) {
+  document.querySelector(`.tabs a[data-tab="${tab}"]`).hidden = !on;
+}
+
+/** The switches inside a section show one list at a time. */
+for (const seg of document.querySelectorAll('.seg')) {
+  const buttons = [...seg.querySelectorAll('button[data-show]')];
+  for (const b of buttons) {
+    b.onclick = () => {
+      for (const other of buttons) {
+        other.setAttribute('aria-selected', String(other === b));
+        document.querySelector(`[data-panel="${other.dataset.show}"]`).hidden = other !== b;
+      }
+    };
+  }
+}
+
+const started = new Set();
+const TABS = ['home', 'testers', 'feedback', 'photos', 'nostr', 'osm', 'settings'];
+
+/** Which section shows comes from the address, so the back button and a bookmark work. */
+function route() {
+  let tab = location.hash.slice(1);
+  const link = document.querySelector(`.tabs a[data-tab="${tab}"]`);
+  if (!TABS.includes(tab) || (link?.hidden && last)) tab = 'home';
+  for (const section of document.querySelectorAll('main > section[data-tab]')) section.hidden = section.dataset.tab !== tab;
+  for (const a of document.querySelectorAll('.tabs a')) {
+    if (a.dataset.tab === tab) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    else a.removeAttribute('aria-current');
+  }
+  if (tab === 'osm' && last?.osm && !started.has('osm')) {
+    started.add('osm');
+    startOsm({ onCount: (n) => { osmWaiting = n; count('osm', n); fillHome(); } });
+  }
+}
+window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+
+// The old addresses of the Nostr and OpenStreetMap pages open their sections here.
+if (location.pathname === '/replies') history.replaceState(null, '', '/#nostr');
+if (location.pathname === '/osm') history.replaceState(null, '', '/#osm');
+route();
 
 $('add').onsubmit = async (e) => {
   e.preventDefault();
@@ -316,4 +405,10 @@ $('edit').onsubmit = async (e) => {
   }
 };
 
-ask('list').then(show, (error) => say(error.message, true));
+ask('list').then((data) => {
+  show(data);
+  if (data.replies !== null && data.replies !== undefined) startReplies({ onCount: (n) => count('nostr', n) });
+}, (error) => {
+  $('health').textContent = '';
+  say(error.message, true);
+});

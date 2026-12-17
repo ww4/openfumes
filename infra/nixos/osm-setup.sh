@@ -17,4 +17,4 @@ mv "$file.tmp" "$file"
 systemctl restart openfumes-admin
 sleep 2
 systemctl is-active -q openfumes-admin || refuse "the page did not start. See: journalctl -u openfumes-admin -n 20"
-echo "OK the admin page has a link to the changes now. Nothing is sent until you approve it there"
+echo "OK the admin page has an OpenStreetMap tab now. Nothing is sent until you approve it there"

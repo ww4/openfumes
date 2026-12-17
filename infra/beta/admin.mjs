@@ -178,8 +178,10 @@ function saveMessage({ subject, body }) {
 }
 
 const files = Object.fromEntries([['/', 'admin.html', 'text/html; charset=utf-8'], ['/admin.js', 'admin.page.js', 'text/javascript'], ['/message.mjs', 'message.mjs', 'text/javascript'], ['/admin.css', 'admin.css', 'text/css'],
-  ['/osm', 'osm.html', 'text/html; charset=utf-8'], ['/osm.js', 'osm.page.js', 'text/javascript'],
-  ['/replies', 'replies.html', 'text/html; charset=utf-8'], ['/replies.js', 'replies.page.js', 'text/javascript']]
+  ['/shell.js', 'shell.page.js', 'text/javascript'],
+  // The Nostr and OpenStreetMap sections were pages of their own; their old addresses open the same page.
+  ['/osm', 'admin.html', 'text/html; charset=utf-8'], ['/osm.js', 'osm.page.js', 'text/javascript'],
+  ['/replies', 'admin.html', 'text/html; charset=utf-8'], ['/replies.js', 'replies.page.js', 'text/javascript']]
   .map(([path, name, type]) => [path, { type, body: readFileSync(new URL(name, import.meta.url)) }]));
 
 createServer(async (req, res) => {
