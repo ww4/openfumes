@@ -100,7 +100,8 @@ a { color: var(--link); }
 /* MapLibre's buttons are 29 px, small for a finger in a car, so all of them are as big as the truck button. */
 .map-area .maplibregl-ctrl-group button { width: 36px; height: 36px; }
 /* Truck mode, under the map's own buttons. Yellow when it is on, so that nobody wonders where the other stations went. */
-.map-area .trucks-control button { color: #17212b; }
+/* An inline icon sits on the text baseline, which left it 6 px above the middle of the button. */
+.map-area .trucks-control button { display: grid; place-items: center; color: #17212b; }
 .map-area .trucks-control:has([aria-pressed='true']) { background: var(--best); box-shadow: 0 0 0 2px #17212b, var(--lift); }
 .map-area .trucks-control button:not(:disabled):hover { background: rgb(0 0 0 / 0.05); }
 .truck-banner { background: var(--best); color: var(--on-bright); padding: 0.375rem 1rem 0.375rem 1rem; box-shadow: 0 2px 6px rgb(0 0 0 / 0.12); }
