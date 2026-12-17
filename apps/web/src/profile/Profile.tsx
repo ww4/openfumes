@@ -1,4 +1,4 @@
-import type { ClaimView, PledgerRecord, ReporterView } from '@openfumes/scorer/views';
+import type { ClaimView, PledgerRecord, ReporterView, StationView } from '@openfumes/scorer/views';
 import { VERIFIED_MIN_PEOPLE } from '@openfumes/scoring';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useYouPage } from '../address.js';
@@ -27,6 +27,8 @@ interface Props {
   /** Claims to pay, shown first */
   children?: ReactNode;
   onIdentity: (identity: Identity) => void;
+  /** Opens a station on the map */
+  onShowStation: (station: StationView) => void;
 }
 
 const ABOUT = config.feedback || config.sourceUrl ? 'Feedback and about' : 'About';
@@ -39,7 +41,7 @@ const MENU: [address: string, name: string, about: string][] = [
 ];
 
 /** The You tab: a menu, and the pages behind it. */
-export function Profile({ identity, waiting, walletConnected, onWallet, onIdentity, children }: Props) {
+export function Profile({ identity, waiting, walletConnected, onWallet, onIdentity, onShowStation, children }: Props) {
   const page = useYouPage();
   /** Goes up when a move has changed what this key holds */
   const [version, setVersion] = useState(0);
@@ -98,7 +100,7 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
         {children}
         <LightningAddress identity={identity} owed={won?.some((c) => c.status !== 'paid') ?? false} />
         <WalletSettings connected={walletConnected} onChange={onWallet} />
-        <MyPledges key={version} identity={identity} />
+        <MyPledges key={version} identity={identity} onShowStation={onShowStation} />
         {standing?.verified && <p><Verified /> Your pledges are verified, so they stand out on the map.</p>}
         {standing && !standing.verified && standing.paid + standing.open > 0 && (
           <p className="muted">Pay {VERIFIED_MIN_PEOPLE} different people and your pledges earn a check mark that makes them stand out on the map.</p>

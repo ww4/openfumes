@@ -151,3 +151,8 @@ export function getPastReports(pubkey: string): Promise<Cached<PastReport[]>> {
 export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
   return request(`/v1/reporters/${pubkey}`);
 }
+
+/** Every station with sats waiting, wherever it is, verified sats first. */
+export function getBounties(): Promise<Cached<StationView[]>> {
+  return request('/v1/bounties');
+}

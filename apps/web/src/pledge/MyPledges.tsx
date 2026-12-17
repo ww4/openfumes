@@ -1,4 +1,4 @@
-import type { PledgeView } from '@openfumes/scorer/views';
+import type { PledgeView, StationView } from '@openfumes/scorer/views';
 import { useCallback, useEffect, useState } from 'react';
 import { getPledges } from '../api/client.js';
 import { formatSats, fuelWord, unixNow } from '../format.js';
@@ -9,7 +9,7 @@ import { cancelPledge } from './pledges.js';
 const SCORING_MS = 1500;
 
 /** The person's open pledges. */
-export function MyPledges({ identity }: { identity: Identity }) {
+export function MyPledges({ identity, onShowStation }: { identity: Identity; onShowStation: (station: StationView) => void }) {
   const [open, setOpen] = useState<PledgeView[]>([]);
   const [failed, setFailed] = useState(false);
 
@@ -33,7 +33,16 @@ export function MyPledges({ identity }: { identity: Identity }) {
       <ul className="ledger">
         {open.map((p) => (
           <li key={p.id}>
-            <span><strong>{formatSats(p.sats)}</strong> for {p.fuel ? fuelWord(p.fuel) : 'any fuel'}</span>
+            <span>
+              <strong>{formatSats(p.sats)}</strong> for {p.fuel ? fuelWord(p.fuel) : 'any fuel'} at{' '}
+              {p.station ? (
+                <button type="button" className="link" onClick={() => onShowStation(p.station!)}>{p.station.name}</button>
+              ) : (
+                'a station that is no longer on the map'
+              )}
+              <br />
+              <span className="row-detail">Ends {new Date(p.expiresAt * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+            </span>
             <button type="button" className="link" onClick={() => void cancel(p.id)}>Cancel</button>
           </li>
         ))}

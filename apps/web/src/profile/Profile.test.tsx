@@ -28,7 +28,7 @@ async function show(answers: { claims?: ClaimView[]; reports?: PastReport[] | nu
     return Response.json([]);
   });
   const identity = await loadIdentity();
-  await act(async () => { render(<Profile identity={identity} waiting={0} walletConnected={false} onWallet={() => {}} onIdentity={() => {}} />); });
+  await act(async () => { render(<Profile identity={identity} waiting={0} walletConnected={false} onWallet={() => {}} onIdentity={() => {}} onShowStation={() => {}} />); });
 }
 
 test('the menu leads to a page for each part, and back', async () => {

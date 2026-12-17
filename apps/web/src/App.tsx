@@ -2,7 +2,7 @@ import { FUELS, type Facilities, type Fuel, type NameEvidence } from '@openfumes
 import { stockUp } from './anonymous/passes.js';
 import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getChargers, getReporter, getStations, type Cached } from './api/client.js';
+import { ApiError, getBounties, getChargers, getReporter, getStations, type Cached } from './api/client.js';
 import { findAddress } from './api/geocode.js';
 import { config } from './config.js';
 import { checkLogin, onLoginEnded, signInAgain } from './api/session.js';
@@ -15,6 +15,8 @@ import { loadIdentity, onIdentityChange, ownKeys, type Identity } from './identi
 import type { Bbox } from './map/MapView.js';
 import { chargerMark, stationMark } from './map/marks.js';
 import { TruckBanner } from './map/TruckBanner.js';
+import { BountyBanner } from './map/BountyBanner.js';
+import { BountyList, byDistance } from './map/BountyList.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
@@ -58,6 +60,9 @@ const SCORING_MS = 2000;
 /** Within this distance of the device, the list measures from the device instead of the middle of the map */
 const NEAR_DEVICE_M = 8000;
 
+/** Rewards this close are brought into view when rewards mode is turned on; otherwise all of them are */
+const BOUNTY_NEAR_M = 80_000;
+
 /** What the panel shows on top of the current tab */
 type Open =
   | { kind: 'station' | 'pledge'; station: StationView }
@@ -88,6 +93,11 @@ export function App() {
   const [version, setVersion] = useState(0);
   const [route, setRoute] = useState<RouteResult | ChargerRouteView | null>(null);
   const [walletConnected, setWalletConnected] = useState(false);
+  /** Whether only stations with rewards are shown, from anywhere */
+  const [bounties, setBounties] = useState(false);
+  const [bountyStations, setBountyStations] = useState<StationView[] | 'failed' | null>(null);
+  /** Where the map was last asked to look */
+  const [focus, setFocus] = useState<LonLat[] | null>(null);
   const { owed, pay, resolve } = useOwedClaims(identity);
   const [backupPrompt, setBackupPrompt] = useState(false);
   const [loginEnded, setLoginEnded] = useState(false);
@@ -242,14 +252,40 @@ export function App() {
     saveSetting('trucks', on ? 'yes' : 'no');
     if (next) chooseFuel(next);
   };
+  /** Rewards mode shows every station with sats waiting, and brings the nearest of them into view. */
+  const chooseBounties = (on: boolean) => {
+    setBounties(on);
+    setOpen(null);
+    if (!on) return;
+    setBountyStations(null);
+    getBounties().then(
+      ({ data }) => {
+        setBountyStations(data);
+        const near = here ? byDistance(data, here).filter(({ awayM }) => awayM! < BOUNTY_NEAR_M).slice(0, 10) : [];
+        const points = near.length > 0 ? [here!, ...near.map(({ station }) => [station.lon, station.lat] as LonLat)] : data.map((s) => [s.lon, s.lat] as LonLat);
+        if (points.length > 0) setFocus(points);
+      },
+      () => setBountyStations('failed'),
+    );
+  };
+  /** Open a station from elsewhere in the app, on the map. */
+  const goToStation = (station: StationView) => {
+    closeYouPage();
+    setTab('map');
+    setListing(false);
+    setOpen({ kind: 'station', station });
+    setFocus([[station.lon, station.lat]]);
+  };
   const report = (station: StationView) => setOpen({ kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
   // Prices reload after a report is sent, so show the newest copy of the open station.
-  const refreshed = (station: StationView) => nearby.find((s) => s.id === station.id) ?? station;
+  const refreshed = (station: StationView) =>
+    nearby.find((s) => s.id === station.id) ?? (Array.isArray(bountyStations) ? bountyStations.find((s) => s.id === station.id) : undefined) ?? station;
+  const showBounties = bounties && !electric;
 
   // While a new route for the other kind is on its way, the old one's line stays but its stops do not fit.
   const onRoute = tab === 'route' && route !== null;
-  const shownStations = onRoute ? ('stations' in route ? route.stations : []) : nearby;
+  const shownStations = onRoute ? ('stations' in route ? route.stations : []) : showBounties ? (Array.isArray(bountyStations) ? bountyStations : []) : nearby;
   const shownChargers = onRoute ? ('chargers' in route ? route.chargers : []) : chargers;
   const marks = useMemo(
     () => (electric ? shownChargers.map(chargerMark) : shownStations.map((s) => stationMark(s, fuel))),
@@ -312,6 +348,7 @@ export function App() {
         </label>
       </header>
         {trucks && !electric && <TruckBanner onOff={() => chooseTrucks(false)} />}
+        {showBounties && <BountyBanner onOff={() => chooseBounties(false)} />}
       </div>
 
       <main className="map-area">
@@ -325,6 +362,9 @@ export function App() {
             onMove={loadStations}
             trucks={electric ? null : trucks}
             onTrucks={chooseTrucks}
+            bounties={electric ? null : bounties}
+            onBounties={chooseBounties}
+            focus={focus}
           />
         </Suspense>
         {loginEnded && (
@@ -333,7 +373,7 @@ export function App() {
             <button type="button" className="link" onClick={signInAgain}>Log in again</button>
           </div>
         )}
-        {mapNote && !loginEnded && !onRoute && <p className="map-note" role="status">{mapNote}</p>}
+        {mapNote && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
         {!panelOpen && !electric && (
           <button type="button" className="button report-here" onClick={() => setOpen({ kind: 'pick' })}>Report prices</button>
         )}
@@ -430,6 +470,7 @@ export function App() {
             walletConnected={walletConnected}
             onWallet={setWalletConnected}
             onIdentity={setIdentity}
+            onShowStation={goToStation}
           >
             {owed.map(({ claim, outcome }) => (
               <ClaimPrompt
@@ -447,7 +488,10 @@ export function App() {
         {tab === 'map' && !open && here && electric && (
           <ChargerList here={here} isDevice={isDevice} filter={filter} onFilter={setFilter} onSelect={showCharger} />
         )}
-        {tab === 'map' && !open && here && !electric && (
+        {tab === 'map' && !open && showBounties && (
+          <BountyList bounties={bountyStations} here={here} isDevice={isDevice} fuel={fuel} onSelect={showStation} onReport={report} />
+        )}
+        {tab === 'map' && !open && here && !electric && !showBounties && (
           <NearbyList here={here} isDevice={isDevice} fuel={fuel} trucks={trucks} onTrucks={() => chooseTrucks(true)} version={version} onSelect={showStation} onReport={report} />
         )}
       </aside>

@@ -21,6 +21,11 @@ interface Props {
   /** Truck mode: on, off, or null where it does not apply, as with chargers */
   trucks?: boolean | null;
   onTrucks?: (on: boolean) => void;
+  /** Rewards mode: on, off, or null where it does not apply */
+  bounties?: boolean | null;
+  onBounties?: (on: boolean) => void;
+  /** Places to bring into view: one is shown up close, more are fitted in. A new array moves the map again. */
+  focus?: LonLat[] | null;
 }
 
 /** The layers that can be tapped to choose a station */
@@ -93,7 +98,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks }: Props) {
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -101,9 +106,19 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   /** Where the last map was looking, for the one that replaces it when the theme changes */
   const view = useRef<{ center: LngLat; zoom: number } | null>(null);
   // What the map shows and calls, readable from event handlers set up once.
-  const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks });
-  latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks };
+  const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties });
+  latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties };
   const truckButton = useRef<HTMLButtonElement | null>(null);
+  const bountyButton = useRef<HTMLButtonElement | null>(null);
+
+  /** The rewards button shows the mode it is in. */
+  function showBounties() {
+    const button = bountyButton.current;
+    if (!button) return;
+    const { bounties } = latest.current;
+    button.parentElement!.hidden = bounties === null;
+    button.setAttribute('aria-pressed', String(bounties === true));
+  }
 
   /** The truck button shows the mode it is in. */
   function showTrucks() {
@@ -137,10 +152,15 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     m.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 13 } }), 'top-right');
-    m.addControl(truckControl((button) => {
+    m.addControl(toggleControl(TRUCK, 'Truck mode', (button) => {
       truckButton.current = button;
       button.addEventListener('click', () => latest.current.onTrucks?.(latest.current.trucks !== true));
       showTrucks();
+    }), 'top-right');
+    m.addControl(toggleControl(coinIcon(), 'Rewards only', (button) => {
+      bountyButton.current = button;
+      button.addEventListener('click', () => latest.current.onBounties?.(latest.current.bounties !== true));
+      showBounties();
     }), 'top-right');
 
     m.on('load', () => {
@@ -237,6 +257,18 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
 
   useEffect(draw, [marks, line, selectedId]);
   useEffect(showTrucks, [trucks]);
+  useEffect(showBounties, [bounties]);
+
+  useEffect(() => {
+    if (!focus || focus.length === 0) return;
+    if (focus.length === 1) {
+      map.current?.jumpTo({ center: focus[0]!, zoom: Math.max(map.current.getZoom(), 13) });
+      return;
+    }
+    const lons = focus.map((p) => p[0]);
+    const lats = focus.map((p) => p[1]);
+    map.current?.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { padding: 64, maxZoom: 13, animate: false });
+  }, [focus]);
 
   useEffect(() => {
     if (start) map.current?.jumpTo({ center: start, zoom: 12 });
@@ -268,15 +300,23 @@ function toFeatures(marks: Mark[], selectedId: string | null): FeatureCollection
 /** A semi truck from the side, as on the button that turns truck mode on and off */
 const TRUCK = '<svg viewBox="0 0 32 24" width="26" height="20" fill="currentColor" aria-hidden="true"><path d="M1 4.5h18.5v11.5H1z"/><path fill-rule="evenodd" d="M21 6.5h4.7a1.5 1.5 0 0 1 1.3.8l2.2 4.2 1.3.7a1 1 0 0 1 .5.9V17H21zM23 8.5V12h4.2l-1.8-3.5z"/><path d="M2 17h28.5v1H2z"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="11.5" cy="18.5" r="2.5"/><circle cx="26" cy="18.5" r="2.5"/></svg>';
 
-/** The truck mode button, stacked with the map's own buttons so it looks and moves like them. */
-function truckControl(onAdd: (button: HTMLButtonElement) => void): IControl {
+/** The reward coin, as on the button that shows only stations with rewards */
+function coinIcon(): string {
+  const look = COIN_LOOKS.gold;
+  const middle = COIN_BOX / 2;
+  const rings = COIN_RINGS.map(({ r, part }) => `<circle cx="${middle}" cy="${middle}" r="${r}" fill="${look[part]}"/>`).join('');
+  return `<svg viewBox="0 0 ${COIN_BOX} ${COIN_BOX}" width="22" height="22" aria-hidden="true">${rings}<polygon points="${COIN_BOLT.join(' ')}" fill="${look.bolt}"/></svg>`;
+}
+
+/** A button that turns a mode on and off, stacked with the map's own buttons so it looks and moves like them. */
+function toggleControl(icon: string, label: string, onAdd: (button: HTMLButtonElement) => void): IControl {
   const group = document.createElement('div');
   group.className = 'maplibregl-ctrl maplibregl-ctrl-group trucks-control';
   const button = document.createElement('button');
   button.type = 'button';
-  button.title = 'Truck mode';
-  button.setAttribute('aria-label', 'Truck mode');
-  button.innerHTML = TRUCK;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = icon;
   group.append(button);
   return {
     onAdd: () => {

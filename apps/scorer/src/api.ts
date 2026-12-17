@@ -249,9 +249,28 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     if (station && !pledger && isStationId(station)) found = scorer.pledges.openAt(station, time);
     else if (pledger && !station && new RegExp(PUBKEY).test(pledger)) found = scorer.pledges.openBy(pledger, time);
     else return reply.code(400).send({ statusCode: 400, message: 'Give a station id or a pledger key' });
+    const pots = scorer.pledges.pots(time);
+    const stationOf = (id: StationId) => {
+      const known = deps.stations.get(id);
+      return known ? view(known, pots) : null;
+    };
     return found
-      .map((p) => ({ ...p, record: scorer.pledges.record(p.pubkey, time) }))
+      .map((p) => ({ ...p, record: scorer.pledges.record(p.pubkey, time), station: stationOf(p.stationId) }))
       .sort((a, b) => Number(b.record.verified) - Number(a.record.verified)); // otherwise in the order found
+  });
+
+  // Every station with sats waiting, wherever it is, for people who go looking for them. Verified sats first.
+  api.get('/v1/bounties', (): StationView[] => {
+    const pots = scorer.pledges.pots(now());
+    const found: Station[] = [];
+    for (const id of pots.keys()) {
+      const station = deps.stations.get(id);
+      if (station && station.gone === undefined) found.push(station);
+    }
+    return found
+      .map((s) => view(s, pots))
+      .sort((a, b) => b.verifiedSats - a.verifiedSats || b.potSats - a.potSats)
+      .slice(0, MAX_STATIONS);
   });
 
   api.get<{ Querystring: { pledger?: string; reporter?: string } }>(

@@ -160,6 +160,8 @@ export interface PledgerRecord {
 
 export interface PledgeView extends Pledge {
   record: PledgerRecord;
+  /** Where it was pledged, or null when the station is no longer known */
+  station: StationView | null;
 }
 
 export type ClaimStatus = 'unpaid' | 'paid' | 'lapsed';

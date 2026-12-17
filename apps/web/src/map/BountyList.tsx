@@ -1,0 +1,60 @@
+import type { Fuel } from '@openfumes/protocol';
+import type { LonLat, StationView } from '@openfumes/scorer/views';
+import { formatMiles } from '../format.js';
+import { direction, distanceM } from '../position.js';
+import { StationRow } from '../ui/StationRow.js';
+
+const MAX_ROWS = 100;
+
+interface Props {
+  /** Null while they load, or 'failed' */
+  bounties: StationView[] | 'failed' | null;
+  /** The point to measure from, if there is one */
+  here: LonLat | null;
+  isDevice: boolean;
+  fuel: Fuel;
+  onSelect: (station: StationView) => void;
+  onReport: (station: StationView) => void;
+}
+
+/** Stations with sats waiting for a price, nearest first. */
+export function BountyList({ bounties, here, isDevice, fuel, onSelect, onReport }: Props) {
+  if (bounties === null) return <p role="status">Finding rewards…</p>;
+  if (bounties === 'failed') return <p>The server did not answer, so the rewards could not be found.</p>;
+  const rows = byDistance(bounties, here).slice(0, MAX_ROWS);
+  const total = bounties.reduce((sum, s) => sum + s.potSats, 0);
+  return (
+    <section className="stack" aria-label="Rewards">
+      <header className="sheet-header">
+        <h2>Rewards {here ? (isDevice ? 'near you' : 'from here') : 'everywhere'}</h2>
+      </header>
+      {rows.length === 0 ? (
+        <p>No rewards are waiting right now. Anyone can pledge sats at a station from its page.</p>
+      ) : (
+        <p className="muted">
+          {bounties.length === 1 ? 'One station has' : `${bounties.length.toLocaleString('en-US')} stations have`} {total.toLocaleString('en-US')} sats waiting
+          for the first driver to report a price there. A gold coin means the person who pledged has a record of paying.
+        </p>
+      )}
+      <ol className="rows">
+        {rows.map(({ station, awayM }) => (
+          <StationRow
+            key={station.id}
+            station={station}
+            fuel={fuel}
+            place={here && awayM !== null ? `${formatMiles(awayM)} ${direction(here, [station.lon, station.lat])}` : station.address ?? ''}
+            onSelect={onSelect}
+            onReport={onReport}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+export function byDistance(stations: StationView[], here: LonLat | null): { station: StationView; awayM: number | null }[] {
+  if (!here) return stations.map((station) => ({ station, awayM: null }));
+  return stations
+    .map((station) => ({ station, awayM: distanceM(here, [station.lon, station.lat]) }))
+    .sort((a, b) => a.awayM - b.awayM);
+}

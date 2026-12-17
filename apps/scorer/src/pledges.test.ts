@@ -371,6 +371,22 @@ test('a person can list their own open pledges', async () => {
   expect((await s.get(`/v1/pledges?pledger=${A}`)).map((p: { sats: number }) => p.sats)).toEqual([100]);
 });
 
+test('each pledge comes with its station, so the app can show where it was', async () => {
+  const s = setup();
+  await s.scorer.handleEvent(pledgeEvent(keys.a, { sats: 100 }));
+  const [pledge] = await s.get(`/v1/pledges?pledger=${A}`);
+  expect(pledge.station).toMatchObject({ id: 'osm:node/1', potSats: 100 });
+});
+
+test('bounties lists every station with sats waiting, wherever it is', async () => {
+  const s = setup();
+  expect(await s.get('/v1/bounties')).toEqual([]);
+  await s.scorer.handleEvent(pledgeEvent(keys.a, { sats: 100 }));
+  await s.scorer.handleEvent(pledgeEvent(keys.c, { sats: 200 }));
+  const found = await s.get('/v1/bounties');
+  expect(found.map((v: { id: string; potSats: number; pledgeCount: number }) => [v.id, v.potSats, v.pledgeCount])).toEqual([['osm:node/1', 300, 2]]);
+});
+
 test.each(['/v1/pledges', '/v1/pledges?pledger=x', `/v1/pledges?station=osm:node/1&pledger=${A}`, '/v1/pledges?station=x', '/v1/claims', '/v1/claims?pledger=x', `/v1/claims?pledger=${A}&reporter=${B}`, '/v1/pledgers/x'])(
   '%s is refused',
   async (url) => expect((await setup().get(url)).statusCode).toBe(400),
