@@ -90,6 +90,8 @@ test('LED digits read as letters count as digits, when nothing else is there', (
   // A foggy night: the diesel price 5.84 9/10 was read as S848.
   expect(asDigits('S848')).toBe('5848');
   expect(pricesIn('S848').map((p) => p.mills)).toEqual([5849]);
+  // From a moving car, 3.09 9/10 came out as E090
+  expect(asDigits('E090')).toBe('3090');
   expect(asDigits('SHELL')).toBe('SHELL');
   expect(asDigits('B')).toBe('B');
 });

@@ -47,8 +47,8 @@ export function pricesIn(read: string): { mills: number; from: number; to: numbe
 
 /** LED digits read as letters, such as S848 for 5.849, when nothing but digits and such letters is there */
 export function asDigits(text: string): string {
-  if (!/^[\dSOBIlD.,·\s]+$/.test(text) || (text.match(/\d/g) ?? []).length < 2) return text;
-  return text.replace(/[SOBIlD]/g, (c) => ({ S: '5', O: '0', D: '0', B: '8', I: '1', l: '1' })[c]!);
+  if (!/^[\dSOBIlDE.,·\s]+$/.test(text) || (text.match(/\d/g) ?? []).length < 2) return text;
+  return text.replace(/[SOBIlDE]/g, (c) => ({ S: '5', O: '0', D: '0', B: '8', I: '1', l: '1', E: '3' })[c]!);
 }
 
 /** Read the prices on a photo of a station's sign. */
