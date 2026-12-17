@@ -297,7 +297,7 @@ in
       };
 
       # Brings the station list up to date with OpenStreetMap, then restarts the scorer to read it. The first run downloads
-      # the US extract, about 11 GB, which is kept and updated with each day's changes after that.
+      # the US extract, about 12 GB (several hours from Geofabrik, which throttles), which is kept and updated with each day's changes after that.
       openfumes-stations = {
         description = "Update the OpenFumes station list from OpenStreetMap";
         wants = [ "network-online.target" ];
@@ -306,7 +306,7 @@ in
         environment = {
           DATA_DIR = "${state}/openfumes-stations";
           KEEP_EXTRACT = "yes";
-          OSM_EXTRACT_URL = "https://download.geofabrik.de/north-america/us-latest.osm.pbf";
+          OSM_EXTRACT_URL = "https://download.geofabrik.de/north-america/us/us-latest.osm.pbf";
           PREVIOUS_LIST = "${cfg.package}/data/stations.ndjson";
         };
         serviceConfig = hardened // {
@@ -323,7 +323,7 @@ in
           Nice = 10;
           IOSchedulingClass = "idle";
           MemoryMax = "3G";
-          TimeoutStartSec = "6h";
+          TimeoutStartSec = "20h";
         };
       };
 

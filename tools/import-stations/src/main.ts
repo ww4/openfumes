@@ -28,19 +28,41 @@ const filtered = join(dataDir, 'filtered.osm.pbf');
 const geojson = join(dataDir, 'filtered.geojsonl');
 const output = join(dataDir, 'stations.ndjson');
 
-/** Download the extract, resuming a partial one, and check it against the published MD5. */
+const curl = ['-fsSL', '--retry', '5', '--retry-all-errors', '-A', 'openfumes-import/0.1'];
+const partial = `${pbf}.part`;
+// The server's date for the extract the partial download came from.
+const partialDate = `${partial}.date`;
+
+/** The Last-Modified the server gives for the extract now, after redirects, or '' if it gives none. */
+async function serverDate(): Promise<string> {
+  const { stdout } = await run('curl', [...curl, '-I', url]);
+  return [...stdout.matchAll(/^last-modified:[ \t]*(.*?)\s*$/gim)].map((m) => m[1]).at(-1) ?? '';
+}
+
+/**
+ * Download the extract, resuming a partial one, and check it against the published MD5. Geofabrik publishes a new
+ * extract every day under the same name, so a partial download is resumed only while the server still has the same
+ * file. Otherwise today's bytes would be appended to yesterday's, and the download would fail its MD5 every time.
+ */
 async function download(): Promise<void> {
-  const curl = ['-fsSL', '--retry', '5', '--retry-all-errors', '-A', 'openfumes-import/0.1'];
   console.log(`Downloading ${url}`);
-  const { stdout: published } = await run('curl', [...curl, `${url}.md5`]);
-  const partial = `${pbf}.part`;
+  const date = await serverDate();
+  const kept = await readFile(partialDate, 'utf8').catch(() => '');
+  if (!date || kept !== date) {
+    if (await access(partial).then(() => true, () => false)) console.log('Starting again: the partial download is of an older extract');
+    await rm(partial, { force: true });
+    await writeFile(partialDate, date);
+  }
   await run('curl', [...curl, '-C', '-', '-o', partial, url]);
+  // Fetched after the download, so an extract published meanwhile fails the check instead of passing it.
+  const { stdout: published } = await run('curl', [...curl, `${url}.md5`]);
   const { stdout: actual } = await run('md5sum', [partial]);
   if (actual.slice(0, 32) !== published.slice(0, 32)) {
     await rm(partial);
     throw new Error('The extract does not match its MD5 and was deleted. Run again to download it afresh.');
   }
   await rename(partial, pbf);
+  await rm(partialDate, { force: true });
 }
 
 /**
@@ -64,7 +86,9 @@ const GB = 1024 ** 3;
 async function checkSpace(downloaded: boolean): Promise<void> {
   const { bavail, bsize } = await statfs(dataDir);
   const free = bavail * bsize;
-  const needed = downloaded ? (await stat(pbf)).size + 2 * GB : 25 * GB;
+  // A partial download already holds part of the 25 GB: it is either resumed, or deleted, which frees its space.
+  const part = await stat(partial).then((s) => s.size, () => 0);
+  const needed = downloaded ? (await stat(pbf)).size + 2 * GB : 25 * GB - part;
   if (free < needed) throw new Error(`${dataDir} has ${(free / GB).toFixed(1)} GB free and this needs about ${Math.ceil(needed / GB)} GB. Nothing was changed.`);
 }
 
