@@ -316,6 +316,7 @@ input[type='radio'] { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; marg
 .checks { display: grid; gap: 0.5rem; }
 .checks label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
 .inline-form { display: grid; gap: 0.5rem; }
-.watch-lists li a, .watch-lists li button.row-main { display: grid; gap: 0.125rem; width: 100%; padding: 0.75rem 0; text-align: left; border-top: 1px solid var(--line); }
-.terms { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.watch-lists li button.row-main { display: grid; gap: 0.125rem; width: 100%; padding: 0.75rem 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; }
+.watch-lists li:last-child button.row-main { border-bottom: 1px solid var(--line); }
+.terms { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 0.75rem; }
 .row-remove { justify-self: end; }
