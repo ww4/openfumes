@@ -66,11 +66,16 @@ export function WalletSettings({ connected, onChange }: Props) {
         <>
           <p>A wallet is connected for paying your pledges. The connection stays in this browser.</p>
           <BudgetNote budget={budget} />
+          <h4>When someone wins one of your pledges</h4>
+          <p>
+            OpenFumes asks you before it pays, so you can look at the price first. You can let it pay on its own when the
+            reporter is a regular: someone who has reported prices on {ESTABLISHED_MIN_DAYS} different days, over a week or more.
+          </p>
           <fieldset>
-            <legend>Pay someone with a history here without asking when</legend>
+            <legend className="visually-hidden">Pay a regular without asking</legend>
             <label className="check">
               <input type="checkbox" checked={rule.whenConfirmed} onChange={(e) => update({ whenConfirmed: e.target.checked })} />
-              someone else with a history here reported the same price
+              <span>Pay without asking when another regular reported the same price</span>
             </label>
             <label className="check">
               <input
@@ -78,12 +83,12 @@ export function WalletSettings({ connected, onChange }: Props) {
                 checked={rule.minPoints !== null}
                 onChange={(e) => update({ minPoints: e.target.checked ? AUTOPAY_MIN_POINTS : null })}
               />
-              they have at least {rule.minPoints ?? AUTOPAY_MIN_POINTS} points
+              <span>Pay without asking when the reporter has {rule.minPoints ?? AUTOPAY_MIN_POINTS} points or more</span>
             </label>
           </fieldset>
           {(rule.whenConfirmed || rule.minPoints !== null) && (
             <label>
-              At most this many sats in 24 hours, in this browser
+              Pay at most this many sats a day without asking
               <input
                 type="text"
                 inputMode="numeric"
@@ -97,8 +102,8 @@ export function WalletSettings({ connected, onChange }: Props) {
             </label>
           )}
           <p className="muted">
-            Otherwise you are asked first. A history here means prices reported on at least {ESTABLISHED_MIN_DAYS} different days, over a week or more. It
-            makes cheating harder, but it does not prove that someone was at the station. Payments only happen while OpenFumes is open.
+            Regulars are harder to fake than new accounts, but nothing proves that someone was at the pump. Payments only go
+            out while OpenFumes is open, and the daily amount counts for this browser only.
           </p>
           <button type="button" className="button secondary" onClick={() => void clearConnection().then(() => onChange(false))}>Disconnect wallet</button>
         </>
@@ -145,10 +150,19 @@ function BudgetNote({ budget }: { budget: Budget | null }) {
       </p>
     );
   }
+  if (budget.kind === 'unknown') {
+    // Some wallets, Primal among them, keep a limit on a connection without telling the app what it is.
+    return (
+      <p className="muted" role="status">
+        Your wallet did not tell OpenFumes how much this connection may spend. Some wallets keep a limit without saying so.
+        If you set one in your wallet when you made the connection, it still applies.
+      </p>
+    );
+  }
   return (
     <p className="warning" role="status">
-      {budget.kind === 'unlimited' ? 'Your wallet says this connection has no spending limit.' : 'Your wallet does not say whether this connection has a spending limit.'}
-      {' '}Set one in your wallet, or disconnect and connect again with one click from Alby Hub, which sets one for you. That way a bug or an attack in this app could never empty your wallet.
+      Your wallet says this connection has no spending limit. Set one for it in your wallet, so that a bug or an attack in
+      this app could never empty it.
     </p>
   );
 }

@@ -30,7 +30,7 @@ test('will not connect without a limit', async () => {
 test.each([
   [{ kind: 'limited', totalSats: 10_000, usedSats: 2500, renewal: 'monthly', renewsAt: null }, /at most 10,000 sats a month\. 2,500 sats are spent/],
   [{ kind: 'unlimited' }, /has no spending limit/],
-  [{ kind: 'unknown' }, /does not say whether/],
+  [{ kind: 'unknown' }, /did not tell OpenFumes how much/],
 ] as const)('says what the wallet allows: %j', async (value, text) => {
   budget.value = value;
   render(<WalletSettings connected onChange={() => {}} />);
