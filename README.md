@@ -87,6 +87,7 @@ pnpm --filter @openfumes/scorer start
 | Route | Returns |
 | --- | --- |
 | `GET /v1/health` | Number of stored reports and the time of the last one |
+| `GET /v1/activity` | Areas about 45 miles across where stations have a price from the last 7 days, or 30 or 90 while few do, shaded 1 to 3 |
 | `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. `has=trucks,def` keeps those known to have each [facility](docs/spec/openfumes-v1.md#what-a-station-has) |
 | `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it. `has`, a list, narrows it the same way |
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |

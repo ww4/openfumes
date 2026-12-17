@@ -1,4 +1,4 @@
-import type { LonLat } from '@openfumes/scorer/views';
+import type { ActivityCell, ActivityView, LonLat } from '@openfumes/scorer/views';
 import type { FeatureCollection } from 'geojson';
 import { GeolocateControl, Map as MapLibre, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -26,7 +26,14 @@ interface Props {
   onBounties?: (on: boolean) => void;
   /** Places to bring into view: one is shown up close, more are fitted in. A new array moves the map again. */
   focus?: LonLat[] | null;
+  /** Areas where stations have recent prices, shaded while the map is too wide for stations, or null to show none */
+  activity?: ActivityView | null;
 }
+
+/** How strongly each shade of `ActivityCell` fills its area. Matches the key in ActivityNote. */
+const ACTIVITY_OPACITY: ExpressionSpecification = ['match', ['get', 'shade'], 3, 0.85, 2, 0.55, 0.3];
+/** From this zoom an area is about a dozen pixels across, wide enough to draw as its own shape */
+const ACTIVITY_SHAPE_ZOOM = 5;
 
 /** The layers that can be tapped to choose a station */
 const LAYERS = ['stations', 'blanks', 'names', 'prices'];
@@ -111,7 +118,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null }: Props) {
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, activity = null }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -119,8 +126,8 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   /** Where the last map was looking, for the one that replaces it when the theme changes */
   const view = useRef<{ center: LngLat; zoom: number } | null>(null);
   // What the map shows and calls, readable from event handlers set up once.
-  const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties });
-  latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties };
+  const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity });
+  latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity };
   const truckButton = useRef<HTMLButtonElement | null>(null);
   const bountyButton = useRef<HTMLButtonElement | null>(null);
 
@@ -145,7 +152,9 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   function draw() {
     const m = map.current;
     if (!m || !ready.current) return;
-    const { marks, line, selectedId } = latest.current;
+    const { marks, line, selectedId, activity } = latest.current;
+    (m.getSource('activity') as GeoJSONSource).setData(toCells(activity));
+    (m.getSource('activity-dots') as GeoJSONSource).setData(toCellDots(activity));
     (m.getSource('stations') as GeoJSONSource).setData(toFeatures(marks, selectedId));
     (m.getSource('route') as GeoJSONSource).setData(
       line ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } } : EMPTY,
@@ -186,8 +195,23 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       m.addImage('coin-grey', drawCoin('grey', 14), { pixelRatio: COIN_RATIO });
       m.addImage('coin-auto', drawCoin('auto', 12), { pixelRatio: COIN_RATIO });
       m.addImage('no-coin', new ImageData(1, 1));
+      m.addSource('activity', { type: 'geojson', data: EMPTY });
+      m.addSource('activity-dots', { type: 'geojson', data: EMPTY });
       m.addSource('route', { type: 'geojson', data: EMPTY });
       m.addSource('stations', { type: 'geojson', data: EMPTY });
+      // Seen from far out, an area is only a few pixels wide, so it is drawn as a dot until it is big enough to show its shape.
+      m.addLayer({
+        id: 'activity', type: 'fill', source: 'activity', minzoom: ACTIVITY_SHAPE_ZOOM,
+        paint: { 'fill-color': colors.route, 'fill-opacity': ACTIVITY_OPACITY, 'fill-outline-color': colors.halo },
+      });
+      m.addLayer({
+        id: 'activity-dots', type: 'circle', source: 'activity-dots', maxzoom: ACTIVITY_SHAPE_ZOOM,
+        paint: {
+          'circle-color': colors.route,
+          'circle-opacity': ACTIVITY_OPACITY,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 4, ACTIVITY_SHAPE_ZOOM, 6],
+        },
+      });
       m.addLayer({
         id: 'route', type: 'line', source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -246,6 +270,17 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
     };
     m.on('moveend', report);
     m.on('click', (e) => {
+      // A shaded area opens up to where its stations show. Dots are small, so a near miss counts.
+      const near = 12;
+      const [area] = [
+        ...m.queryRenderedFeatures(e.point, { layers: ['activity'] }),
+        ...m.queryRenderedFeatures([[e.point.x - near, e.point.y - near], [e.point.x + near, e.point.y + near]], { layers: ['activity-dots'] }),
+      ];
+      if (area) {
+        const { west, south, east, north } = area.properties as Record<string, number>;
+        m.fitBounds([west!, south!, east!, north!], { padding: 48 });
+        return;
+      }
       // A finger is wider than a marker, so take the closest one nearby.
       const r = 14;
       const hits = m.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], {
@@ -258,7 +293,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       const id = hits.sort((a, b) => away(a) - away(b))[0]?.properties.id as string | undefined;
       if (id !== undefined) latest.current.onSelect(id);
     });
-    for (const layer of LAYERS) {
+    for (const layer of [...LAYERS, 'activity', 'activity-dots']) {
       m.on('mouseenter', layer, () => { m.getCanvas().style.cursor = 'pointer'; });
       m.on('mouseleave', layer, () => { m.getCanvas().style.cursor = ''; });
     }
@@ -269,7 +304,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
     };
   }, [dark]);
 
-  useEffect(draw, [marks, line, selectedId]);
+  useEffect(draw, [marks, line, selectedId, activity]);
   useEffect(showTrucks, [trucks]);
   useEffect(showBounties, [bounties]);
 
@@ -298,6 +333,35 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   }, [line]);
 
   return <div ref={container} className="map" role="region" aria-label="Map of stations" />;
+}
+
+/** An area's shade, and the box a tap on it zooms to */
+function cellProperties({ id, outline, shade }: ActivityCell) {
+  const lons = outline.map((p) => p[0]);
+  const lats = outline.map((p) => p[1]);
+  return { id, shade, west: Math.min(...lons), south: Math.min(...lats), east: Math.max(...lons), north: Math.max(...lats) };
+}
+
+function toCells(activity: ActivityView | null): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: (activity?.cells ?? []).map((cell) => ({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [cell.outline] },
+      properties: cellProperties(cell),
+    })),
+  };
+}
+
+function toCellDots(activity: ActivityView | null): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: (activity?.cells ?? []).map((cell) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: cell.center },
+      properties: cellProperties(cell),
+    })),
+  };
 }
 
 function toFeatures(marks: Mark[], selectedId: string | null): FeatureCollection {

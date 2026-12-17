@@ -10,13 +10,15 @@ import type { Scorer } from './ingest.js';
 import type { Mirror } from './mirror.js';
 import { PassRefused } from './passes.js';
 import type { NameLookup } from './people.js';
+import { activity } from './activity.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
+import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
+const ACTIVITY_CACHE_S = 300;
 const MIN_DISK_FREE = 0.15;
 const CORRIDOR_M = 2000;
 const EXPORT_PAGE = 1000;
@@ -127,6 +129,21 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   });
 
   api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: RULES_VERSION }));
+
+  // The same for everyone and slow to change, so it is worked out at most every few minutes.
+  let active: { view: ActivityView; at: number } | null = null;
+  api.get('/v1/activity', (_req, reply) => {
+    const time = now();
+    if (!active || time - active.at >= ACTIVITY_CACHE_S) {
+      const places = [...scorer.pricedStations()].flatMap((id) => {
+        const station = deps.stations.get(id);
+        const newest = Math.max(0, ...(scorer.station(id)?.prices ?? []).map((p) => p.observedAt));
+        return station && station.gone === undefined && newest > 0 ? [{ lat: station.lat, lon: station.lon, newest }] : [];
+      });
+      active = { view: activity(places, time), at: time };
+    }
+    return reply.header('cache-control', `public, max-age=${ACTIVITY_CACHE_S}`).send(active.view);
+  });
 
   api.get<{ Querystring: { bbox?: string; has?: string } }>('/v1/stations', (req, reply) => {
     const box = parseBbox(req.query.bbox);

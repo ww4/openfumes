@@ -1,8 +1,8 @@
 import { FUELS, type Facilities, type Fuel, type NameEvidence } from '@openfumes/protocol';
 import { stockUp } from './anonymous/passes.js';
-import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
+import type { ActivityView, ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getBounties, getChargers, getReporter, getStations, type Cached } from './api/client.js';
+import { ApiError, getActivity, getBounties, getChargers, getReporter, getStations, type Cached } from './api/client.js';
 import { findAddress } from './api/geocode.js';
 import { config } from './config.js';
 import { checkLogin, onLoginEnded, signInAgain } from './api/session.js';
@@ -19,6 +19,7 @@ import { BountyBanner } from './map/BountyBanner.js';
 import { BountyList, byDistance } from './map/BountyList.js';
 import { useLists } from './watch/lists.js';
 import { WatchPicker } from './watch/WatchPicker.js';
+import { ActivityNote } from './map/ActivityNote.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
@@ -59,6 +60,9 @@ const TABS: [Tab, string][] = [['map', 'Map'], ['route', 'Route'], ['profile', '
 /** Time for the scorer to score a report that was just sent */
 const SCORING_MS = 2000;
 
+/** The server works out where prices are coming in every few minutes, so asking more often than this gains little */
+const ACTIVITY_REFRESH_MS = 10 * 60_000;
+
 /** Within this distance of the device, the list measures from the device instead of the middle of the map */
 const NEAR_DEVICE_M = 8000;
 
@@ -90,6 +94,16 @@ export function App() {
   const [start, setStart] = useState<LonLat | null>(null);
   const [nearby, setNearby] = useState<StationView[]>([]);
   const [mapNote, setMapNote] = useState<string | null>(null);
+  /** Whether the map shows too much of the country to load stations */
+  const [wide, setWide] = useState(false);
+  /** Where stations have recent prices, shown while the map is too wide for stations */
+  const [activity, setActivity] = useState<ActivityView | null>(null);
+  useEffect(() => {
+    const load = () => getActivity().then(({ data }) => setActivity(data), () => {});
+    void load();
+    const timer = setInterval(load, ACTIVITY_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, []);
   const [listing, setListing] = useState(false);
   const [middle, setMiddle] = useState<LonLat | null>(null);
   const [version, setVersion] = useState(0);
@@ -136,6 +150,7 @@ export function App() {
         if (mine !== request.current) return;
         if (found) set(found);
         setMapNote(note);
+        setWide(note === `Zoom in to see ${what}`);
       };
       try {
         const { data, fromCache, fetchedAt } = await answer;
@@ -288,6 +303,7 @@ export function App() {
 
   // While a new route for the other kind is on its way, the old one's line stays but its stops do not fit.
   const onRoute = tab === 'route' && route !== null;
+  const shownActivity = wide && !electric && !onRoute && !showBounties && activity && activity.cells.length > 0 ? activity : null;
   const shownStations = onRoute ? ('stations' in route ? route.stations : []) : showBounties ? (Array.isArray(bountyStations) ? bountyStations : []) : nearby;
   const shownChargers = onRoute ? ('chargers' in route ? route.chargers : []) : chargers;
   const marks = useMemo(
@@ -368,6 +384,7 @@ export function App() {
             bounties={electric ? null : bounties}
             onBounties={chooseBounties}
             focus={focus}
+            activity={shownActivity}
           />
         </Suspense>
         {loginEnded && (
@@ -376,7 +393,8 @@ export function App() {
             <button type="button" className="link" onClick={signInAgain}>Log in again</button>
           </div>
         )}
-        {mapNote && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
+        {shownActivity && !loginEnded && <ActivityNote days={shownActivity.days} />}
+        {mapNote && !shownActivity && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
         {!panelOpen && !electric && (
           <button type="button" className="button report-here" onClick={() => setOpen({ kind: 'pick' })}>Report prices</button>
         )}

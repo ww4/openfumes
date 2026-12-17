@@ -18,6 +18,7 @@
     "@openfumes/scoring": "workspace:*",
     "better-sqlite3": "13.2.0",
     "fastify": "5.12.8",
+    "h3-js": "4.2.1",
     "nostr-tools": "2.26.1",
     "rbush": "4.0.1",
     "tsx": "4.23.15",

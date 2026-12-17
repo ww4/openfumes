@@ -11,6 +11,8 @@
   --aging: #a35400;
   --error: #b3261e;
   --wash: #eaf1f9;
+  /* The shaded areas on the map of the whole country, as drawn by MapView */
+  --activity: #0a4a94;
   /* Warning-sign yellow marks the cheapest, work-zone orange a pump to watch. Both carry dark letters, day and night. */
   --best: #ffd21f;
   --best-wash: #fff7d1;
@@ -30,6 +32,7 @@
   --aging: #ffb454;
   --error: #ff9a91;
   --wash: #17273a;
+  --activity: #5aa5ff;
   --best-wash: #2c2810;
   --lift: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 18px rgb(0 0 0 / 0.45);
 }
@@ -321,3 +324,13 @@ input[type='radio'] { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; marg
 .watch-lists li:last-child button.row-main { border-bottom: 1px solid var(--line); }
 .terms { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 0.75rem; }
 .row-remove { justify-self: end; }
+
+/* What the shaded areas mean, while the map shows too much of the country for stations */
+.activity-note { display: grid; gap: 0.125rem; font-size: 0.875rem; }
+.activity-note p { margin: 0; }
+.activity-key { display: flex; align-items: center; justify-content: center; gap: 0.375rem; color: var(--quiet); }
+.activity-key span { display: inline-flex; gap: 0.1875rem; }
+.hex { display: inline-block; width: 0.875rem; height: 0.875rem; background: var(--activity); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.hex.shade-1 { opacity: 0.3; }
+.hex.shade-2 { opacity: 0.55; }
+.hex.shade-3 { opacity: 0.85; }

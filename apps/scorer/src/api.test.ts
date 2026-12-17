@@ -4,7 +4,7 @@ import { openDb } from './db.js';
 import { Scorer } from './ingest.js';
 import { osrmRouter, RouterBusy } from './router.js';
 import { context, keys, noRouter, NOW, recorder, reference, reportEvent, SCORER_PUBKEY, station } from './testing.js';
-import type { RouteStation, RouteView, StationView } from './views.js';
+import type { ActivityView, RouteStation, RouteView, StationView } from './views.js';
 
 const stations = [
   station('osm:node/1', 38.5, -89.9),
@@ -278,4 +278,28 @@ test('pumps that belong to another station appear only when someone has reported
   expect(await ids()).toEqual(['osm:node/1']);
   await scorer.handleEvent(reportEvent(keys.a, { stationId: 'osm:node/2' }));
   expect(await ids()).toEqual(['osm:node/1', 'osm:node/2']);
+});
+
+test('activity shows the areas where stations have recent prices', async () => {
+  const { api, scorer } = setup();
+  expect((await api.inject('/v1/activity')).json()).toEqual({ days: 90, cells: [] });
+  await scorer.handleEvent(reportEvent(keys.a));
+  await scorer.handleEvent(reportEvent(keys.b, { stationId: 'osm:node/4' }));
+  const res = await api.inject('/v1/activity');
+  // Worked out once for everyone, so the answer can lag by a few minutes.
+  expect(res.json<ActivityView>().cells).toEqual([]);
+  expect(res.headers['cache-control']).toBe('public, max-age=300');
+});
+
+test('activity counts stations, and leaves out who reported', async () => {
+  const { api, scorer } = setup();
+  await scorer.handleEvent(reportEvent(keys.a));
+  await scorer.handleEvent(reportEvent(keys.b, { stationId: 'osm:node/4' }));
+  const res = await api.inject('/v1/activity');
+  const view = res.json<ActivityView>();
+  expect(view.days).toBe(90);
+  expect(view.cells).toHaveLength(2);
+  expect(view.cells.map((c) => c.shade)).toEqual([3, 3]);
+  expect(res.body).not.toContain(getPublicKey(keys.a));
+  expect(res.body).not.toContain(String(NOW));
 });

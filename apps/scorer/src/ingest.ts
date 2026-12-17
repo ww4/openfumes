@@ -273,6 +273,11 @@ export class Scorer {
     return pots;
   }
 
+  /** Every station that has had a fuel price reported */
+  pricedStations(): Iterable<StationId> {
+    return this.#state.geohashes.keys();
+  }
+
   /** What a station is called, with what drivers say when OpenStreetMap does not know. */
   naming(id: StationId): StationNaming & { source: StationView['nameSource'] } {
     const station = this.#deps.ctx.stations.get(id);

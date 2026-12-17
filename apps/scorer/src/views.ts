@@ -193,3 +193,20 @@ export interface ClaimView extends PublishedClaim {
 export interface PersonView {
   name: string | null;
 }
+
+/** Where stations have recent prices, for the map when it shows the whole country */
+export interface ActivityView {
+  /** How far back it looks: 7 days, or 30 or 90 while few places have prices */
+  days: 7 | 30 | 90;
+  cells: ActivityCell[];
+}
+
+/** An area about 45 miles across where stations have a price from the last `days` days */
+export interface ActivityCell {
+  id: string;
+  center: LonLat;
+  /** A closed ring */
+  outline: LonLat[];
+  /** 3 for the busiest areas, against the busiest of all */
+  shade: 1 | 2 | 3;
+}

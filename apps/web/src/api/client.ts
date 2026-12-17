@@ -1,5 +1,5 @@
 import type { Facility, Fuel, Plug } from '@openfumes/protocol';
-import type { ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
+import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
 import { readCache, writeCache } from './cache.js';
@@ -92,6 +92,11 @@ function widen([west, south, east, north]: Bbox): string {
   const down = (n: number) => Math.floor(n * 10 + 1e-6) / 10;
   const up = (n: number) => Math.ceil(n * 10 - 1e-6) / 10;
   return [down(west), down(south), up(east), up(north)].join(',');
+}
+
+/** The areas where stations have recent prices, for the map of the whole country */
+export function getActivity(): Promise<Cached<ActivityView>> {
+  return request('/v1/activity');
 }
 
 /** Stations in a box, or only those that have everything in `has`. */
