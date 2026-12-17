@@ -15,6 +15,8 @@ export interface PumpPrice {
 const SURE = 0.8;
 /** How far a name may be from its price, in heights of the larger of the two */
 const NEAR = 6;
+/** How much taller than its price a name may be, in times */
+const LARGEST = 3;
 export const OCTANES: Record<string, Fuel | typeof OTHER> = { 87: 'regular', 88: 'unl88', 89: 'midgrade', 90: OTHER, 91: 'premium', 92: 'premium', 93: 'premium', 94: 'premium' };
 /** In the mountain states regular is 85 or 86 octane, and 87 is the middle one */
 const HIGH_OCTANES: typeof OCTANES = { ...OCTANES, 85: 'regular', 86: 'regular', 87: 'midgrade', 88: 'midgrade' };
@@ -32,7 +34,7 @@ export function readPump(pieces: readonly TextPiece[]): PumpPrice[] {
   });
   const names = texts.flatMap(({ piece, text }) => {
     // The totals of a sale look like prices: 9.812 gallons, or $ 4.00. "Price per gallon" under a price is not one.
-    const fuel = /^(THIS )?SALE\b|^GALLONS\b/i.test(text) ? OTHER : fuelIn(text);
+    const fuel = /^(THIS )?SALE\b|^GALLONS\b/i.test(text) ? OTHER : twoLines(piece, text, texts);
     return fuel ? [{ piece, fuel, weight: 1 }] : [];
   });
   // The words say more than the number on the button, which also stands further away.
@@ -45,6 +47,8 @@ export function readPump(pieces: readonly TextPiece[]): PumpPrice[] {
       // A name goes with the display next to it. The totals of a sale at the top of a pump are far from every name.
       const apart = distance(piece, name.piece);
       if (apart > NEAR * Math.max(piece.height, name.piece.height)) continue;
+      // A name many times the height of the price is painted on the pump, such as DIESEL across its front.
+      if (name.piece.height > LARGEST * piece.height) continue;
       const far = apart * name.weight;
       if (far < (best?.far ?? Infinity)) best = { fuel: name.fuel, far };
     }
@@ -52,6 +56,22 @@ export function readPump(pieces: readonly TextPiece[]): PumpPrice[] {
     found.set(best.fuel, [...(found.get(best.fuel) ?? []), { fuel: best.fuel, mills, sure: piece.score >= SURE }]);
   }
   return [...found.values()].flatMap((options) => (options.every((o) => o.mills === options[0]!.mills) ? [options[0]!] : []));
+}
+
+/** The fuel a name says, with the line above it when that makes it another fuel: "Off Road" above "Diesel" */
+function twoLines(piece: Box, text: string, texts: readonly { piece: Box; text: string }[]): Fuel | typeof OTHER | null {
+  const alone = fuelIn(text);
+  const above = lineAbove(piece, texts);
+  if (!alone || !above || fuelIn(above) === alone) return alone;
+  return fuelIn(`${above} ${text}`) ?? alone;
+}
+
+/** The words just above a piece, as when a name runs over two lines: "Off Road" above "Diesel". Empty when none. */
+function lineAbove(piece: Box, texts: readonly { piece: Box; text: string }[]): string {
+  const above = texts.find(({ piece: p, text }) => p !== piece && !/\d/.test(text) && Math.abs(p.x - piece.x) < Math.max(p.width, piece.width) / 2
+    && p.height > 0.5 * piece.height && p.height < 2 * piece.height
+    && piece.y - p.y > 0.3 * piece.height && piece.y - p.y - (p.height + piece.height) / 2 < 0.8 * piece.height);
+  return above?.text ?? '';
 }
 
 /** A pump price is one digit of dollars and three of cents. Displays often lose their point, and the gaps between
@@ -98,6 +118,16 @@ export async function readPumpPhoto(photo: Pixels, first: readonly TextPiece[], 
     const found = await settle(photo, closer.filter((p) => digits(p.text) >= 3), reader);
     // What was read closer replaces what was read from afar in the same place.
     pieces = [...pieces.filter((p) => !found.some((f) => overlaps(f, p))), ...found];
+  }
+  // A price with no grade: its label may be too small to read from afar, such as "Off Road Diesel" above its display.
+  for (const piece of pieces.filter((p) => priceIn(plain(p.text)) !== null)) {
+    if (readPump(pieces).some((p) => p.mills === priceIn(plain(piece.text)))) continue;
+    const [top, bottom] = [Math.max(0, piece.y - piece.height * REACH_UP), Math.min(photo.height, piece.y + piece.height * REACH_UP)];
+    const [left, right] = [Math.max(0, piece.x - piece.width * 1.5), Math.min(photo.width, piece.x + piece.width * 1.5)];
+    if (right - left < 8 || bottom - top < 8) continue;
+    const closer = await readText(photo, reader, { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top, angle: 0 });
+    const names = closer.filter((p) => fuelIn(plain(p.text)) !== null && !pieces.some((q) => overlaps(p, q) && fuelIn(plain(q.text)) === fuelIn(plain(p.text))));
+    pieces = [...pieces, ...names];
   }
   const prices = readPump(pieces);
   // Grades that can be seen on the pump, but whose price could not be read

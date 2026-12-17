@@ -1,5 +1,5 @@
 import type { Reading, TextPiece } from './ocr.js';
-import { agree, besideEachOther, pricesIn, understandSign } from './sign.js';
+import { agree, asDigits, besideEachOther, pricesIn, understandSign, unnamedPair } from './sign.js';
 import { wordsOn } from './understand.js';
 
 const box = (x: number, y: number, width = 100, height = 40) => ({ x, y, width, height, angle: 0 });
@@ -84,4 +84,22 @@ test('a lone digit just before three is read with them', () => {
   const p = (text: string, x: number, width: number, height: number): TextPiece => ({ text, x, y: 100, width, height, angle: 0, score: 1, along: [] });
   expect(besideEachOther([p('L', 40, 40, 50), p('799', 120, 100, 70)]).map(([a, b]) => a.text + b.text)).toEqual(['L799']);
   expect(besideEachOther([p('L', 40, 40, 50), p('799', 400, 100, 70)])).toEqual([]);
+});
+
+test('LED digits read as letters count as digits, when nothing else is there', () => {
+  // A foggy night: the diesel price 5.84 9/10 was read as S848.
+  expect(asDigits('S848')).toBe('5848');
+  expect(pricesIn('S848').map((p) => p.mills)).toEqual([5849]);
+  expect(asDigits('SHELL')).toBe('SHELL');
+  expect(asDigits('B')).toBe('B');
+});
+
+test('two prices with names too small to read are regular above diesel, to check, only when the lower costs much more', () => {
+  const amount = (mills: number, y: number) => ({ box: { x: 1100, y, width: 580, height: 290, angle: 0 }, mills, sure: true });
+  expect(unnamedPair([amount(5849, 1530), amount(3429, 1215)])).toEqual([
+    { fuel: 'regular', mills: 3429, payment: 'credit', sure: false }, { fuel: 'diesel', mills: 5849, payment: 'credit', sure: false },
+  ]);
+  // Premium is not far enough above regular to be taken for diesel
+  expect(unnamedPair([amount(3429, 1215), amount(4199, 1530)])).toEqual([]);
+  expect(unnamedPair([amount(3429, 1215)])).toEqual([]);
 });

@@ -31,7 +31,8 @@ const SMALL = 480;
  * Prices on a sign, with where they are in the text. The raised 9 after a price comes out as almost anything, so
  * whatever single character follows the cents is dropped. Several prices side by side can be read as one text.
  */
-export function pricesIn(text: string): { mills: number; from: number; to: number }[] {
+export function pricesIn(read: string): { mills: number; from: number; to: number }[] {
+  const text = asDigits(read);
   const found: { mills: number; from: number; to: number }[] = [];
   const add = (digits: string, from: number, to: number) => {
     const mills = Number(digits) * 10 + 9;
@@ -44,6 +45,12 @@ export function pricesIn(text: string): { mills: number; from: number; to: numbe
   return found;
 }
 
+/** LED digits read as letters, such as S848 for 5.849, when nothing but digits and such letters is there */
+export function asDigits(text: string): string {
+  if (!/^[\dSOBIlD.,·\s]+$/.test(text) || (text.match(/\d/g) ?? []).length < 2) return text;
+  return text.replace(/[SOBIlD]/g, (c) => ({ S: '5', O: '0', D: '0', B: '8', I: '1', l: '1' })[c]!);
+}
+
 /** Read the prices on a photo of a station's sign. */
 export async function readSign(photo: Pixels, first: readonly TextPiece[], reader: Reader): Promise<{ prices: SignPrice[]; pieces: readonly TextPiece[] }> {
   const part = around(photo, first);
@@ -54,14 +61,51 @@ export async function readSign(photo: Pixels, first: readonly TextPiece[], reade
     ...(part || first.some((p) => fuelIn(p.text)) ? [() => readText(photo, reader, part ?? whole(photo), SMALL)] : []),
   ];
   let names: readonly TextPiece[] = first;
+  let most: { pieces: readonly TextPiece[]; amounts: Amount[] } = { pieces: first, amounts: [] };
   for (const look of looks) {
     const pieces = await look();
     if (pieces.some((p) => fuelIn(p.text))) names = pieces;
     const amounts = await amountsOn(photo, pieces, reader);
     const prices = understandSign(pieces.some((p) => fuelIn(p.text)) ? pieces : names, amounts);
     if (prices.length > 0) return { prices, pieces };
+    if (amounts.length > most.amounts.length) most = { pieces, amounts };
   }
-  return { prices: [], pieces: first };
+  // Prices were read but not what they are for: the names above them can be small. Look closer just above each.
+  if (most.amounts.length < 2) return { prices: [], pieces: first };
+  const labels: TextPiece[] = [];
+  for (const { box } of most.amounts) {
+    const [left, right, top, bottom] = [box.x - box.width / 2, box.x + box.width / 2, box.y - box.height / 2, box.y + box.height / 2];
+    // A name is above its price, often reaching into the top of the box around it, or before it in the same row.
+    const places = [
+      edges(photo, left - box.width * 1.2, right + box.width * 0.2, top - box.height * 0.6, top + box.height * 0.2),
+      edges(photo, left - box.width * 1.5, left + box.width * 0.1, top, bottom),
+    ];
+    for (const place of places) if (place) labels.push(...(await readText(photo, reader, place)).filter((p) => fuelIn(p.text) !== null));
+  }
+  const pieces = [...most.pieces, ...labels];
+  const prices = understandSign(pieces, most.amounts);
+  if (prices.length > 0) return { prices, pieces };
+  return { prices: unnamedPair(most.amounts), pieces: first };
+}
+
+/** Diesel costs at least this many times regular, on a sign with two prices and no names that can be read */
+const DIESEL_OVER = 1.4;
+
+/**
+ * Two prices one above the other, with names too small to read: most such signs show regular, then diesel. Taken only
+ * when the lower one costs much more, as diesel does, and always for the driver to check.
+ */
+export function unnamedPair(amounts: readonly Amount[]): SignPrice[] {
+  if (amounts.length !== 2) return [];
+  const [top, below] = [...amounts].sort((a, b) => a.box.y - b.box.y) as [Amount, Amount];
+  if (below.box.y - top.box.y < 0.5 * top.box.height || below.mills < DIESEL_OVER * top.mills) return [];
+  return [{ fuel: 'regular', mills: top.mills, payment: 'credit', sure: false }, { fuel: 'diesel', mills: below.mills, payment: 'credit', sure: false }];
+}
+
+/** The part of the photo between these edges, cut to the photo, or null when too little is left */
+function edges(photo: Pixels, left: number, right: number, top: number, bottom: number): Box | null {
+  const [l, r, t, b] = [Math.max(0, left), Math.min(photo.width, right), Math.max(0, top), Math.min(photo.height, bottom)];
+  return r - l >= 8 && b - t >= 8 ? { x: (l + r) / 2, y: (t + b) / 2, width: r - l, height: b - t, angle: 0 } : null;
 }
 
 /** The part of the photo with the sign in it: around the names of fuels, and anything like a price. */

@@ -1,6 +1,6 @@
 import type { LonLat } from '@openfumes/scorer/views';
 import { lines, plain } from './layout.js';
-import { readText, type Pixels, type Reader, type TextPiece } from './ocr.js';
+import { readText, type Box, type Pixels, type Reader, type TextPiece } from './ocr.js';
 import type { PhotoNote } from './photoNote.js';
 import { OCTANES, readPump, readPumpPhoto, type PumpPrice } from './pump.js';
 import { readReceipt, type Receipt } from './receipt.js';
@@ -17,8 +17,37 @@ export type Scanned =
 const ON_A_PUMP = /OCTANE|PER GALLON|\(R ?\+ ?M\)|NOZZLE|SELECT GRADE|INSERT|REMOVE|\bPRESS\b/i;
 
 /** Work out whether a photo shows a receipt, a pump or a sign, and take the prices from it. */
-export async function understand(photo: Pixels, { takenAt, at }: PhotoNote, reader: Reader): Promise<Scanned> {
-  const pieces = await readText(photo, reader);
+export async function understand(photo: Pixels, note: PhotoNote, reader: Reader): Promise<Scanned> {
+  const first = await readText(photo, reader);
+  const found = await understandPieces(photo, first, note, reader);
+  if (found.kind !== 'nothing') return found;
+  // A sign across the road can be too small to find in the whole photo. Look again in each part of it, closer.
+  return understandPieces(photo, merge([...first, ...(await readParts(photo, reader))]), note, reader);
+}
+
+/** Overlapping parts of a photo, each half its width and height */
+export function parts({ width, height }: Pixels): Box[] {
+  const [w, h] = [width / 2, height / 2];
+  return [0, 1, 2].flatMap((row) => [0, 1, 2].map((column) => ({ x: w / 2 + (column * w) / 2, y: h / 2 + (row * h) / 2, width: w, height: h, angle: 0 })));
+}
+
+async function readParts(photo: Pixels, reader: Reader): Promise<TextPiece[]> {
+  const pieces: TextPiece[] = [];
+  for (const part of parts(photo)) pieces.push(...(await readText(photo, reader, part)));
+  return pieces;
+}
+
+/** One piece for each place, the surest where parts overlap */
+export function merge(pieces: readonly TextPiece[]): TextPiece[] {
+  const kept: TextPiece[] = [];
+  for (const piece of [...pieces].sort((a, b) => b.score - a.score)) {
+    const same = (k: TextPiece) => Math.abs(k.x - piece.x) < (k.width + piece.width) / 4 && Math.abs(k.y - piece.y) < (k.height + piece.height) / 4;
+    if (!kept.some(same)) kept.push(piece);
+  }
+  return kept.sort((a, b) => a.y - b.y);
+}
+
+async function understandPieces(photo: Pixels, pieces: readonly TextPiece[], { takenAt, at }: PhotoNote, reader: Reader): Promise<Scanned> {
   const close = upClose(pieces, takenAt);
   if (close?.kind === 'receipt') return close;
   // A pump's grade buttons are large and easy to read when the small print on it is not.

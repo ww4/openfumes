@@ -41,6 +41,16 @@ test('a display can be read with a gap in it', () => {
   expect(read(piece('UNLEADED', 100, 100), piece('3.8 99', 100, 150))).toEqual({ regular: 3899 });
 });
 
+test('"Off Road" above "Diesel" is one name, and DIESEL painted across the pump is no price\'s name', () => {
+  // A two-grade diesel pump, as the reader saw it: each label above its display, and a big DIESEL lower down.
+  const at = (text: string, x: number, y: number, width: number, height: number): TextPiece => ({ text, x, y, width, height, angle: 0, score: 1, along: [] });
+  expect(read(
+    at('Diesel', 1207, 1206, 70, 39), at('Off Road', 1425, 1179, 80, 37), at('Diesel', 1424, 1195, 50, 21),
+    at('4.799', 1210, 1296, 66, 35), at('4.699', 1421, 1297, 69, 36),
+    at('DIESEL', 1208, 1418, 62, 32), at('DIESEL', 1262, 1910, 713, 136),
+  )).toEqual({ diesel: 4799, taxfree_diesel: 4699 });
+});
+
 test('a hard display is marked', () => {
   expect(readPump([piece('DIESEL', 100, 100), piece('3.959', 100, 150, 0.5)])).toEqual([{ fuel: 'diesel', mills: 3959, sure: false }]);
 });

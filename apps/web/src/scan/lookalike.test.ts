@@ -12,3 +12,8 @@ test('the raised 9 of a sign is not changed', () => {
 test('nothing fits, nothing is offered', () => {
   expect(likelyInstead(3099, () => false)).toBeNull();
 });
+
+test('a look-alike is still a price', () => {
+  // 8.489 with its 8 read differently is not 0.489
+  expect(lookalikes(8489, 3).every((m) => m >= 1000)).toBe(true);
+});
