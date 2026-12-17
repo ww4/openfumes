@@ -235,6 +235,7 @@ in
           MAIL_FROM = cfg.admin.sender;
           MAIL_FROM_NAME = cfg.admin.senderName;
           EMAILED_FILE = "${state}/openfumes-admin/emailed.jsonl";
+          ANSWERED_FILE = "${state}/openfumes-admin/answered.jsonl";
           ADMIN_URL = lib.mkIf (cfg.admin.url != null) cfg.admin.url;
           DECLINED_FILE = "${state}/openfumes-admin/declined.jsonl";
           APP_URL = cfg.appUrl;

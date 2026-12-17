@@ -1,4 +1,4 @@
-import { compose, DEFAULT_MESSAGE, fillIn, mailLink, problemIn, toHtml } from './message.mjs';
+import { compose, composeReply, DEFAULT_MESSAGE, fillIn, mailLink, MAX_REPLY, problemIn, reachBy, replyLink, toHtml } from './message.mjs';
 
 const $ = (id) => document.getElementById(id);
 const say = (text, bad = false) => {
@@ -140,15 +140,84 @@ function fillFeedback(id, list) {
     message.className = 'feedback';
     more.className = 'quiet';
     more.textContent = [f.contact, when(f.at), f.device].filter(Boolean).join(' · ');
-    what.append(message, more);
+    what.append(message, more, ...(f.answers ?? []).map(answered));
     const act = document.createElement('div');
     act.className = 'row';
-    act.append(f.done ? button('Not done', 'reopen', { id: f.id }, '', true) : button('Done', 'done', { id: f.id }, 'Moved to Done.', true));
+    act.append(...answerControl(f), f.done ? button('Not done', 'reopen', { id: f.id }, '', true) : button('Done', 'done', { id: f.id }, 'Moved to Done.', true));
     li.append(what, act);
     return li;
   }));
   if (list.length === 0) $(id).append(Object.assign(document.createElement('li'), { textContent: 'None', className: 'quiet' }));
 }
+
+/** What was written back, under the feedback it answers */
+function answered(a) {
+  const box = Object.assign(document.createElement('div'), { className: 'answer' });
+  const head = Object.assign(document.createElement('span'), { className: 'quiet', textContent: `You replied ${when(a.at)} to ${a.to}` });
+  const text = Object.assign(document.createElement('p'), { className: 'feedback', textContent: a.text });
+  box.append(head, text);
+  return box;
+}
+
+/** How to answer: an email from the page, the owner's own mail app without Postmark, or their Nostr profile. Nothing when they left no way. */
+function answerControl(f) {
+  const reach = reachBy(f.contact);
+  if (reach?.npub) {
+    return [Object.assign(document.createElement('a'), { href: `https://njump.me/${reach.npub}`, target: '_blank', rel: 'noopener', textContent: 'Reply on Nostr' })];
+  }
+  if (!reach?.email) return [];
+  const b = document.createElement('button');
+  b.textContent = f.answers?.length ? 'Reply again' : 'Reply';
+  b.onclick = () => openReply(f, reach.email);
+  return [b];
+}
+
+/** Write a reply and see it as they will get it. Sent from the page with Postmark, or handed to the mail app without. */
+function openReply(f, email) {
+  const sender = saved?.sender ?? null;
+  $('reply-to').textContent = email;
+  $('reply-from').textContent = sender ?? 'your own mail app';
+  $('reply-text').value = drafts.get(f.id) ?? '';
+  $('reply-text').maxLength = MAX_REPLY;
+  $('reply-done').checked = !f.done;
+  $('reply-done').parentElement.hidden = f.done;
+  $('reply-go').textContent = sender ? 'Send' : 'Open in my mail app';
+  const update = () => {
+    const text = $('reply-text').value;
+    drafts.set(f.id, text);
+    const letter = composeReply(f, text.trim() || '…');
+    $('reply-subject').textContent = letter.subject;
+    $('reply-body').innerHTML = letter.html; // toHtml escapes everything that was typed, and the original is escaped too
+    $('reply-go').disabled = !text.trim();
+    $('reply-problem').textContent = '';
+  };
+  $('reply-text').oninput = update;
+  update();
+  $('reply-go').onclick = async () => {
+    const text = $('reply-text').value.trim();
+    if (!sender) {
+      location.href = replyLink(email, f, text);
+      if ($('reply-done').checked) ask('done', { id: f.id }).then(show, (error) => say(error.message, true));
+      $('reply').close();
+      return;
+    }
+    $('reply-go').disabled = true;
+    try {
+      show(await ask('reply', { id: f.id, text, done: $('reply-done').checked }));
+      drafts.delete(f.id);
+      $('reply').close();
+      say(`Sent to ${email}.`);
+    } catch (error) {
+      $('reply-problem').textContent = error.message;
+      $('reply-go').disabled = false;
+    }
+  };
+  $('reply').showModal();
+  $('reply-text').focus();
+}
+
+/** A reply someone started and closed, kept until it is sent or the page is reloaded */
+const drafts = new Map();
 
 const price = (mills) => `$${(mills / 1000).toFixed(3)}`;
 const prices = (list) => list.map((p) => `${p.fuel.replace(/_/g, ' ')} ${price(p.mills)}`).join(', ') || 'nothing';

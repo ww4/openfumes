@@ -209,6 +209,22 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("grep 'Prices look right' /run/postmark.jsonl", timeout=90)
         machine.fail("grep 'Prices look right' /run/mail.jsonl")
 
+    with subtest("feedback is answered from the page, only at the address the tester gave"):
+        machine.succeed("curl -fsS -d '{\"message\":\"Diesel is missing\",\"contact\":\"tester@example.com\",\"device\":\"\"}' http://127.0.0.1:8080/feedback")
+        login = "-H 'content-type: application/json' -H \"cf-access-jwt-assertion: $(cat /run/login)\""
+        listed = json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/list"))
+        mine = next(f for f in listed["feedback"] if f["message"] == "Diesel is missing")
+        quiet = next(f for f in listed["feedback"] if f["message"] == "Prices look right")
+        machine.fail(f"curl -fsS -X POST {login} -d '{{\"id\":\"{quiet['id']}\",\"text\":\"Hi\"}}' http://127.0.0.1:4191/reply")
+        machine.fail(f"curl -fsS -X POST {login} -d '{{\"id\":\"{mine['id']}\",\"text\":\"  \"}}' http://127.0.0.1:4191/reply")
+        answered = json.loads(machine.succeed(f"curl -fsS -X POST {login} -d '{{\"id\":\"{mine['id']}\",\"text\":\"Added, **thanks**\",\"done\":true}}' http://127.0.0.1:4191/reply"))
+        item = next(f for f in answered["feedback"] if f["id"] == mine["id"])
+        assert item["done"] and [(a["to"], a["text"]) for a in item["answers"]] == [("tester@example.com", "Added, **thanks**")], item
+        reply = [json.loads(l) for l in machine.succeed("cat /run/postmark.jsonl").splitlines() if "tester@example.com" in l]
+        assert len(reply) == 1 and reply[0]["Subject"] == "Re: your OpenFumes feedback" and reply[0]["ReplyTo"] == "OpenFumes <hello@openfumes.example>", reply
+        assert "<strong>thanks</strong>" in reply[0]["HtmlBody"] and "> Diesel is missing" in reply[0]["TextBody"], reply
+        machine.succeed("stat -c %a /var/lib/openfumes-admin/answered.jsonl | grep 600")
+
     with subtest("a photo a tester chose to send arrives on the page"):
         machine.succeed("printf '\\377\\330\\377\\340photo' > /tmp/photo.jpg")
         machine.succeed("curl -fsS -H 'content-type: image/jpeg' -H 'x-scan: {\"kind\":\"pump\",\"why\":\"changed\",\"read\":[{\"fuel\":\"diesel\",\"mills\":9799}],\"typed\":[]}' --data-binary @/tmp/photo.jpg http://127.0.0.1:8080/scan-photo")

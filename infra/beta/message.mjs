@@ -98,3 +98,38 @@ export function compose({ subject, body }, person, appUrl) {
   const filled = fillIn(body, person, appUrl);
   return { subject: fillIn(subject, person, appUrl), html: toHtml(filled), text: toText(filled) };
 }
+
+export const MAX_REPLY = 5000;
+export const REPLY_SUBJECT = 'Re: your OpenFumes feedback';
+/** An address a reply can go to. The same test the page uses for testers, so nothing typed can add a recipient. */
+export const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[^\s@<>"',;:\\()[\]]{2,}$/;
+const NPUB = /\bnpub1[02-9ac-hj-np-z]{58}\b/;
+
+/** How someone who left feedback can be answered: by email, on Nostr, or not at all. */
+export function reachBy(contact) {
+  const typed = String(contact ?? '').trim().replace(/^mailto:/i, '');
+  if (EMAIL.test(typed)) return { email: typed };
+  const npub = NPUB.exec(typed);
+  return npub ? { npub: npub[0] } : null;
+}
+
+const quote = (text) => text.replace(/\r\n?/g, '\n').split('\n').map((line) => `> ${line}`).join('\n');
+
+/** A reply to one piece of feedback, with what they wrote quoted under it. The reply may use the same formatting as the invitation. */
+export function composeReply(feedback, reply) {
+  const wrote = `On ${String(feedback.at).slice(0, 10)} you wrote:`;
+  const original = escapeLines(feedback.message);
+  return {
+    subject: REPLY_SUBJECT,
+    html: `${toHtml(reply)}\n<p style="color:#666">${wrote}</p>\n<blockquote style="margin:0;padding-left:0.75rem;border-left:3px solid #ccc;color:#444">${original}</blockquote>`,
+    text: `${toText(reply)}\n\n${wrote}\n${quote(feedback.message)}`,
+  };
+}
+
+const escapeLines = (text) => text.replace(/\r\n?/g, '\n').split('\n').map(escape).join('<br>\n');
+
+/** The reply as a mailto link, for when there is no Postmark token and the owner sends it from their own mail app. */
+export function replyLink(email, feedback, reply) {
+  const { subject, text } = composeReply(feedback, reply);
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
+}

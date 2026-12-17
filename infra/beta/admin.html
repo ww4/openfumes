@@ -59,6 +59,19 @@
     <div class="row"><button id="send-go" type="button">Send</button><button class="plain">Cancel</button></div>
   </form>
 </dialog>
+<dialog id="reply" aria-labelledby="reply-title">
+  <form method="dialog">
+    <h2 id="reply-title">Reply</h2>
+    <p class="quiet">From <span id="reply-from"></span><br>To <strong id="reply-to"></strong></p>
+    <label for="reply-text">Your reply</label>
+    <textarea id="reply-text" rows="8"></textarea>
+    <p class="quiet">Same formatting as the invitation: <code>**bold**</code>, <code>[words](https://link)</code>, <code>- </code> for a list. What they wrote is quoted under it.</p>
+    <label class="check"><input id="reply-done" type="checkbox"> Move it to Done</label>
+    <div id="reply-preview"><strong id="reply-subject"></strong><div id="reply-body" class="letter"></div></div>
+    <p id="reply-problem" class="bad" role="alert"></p>
+    <div class="row"><button id="reply-go" type="button">Send</button><button class="plain">Cancel</button></div>
+  </form>
+</dialog>
 <footer class="quiet"><span id="copy"></span><br>Running version <span id="version"></span></footer>
 </body>
 </html>

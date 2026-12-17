@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeLoginCheck } from './beta/access.mjs';
 import { makeCloudflareMail, makePostmark, page } from './beta/mail.mjs';
-import { compose, DEFAULT_MESSAGE, fillIn, mailLink, problemIn, toHtml, toText } from './beta/message.mjs';
+import { compose, composeReply, DEFAULT_MESSAGE, fillIn, mailLink, problemIn, reachBy, replyLink, toHtml, toText } from './beta/message.mjs';
 import { makeNotifier, readCopy } from './beta/notify.mjs';
 
 const NOW = 1796850000;
@@ -175,4 +175,24 @@ test('Postmark gets HTML and text, with no tracking, and its errors are put in w
   answer = { ErrorCode: 999, Message: 'Odd' };
   await assert.rejects(postmark.send({ from, to: 'a@example.com', subject: 'S', text: 'T' }), /Postmark: Odd/);
   assert.match(page('A <b>', '<p><a href="https://x.example">x</a></p>'), /<title>A &lt;b&gt;<\/title>[\s\S]*<a style="color:#0a4a94" href="https:\/\/x.example">/);
+});
+
+test('feedback is answered by email or on Nostr, and only at an address they wrote down', () => {
+  assert.deepEqual(reachBy(' ana@example.com '), { email: 'ana@example.com' });
+  assert.deepEqual(reachBy('mailto:ana@example.com'), { email: 'ana@example.com' });
+  const npub = 'npub19lxnrz4eyz5uuratrms04vwl9twkvm7ucecjs8rd8464cr5r6s0q6z3y20';
+  assert.deepEqual(reachBy(`nostr:${npub}`), { npub });
+  for (const contact of ['', undefined, '@ana', 'ana@example.com, eve@example.com', 'ana@example.com\nBcc: eve@example.com']) assert.equal(reachBy(contact), null, contact);
+});
+
+test('a reply quotes what they wrote, and nothing either side typed can be markup', () => {
+  const feedback = { at: '2026-12-16T10:00:00.000Z', message: 'The map is <b>slow</b>\nsometimes' };
+  const { subject, html, text } = composeReply(feedback, 'Thanks, **fixed** <i>now</i>');
+  assert.equal(subject, 'Re: your OpenFumes feedback');
+  assert.match(html, /^<p>Thanks, <strong>fixed<\/strong> &lt;i&gt;now&lt;\/i&gt;<\/p>/);
+  assert.match(html, /<blockquote[^>]*>The map is &lt;b&gt;slow&lt;\/b&gt;<br>\nsometimes<\/blockquote>$/);
+  assert.equal(text, 'Thanks, fixed <i>now</i>\n\nOn 2026-12-16 you wrote:\n> The map is <b>slow</b>\n> sometimes');
+  const link = new URL(replyLink('ana@example.com', feedback, 'Thanks'));
+  assert.equal(link.pathname, 'ana%40example.com');
+  assert.equal(link.searchParams.get('body'), 'Thanks\r\n\r\nOn 2026-12-16 you wrote:\r\n> The map is <b>slow</b>\r\n> sometimes');
 });

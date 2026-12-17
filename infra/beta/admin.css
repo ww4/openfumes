@@ -54,3 +54,11 @@ dialog form { margin-top: 0; gap: 0.5rem; }
 .answer { padding-left: 0.75rem; border-left: 3px solid var(--blue); }
 .small { font-size: 0.875rem; margin: 0; }
 .row.wrap { flex-wrap: wrap; }
+#reply-preview { padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
+.letter blockquote { margin: 0.5rem 0 0; padding-left: 0.75rem; border-left: 3px solid var(--line); }
+.answer { margin-top: 0.5rem; padding-left: 0.75rem; border-left: 3px solid var(--line); }
+label.check { display: flex; gap: 0.5rem; align-items: center; }
+label.check[hidden] { display: none; }
+#reply form { grid-template-columns: minmax(0, 1fr); }
+label.check input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; }
+li > div:first-child > .quiet { overflow-wrap: anywhere; }

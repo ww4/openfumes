@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } f
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { CloudflareError, makeLoginCheck, makeTesters } from './access.mjs';
-import { compose, DEFAULT_MESSAGE, problemIn } from './message.mjs';
+import { compose, composeReply, DEFAULT_MESSAGE, EMAIL, MAX_REPLY, problemIn, reachBy } from './message.mjs';
 import { MailError, makeCloudflareMail, makePostmark, page } from './mail.mjs';
 import { makeNotifier, readCopy } from './notify.mjs';
 import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
@@ -24,9 +24,10 @@ const DECLINED = need('DECLINED_FILE');
 const DONE = need('DONE_FILE');
 const MESSAGE = need('MESSAGE_FILE');
 const EMAILED = need('EMAILED_FILE');
+/** What the owner wrote back to feedback, from this page */
+const ANSWERED = need('ANSWERED_FILE');
 const APP_URL = need('APP_URL');
 const VERSION = env.VERSION || 'unknown';
-const EMAIL = /^[^\s@<>"',;:\\()[\]]+@[^\s@<>"',;:\\()[\]]+\.[^\s@<>"',;:\\()[\]]{2,}$/;
 
 const whoIs = makeLoginCheck({ team: need('ACCESS_TEAM'), audience: need('ACCESS_AUD') });
 const testers = makeTesters({ account: need('CF_ACCOUNT_ID'), token: need('CF_API_TOKEN'), name: need('ACCESS_GROUP'), api: env.CF_API });
@@ -94,7 +95,8 @@ async function overview() {
 /** The newest word counts here too. */
 function withDone(feedback) {
   const done = new Map(read(DONE).map((d) => [d.id, d.done]));
-  return feedback.map((f) => ({ ...f, done: done.get(f.id) === true }));
+  const answered = Map.groupBy(read(ANSWERED), (a) => a.feedback);
+  return feedback.map((f) => ({ ...f, done: done.get(f.id) === true, answers: (answered.get(f.id) ?? []).map(({ at, to, text }) => ({ at, to, text })) }));
 }
 
 const mark = (email, declined) => appendFileSync(DECLINED, `${JSON.stringify({ at: new Date().toISOString(), email, declined })}\n`, { mode: 0o600, flush: true });
@@ -113,6 +115,18 @@ async function sendInvitation(email) {
   const { subject, html, text } = compose(savedMessage(), person, APP_URL);
   const id = await postmark.send({ from: SENDER, replyTo: SENDER, to: person.email, subject, text, html: page(subject, html) });
   appendFileSync(EMAILED, `${JSON.stringify({ at: new Date().toISOString(), email: person.email, subject, id })}\n`, { mode: 0o600, flush: true });
+}
+
+/** Email a reply to whoever left this feedback, at the address they gave, and only there. */
+async function sendReply(id, reply, alsoDone) {
+  const feedback = read(FEEDBACK).find((f) => f.id === id);
+  if (!feedback) throw new MailError('There is no such feedback');
+  const to = reachBy(feedback.contact)?.email;
+  if (!to) throw new MailError('They did not leave an email address');
+  const { subject, html, text } = composeReply(feedback, reply);
+  const sent = await postmark.send({ from: SENDER, replyTo: SENDER, to, subject, text, html: page(subject, html) });
+  appendFileSync(ANSWERED, `${JSON.stringify({ at: new Date().toISOString(), feedback: id, to, text: reply, id: sent })}\n`, { mode: 0o600, flush: true });
+  if (alsoDone) setDone(id, true);
 }
 
 /** A damaged file must not take the whole page down, so then the original message is used. */
@@ -163,11 +177,12 @@ createServer(async (req, res) => {
     const finish = req.method === 'POST' && (path === '/done' || path === '/reopen');
     const isMessage = req.method === 'POST' && path === '/message';
     const isSend = req.method === 'POST' && path === '/send' && postmark !== null;
-    if (!act && !finish && !isMessage && !isSend && !osmAct && !replyAct) return answer(404, { error: 'Not found' });
+    const isReply = req.method === 'POST' && path === '/reply' && postmark !== null;
+    if (!act && !finish && !isMessage && !isSend && !isReply && !osmAct && !replyAct) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
-    for await (const chunk of req) if ((body += chunk).length > (isMessage || osmAct || replyAct ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
+    for await (const chunk of req) if ((body += chunk).length > (isMessage || isReply || osmAct || replyAct ? 20_000 : 1000)) return answer(413, { error: 'Too long' });
     let sent;
     try { sent = JSON.parse(body); } catch { /* refused below */ }
     if (replyAct) {
@@ -185,6 +200,13 @@ createServer(async (req, res) => {
       const error = problemIn(sent ?? {});
       if (error) return answer(400, { error });
       saveMessage(sent);
+      return answer(200, await overview());
+    }
+    if (isReply) {
+      const text = typeof sent?.text === 'string' ? sent.text.replace(/\r\n?/g, '\n').trim() : '';
+      if (typeof sent?.id !== 'string' || !text) return answer(400, { error: 'Write a reply first' });
+      if (text.length > MAX_REPLY) return answer(400, { error: `Keep it under ${MAX_REPLY} characters` });
+      await sendReply(sent.id, text, sent.done === true);
       return answer(200, await overview());
     }
     if (finish) {
