@@ -17,7 +17,7 @@
 
 # OpenFumes
 
-OpenFumes is a map of US gas prices, written from scratch and open source. Drivers report what the sign or the pump says, and the app shows the latest price at each of about 111,000 gas stations, along with about 85,000 EV charging sites. There are no ads, it doesn't save your searches or trips, and you don't need to sign up.
+OpenFumes is an open source map of US gas prices built on Nostr: each price a driver reports is a signed Nostr event on an open relay, scored by a small server anyone can run, on stations from OpenStreetMap. Drivers report what the sign or the pump says, and the app shows the latest price at each of about 111,000 gas stations, along with about 85,000 EV charging sites. There are no ads, it doesn't save your searches or trips, and you don't need to sign up.
 
 The app is in private beta. You can request access at [openfumes.org](https://openfumes.org), or [run your own copy](#running-it).
 
