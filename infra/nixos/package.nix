@@ -1,7 +1,7 @@
 # The app and everything it needs, in the layout infra/release.sh makes: the scorer with its production dependencies, the
 # built web app, the relay's write policy, the splash page, the station and charger lists, and the tool that updates the
 # station list.
-{ lib, stdenvNoCC, nodejs_22, pnpm, fetchPnpmDeps, pnpmConfigHook, python3, xz
+{ lib, stdenvNoCC, nodejs_22, pnpm, fetchPnpmDeps, pnpmConfigHook, python3, xz, chromium, fontconfig, noto-fonts, liberation_ttf
 , publicUrl
 , sourceUrl ? "https://github.com/ww4/openfumes"
 }:
@@ -64,7 +64,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     # Start again with only what the scorer needs to run.
     rm -rf node_modules apps/*/node_modules packages/*/node_modules tools/*/node_modules
     pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...' --filter '@openfumes/answers...' --filter '@openfumes/import-stations...'
-    bash infra/splash/page.sh infra/splash/pictures splash
+    # The splash page has pictures of this very build of the app, taken now. The map in them comes from
+    # infra/splash/screens/tiles, since a build has no internet. Other text is in the fonts, and with fontconfig's
+    # usual rules, of a Linux desktop. The pictures in infra/splash/pictures are for README.md.
+    cat > $TMPDIR/fonts.conf <<FONTS
+    <fontconfig><include>${fontconfig.out}/etc/fonts/conf.d</include><dir>${noto-fonts}</dir><dir>${liberation_ttf}</dir><cachedir>$TMPDIR/fontconfig</cachedir></fontconfig>
+    FONTS
+    HOME=$TMPDIR FONTCONFIG_FILE=$TMPDIR/fonts.conf CHROMIUM=${lib.getExe chromium} node infra/splash/screens/take.mjs apps/web/dist $TMPDIR/pictures
+    bash infra/splash/page.sh $TMPDIR/pictures splash
     unxz data/*.xz
     runHook postBuild
   '';

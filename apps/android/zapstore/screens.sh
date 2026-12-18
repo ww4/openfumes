@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Take the Zapstore listing's screenshots again, from the app as it is now, with the splash page's demo stations and
-# example prices (infra/splash/screens). Nothing reaches a relay. Needs nix and the internet, for the map tiles.
+# example prices (infra/splash/screens). Nothing reaches a relay. Needs nix. The map comes from infra/splash/screens/tiles.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 shots=$(mktemp -d)

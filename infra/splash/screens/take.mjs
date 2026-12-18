@@ -3,13 +3,17 @@
 //   CHROMIUM=/path/to/chromium node take.mjs <built web app> <folder for the pictures>
 //
 // The app runs in a headless browser against this script, which answers with the stations and example prices in
-// demo.json. Nothing it does reaches a relay. Only the map tiles come from the internet. Whatever is missing from a
-// screen stops the script, so a change to the app cannot quietly leave the splash page with a broken picture.
+// demo.json. Nothing it does reaches a relay. Whatever is missing from a screen stops the script, so a change to the
+// app cannot quietly leave the splash page with a broken picture.
+//
+// The map's style, tiles, fonts and icons come from tiles/, so that the server's Nix build can take the pictures
+// without the internet, from the very app it builds. TILES=save fetches them from OpenFreeMap instead and saves them
+// there (update.sh does that). Without it, a map file that is not in tiles/ stops the script and says so.
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [web, out] = process.argv.slice(2);
@@ -21,6 +25,10 @@ const demo = JSON.parse(await readFile(join(here, 'demo.json'), 'utf8'));
 const PHONE = { width: 390, height: 820 };
 const HOME = { latitude: 38.2269, longitude: -85.7 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const TILE_HOST = 'https://tiles.openfreemap.org/';
+const tiles = join(here, 'tiles');
+const saving = process.env.TILES === 'save';
+const notSaved = new Set();
 
 // The answers of the API, in the shape of apps/scorer/src/views.ts
 
@@ -93,13 +101,36 @@ await new Promise((open) => socket.addEventListener('open', open));
 let calls = 0;
 const waiting = new Map();
 socket.addEventListener('message', ({ data }) => {
-  const { id, result, error } = JSON.parse(data);
+  const { id, result, error, method, params } = JSON.parse(data);
+  if (method === 'Fetch.requestPaused') mapFile(params).catch((e) => { notSaved.add(`${params.request.url} (${e.message})`); send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Failed' }).catch(() => {}); });
   if (!waiting.has(id)) return;
   const [done, failed] = waiting.get(id);
   waiting.delete(id);
   if (error) failed(new Error(error.message)); else done(result);
 });
 const send = (method, params = {}) => new Promise((done, failed) => { waiting.set(++calls, [done, failed]); socket.send(JSON.stringify({ id: calls, method, params })); });
+
+/** A file of the map from tiles/, or when saving, from OpenFreeMap into tiles/. */
+async function mapFile({ requestId, request }) {
+  const path = new URL(request.url).pathname.slice(1);
+  if (!path || path.split('/').includes('..')) throw new Error('not a map file');
+  // The style and the tile set's description have no file ending, and the tiles go in a folder of the same name.
+  const file = join(tiles, decodeURIComponent(path) + (extname(path) ? '' : '.json'));
+  let body;
+  if (saving) {
+    const res = await fetch(request.url);
+    if (!res.ok) throw new Error(`OpenFreeMap answered ${res.status}`);
+    body = Buffer.from(await res.arrayBuffer());
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, body);
+  } else {
+    body = await readFile(file).catch(() => null);
+    if (!body) throw new Error('not in tiles/');
+  }
+  const type = { '.pbf': 'application/x-protobuf', '.png': 'image/png' }[extname(path)] ?? 'application/json';
+  await send('Fetch.fulfillRequest', { requestId, responseCode: 200, body: body.toString('base64'),
+    responseHeaders: [{ name: 'content-type', value: type }, { name: 'access-control-allow-origin', value: '*' }] });
+}
 
 /** Run code in the page. `until` waits for something to be there, and `button` finds one by how its text starts. */
 async function page(code) {
@@ -145,6 +176,8 @@ try {
   await send('DOM.enable');
   await send('Network.enable');
   await send('Network.setBypassServiceWorker', { bypass: true });
+  if (saving) await rm(tiles, { recursive: true, force: true });
+  await send('Fetch.enable', { patterns: [{ urlPattern: TILE_HOST + '*', requestStage: 'Request' }] });
   await send('Browser.grantPermissions', { origin, permissions: ['geolocation'] });
   await send('Emulation.setGeolocationOverride', { ...HOME, accuracy: 20 });
   await screen(PHONE.width, PHONE.height, 2, true);
@@ -205,6 +238,7 @@ try {
   await go('/card.html');
   await settled();
   await picture('card.png', { x: 0, y: 0, width: 1200, height: 630 }, 1);
+  if (notSaved.size) throw new Error(`These map files are not in infra/splash/screens/tiles, so the map in the pictures has holes. Take the pictures again with infra/splash/screens/update.sh, which saves them:\n${[...notSaved].join('\n')}`);
   await writeFile(join(out, 'sizes.json'), JSON.stringify(sizes));
 } finally {
   browser.kill();
