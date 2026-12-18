@@ -14,7 +14,7 @@ export type Scanned =
   | { kind: 'nothing' };
 
 /** What is printed on a pump, and not on a sign by the road */
-const ON_A_PUMP = /OCTANE|PER GALLON|\(R ?\+ ?M\)|NOZZLE|SELECT GRADE|INSERT|REMOVE|\bPRESS\b/i;
+const ON_A_PUMP = /OCTANE|PER GALLON|\(R ?\+ ?M\)|NOZZLE|SELECT GRADE|INSERT|REMOVE|\bPRESS\b|PUSH HERE/i;
 
 /** Work out whether a photo shows a receipt, a pump or a sign, and take the prices from it. */
 export async function understand(photo: Pixels, note: PhotoNote, reader: Reader): Promise<Scanned> {
@@ -51,7 +51,8 @@ async function understandPieces(photo: Pixels, pieces: readonly TextPiece[], { t
   const close = upClose(pieces, takenAt);
   if (close?.kind === 'receipt') return close;
   // A pump's grade buttons are large and easy to read when the small print on it is not.
-  if (close || onAPump(pieces) || lines(pieces).some((l) => ON_A_PUMP.test(l))) {
+  // "Gallons" on its own labels the display of a sale, which only a pump has.
+  if (close || onAPump(pieces) || lines(pieces).some((l) => ON_A_PUMP.test(l)) || pieces.some((p) => /^GALLONS$/i.test(plain(p.text)))) {
     const { prices, missing } = await readPumpPhoto(photo, pieces, reader);
     if (prices.length > 0) return { kind: 'pump', prices, takenAt, ...(missing > 0 && { missing }) };
   }

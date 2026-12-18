@@ -86,40 +86,76 @@ export async function readBox(photo: Pixels, box: Box, { read, characters }: Rea
   return decode(data, dims[1]!, dims[2]!, characters);
 }
 
-/** Cut a box out of the photo and straighten it, as the networks want it: blue, green and red planes, normalised. */
+/**
+ * Cut a box out of the photo and straighten it, as the networks want it: blue, green and red planes, normalised.
+ * This runs on every pixel the networks see, so what each column and row add is worked out once, and the inner loop
+ * only adds and looks up. The arithmetic is the same as one point at a time, so the result is too.
+ */
 function sample(photo: Pixels, box: Box, width: number, height: number, mean: number[], std: number[], softness = 1): Float32Array {
   const out = new Float32Array(3 * width * height);
-  const [cos, sin] = [Math.cos(box.angle), Math.sin(box.angle)];
-  const [stepX, stepY] = [box.width / width, box.height / height];
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  const stepX = box.width / width;
+  const stepY = box.height / height;
   // Averaging a few points per pixel when shrinking keeps thin strokes.
   const taps = Math.min(4, Math.max(softness > 1 ? 3 : 1, Math.round(Math.max(stepX, stepY) * softness)));
+  // Along the box (u) and across it (v), turned into steps in x and y of the photo
+  const ux = new Float64Array(width * taps);
+  const uy = new Float64Array(width * taps);
+  for (let i = 0; i < width; i++) {
+    for (let ti = 0; ti < taps; ti++) {
+      const u = (i + 0.5 + ((ti + 0.5) / taps - 0.5) * softness) * stepX - box.width / 2;
+      ux[i * taps + ti] = u * cos;
+      uy[i * taps + ti] = u * sin;
+    }
+  }
+  const vx = new Float64Array(height * taps);
+  const vy = new Float64Array(height * taps);
+  for (let j = 0; j < height; j++) {
+    for (let tj = 0; tj < taps; tj++) {
+      const v = (j + 0.5 + ((tj + 0.5) / taps - 0.5) * softness) * stepY - box.height / 2;
+      vx[j * taps + tj] = v * sin;
+      vy[j * taps + tj] = v * cos;
+    }
+  }
+  const p = photo.data;
+  const [lastX, lastY, row] = [photo.width - 1, photo.height - 1, photo.width];
+  const n = 255 * taps * taps;
+  const plane = width * height;
   for (let j = 0; j < height; j++) {
     for (let i = 0; i < width; i++) {
-      let [r, g, b] = [0, 0, 0];
+      let r = 0;
+      let g = 0;
+      let b = 0;
       for (let tj = 0; tj < taps; tj++) {
+        const across = j * taps + tj;
         for (let ti = 0; ti < taps; ti++) {
-          const u = (i + 0.5 + ((ti + 0.5) / taps - 0.5) * softness) * stepX - box.width / 2;
-          const v = (j + 0.5 + ((tj + 0.5) / taps - 0.5) * softness) * stepY - box.height / 2;
-          const x = box.x + u * cos - v * sin - 0.5;
-          const y = box.y + u * sin + v * cos - 0.5;
-          const x0 = Math.min(photo.width - 1, Math.max(0, Math.floor(x)));
-          const y0 = Math.min(photo.height - 1, Math.max(0, Math.floor(y)));
-          const x1 = Math.min(photo.width - 1, x0 + 1);
-          const y1 = Math.min(photo.height - 1, y0 + 1);
-          const [fx, fy] = [Math.min(1, Math.max(0, x - x0)), Math.min(1, Math.max(0, y - y0))];
-          const [w00, w10, w01, w11] = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
-          const [a, c, d, e] = [(y0 * photo.width + x0) * 4, (y0 * photo.width + x1) * 4, (y1 * photo.width + x0) * 4, (y1 * photo.width + x1) * 4];
-          const p = photo.data;
+          const along = i * taps + ti;
+          const x = box.x + ux[along]! - vx[across]! - 0.5;
+          const y = box.y + uy[along]! + vy[across]! - 0.5;
+          const x0 = Math.min(lastX, Math.max(0, Math.floor(x)));
+          const y0 = Math.min(lastY, Math.max(0, Math.floor(y)));
+          const x1 = Math.min(lastX, x0 + 1);
+          const y1 = Math.min(lastY, y0 + 1);
+          const fx = Math.min(1, Math.max(0, x - x0));
+          const fy = Math.min(1, Math.max(0, y - y0));
+          const w00 = (1 - fx) * (1 - fy);
+          const w10 = fx * (1 - fy);
+          const w01 = (1 - fx) * fy;
+          const w11 = fx * fy;
+          const a = (y0 * row + x0) * 4;
+          const c = (y0 * row + x1) * 4;
+          const d = (y1 * row + x0) * 4;
+          const e = (y1 * row + x1) * 4;
           r += p[a]! * w00 + p[c]! * w10 + p[d]! * w01 + p[e]! * w11;
           g += p[a + 1]! * w00 + p[c + 1]! * w10 + p[d + 1]! * w01 + p[e + 1]! * w11;
           b += p[a + 2]! * w00 + p[c + 2]! * w10 + p[d + 2]! * w01 + p[e + 2]! * w11;
         }
       }
-      const n = 255 * taps * taps;
       const at = j * width + i;
       out[at] = (b / n - mean[0]!) / std[0]!;
-      out[at + width * height] = (g / n - mean[1]!) / std[1]!;
-      out[at + 2 * width * height] = (r / n - mean[2]!) / std[2]!;
+      out[at + plane] = (g / n - mean[1]!) / std[1]!;
+      out[at + 2 * plane] = (r / n - mean[2]!) / std[2]!;
     }
   }
   return out;

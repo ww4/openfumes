@@ -14,10 +14,16 @@ import { readText, type Network, type Pixels } from './ocr.js';
 import { understand } from './understand.js';
 
 const here = (p: string) => new URL(p, import.meta.url);
-async function network(path: string): Promise<Network> {
+/** How often each network ran for the photo being read, how long it took in all, and on how many pixels */
+const spent = { find: { runs: 0, ms: 0, px: 0 }, read: { runs: 0, ms: 0, px: 0 } };
+async function network(path: string, name: keyof typeof spent): Promise<Network> {
   const session = await ort.InferenceSession.create(await readFile(here(path)));
   return async ({ data, dims }) => {
+    const started = performance.now();
     const result = (await session.run({ [session.inputNames[0]!]: new ort.Tensor('float32', data, dims) }))[session.outputNames[0]!]!;
+    spent[name].runs++;
+    spent[name].px += dims[2]! * dims[3]!;
+    spent[name].ms += performance.now() - started;
     return { data: result.data as Float32Array, dims: result.dims };
   };
 }
@@ -68,7 +74,7 @@ function glare(p: Pixels): Pixels { const d = new Uint8Array(p.data); for (let y
 
 const log = (...a: unknown[]) => appendFileSync(process.env.LOG ?? '/dev/null', a.join(' ') + '\n');
 test.skipIf(!process.env.SCAN_DIR && !process.env.SYNTH && !process.env.SYNTH2)('the reader against a folder of photos', async () => {
-  const reader = { find: await network('./models/find-text.onnx'), read: await network('./models/read-text.onnx'), characters };
+  const reader = { find: await network('./models/find-text.onnx', 'find'), read: await network('./models/read-text.onnx', 'read'), characters };
   const cases: { name: string; photo: () => Promise<Pixels>; want?: Record<string, number> }[] = [];
   if (process.env.SYNTH) {
     const pump = jpeg.decode(await readFile(here('./fixtures/pump.jpg')), { useTArray: true });
@@ -97,13 +103,16 @@ test.skipIf(!process.env.SCAN_DIR && !process.env.SYNTH && !process.env.SYNTH2)(
   }
   const rows: string[] = [];
   for (const c of cases) {
+    for (const s of Object.values(spent)) Object.assign(s, { runs: 0, ms: 0, px: 0 });
+    // Decoding the JPEG is left out of the time: on a phone the browser does it, far faster than here.
+    const pic = await c.photo();
     const t = Date.now();
     if (process.env.DUMP) for (const p of await readText(await c.photo(), reader)) if (/\d/.test(p.text) || /[A-Z]{3}/.test(p.text)) log('  ', JSON.stringify(p.text), p.score.toFixed(2), Math.round(p.x), Math.round(p.y), Math.round(p.width) + 'x' + Math.round(p.height), p.angle.toFixed(2));
-    const s = await understand(await c.photo(), { takenAt: null, at: null }, reader);
+    const s = await understand(pic, { takenAt: null, at: null }, reader);
     const got = s.kind === 'pump' || s.kind === 'sign' ? Object.fromEntries(s.prices.map((p) => [p.fuel, p.mills])) : s.kind === 'receipt' ? { [s.receipt.fuel ?? '?']: s.receipt.mills } : {};
     const right = c.want ? Object.entries(c.want).filter(([k, v]) => got[k] === v).length : NaN;
     const wrong = c.want ? Object.entries(got).filter(([k, v]) => c.want![k] !== undefined && c.want![k] !== v).length : NaN;
-    rows.push(`${c.name}\t${s.kind}\t${right}/${c.want ? Object.keys(c.want).length : '?'}\twrong=${wrong}\t${JSON.stringify(got)}\t${((Date.now() - t) / 1000).toFixed(1)}s`);
+    rows.push(`${c.name}\t${s.kind}\t${right}/${c.want ? Object.keys(c.want).length : '?'}\twrong=${wrong}\t${JSON.stringify(got)}\t${((Date.now() - t) / 1000).toFixed(1)}s\tfind ${spent.find.runs}x ${(spent.find.ms / 1000).toFixed(1)}s ${(spent.find.px / 1e6).toFixed(1)}MP\tread ${spent.read.runs}x ${(spent.read.ms / 1000).toFixed(1)}s`);
     log(rows.at(-1));
   }
   if (process.env.BENCH_OUT) await writeFile(process.env.BENCH_OUT, rows.join('\n') + '\n');

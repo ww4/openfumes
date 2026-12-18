@@ -107,8 +107,11 @@ const REACH_DOWN = 4;
  */
 export async function readPumpPhoto(photo: Pixels, first: readonly TextPiece[], reader: Reader): Promise<{ prices: PumpPrice[]; missing: number }> {
   let pieces = await settle(photo, first, reader);
+  const tried = new Set<Fuel>();
   for (const grade of grades(pieces)) {
-    if (readPump(pieces).some((p) => p.fuel === grade.fuel)) continue;
+    // One closer look for each grade: a pump names diesel in several places.
+    if (tried.has(grade.fuel) || readPump(pieces).some((p) => p.fuel === grade.fuel)) continue;
+    tried.add(grade.fuel);
     const { piece } = grade;
     const width = Math.max(piece.width * 2, piece.height * 4);
     const [top, bottom] = [Math.max(0, piece.y - piece.height * REACH_UP), Math.min(photo.height, piece.y + piece.height * REACH_DOWN)];
@@ -158,12 +161,20 @@ async function settle(photo: Pixels, pieces: readonly TextPiece[], reader: Reade
     for (const [grow, softness] of LOOKS) {
       const extra = piece.height * (grow - 1);
       readings.push(await readBox(photo, { ...piece, width: piece.width + extra, height: piece.height + extra }, reader, softness));
+      // The first readings all giving one price settle it: more would only agree.
+      if (readings.length >= MIN_READINGS && allSay(readings)) break;
     }
     const agreed = vote(readings);
     if (agreed) out.push({ ...piece, text: (agreed.mills / 1000).toFixed(3), score: agreed.share });
     else out.push(piece);
   }
   return out;
+}
+
+/** Whether every reading gives the same price */
+function allSay(readings: readonly Reading[]): boolean {
+  const first = priceIn(plain(readings[0]!.text));
+  return first !== null && readings.every((r) => priceIn(plain(r.text)) === first);
 }
 
 /** The price most readings give, with the share that give it, or null when too few agree. */
