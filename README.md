@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://openfumes.org"><img src="infra/splash/pictures/card.png" alt="OpenFumes: just the gas prices. Open source, no ads." width="100%"></a>
+  <a href="https://openfumes.org"><img src="https://openfumes.org/card.png" alt="OpenFumes: just the gas prices. Open source, no ads." width="100%"></a>
 </p>
 
 <p align="center">
@@ -22,12 +22,12 @@ OpenFumes is a map of US gas prices, written from scratch and open source. Drive
 The app is in private beta. You can request access at [openfumes.org](https://openfumes.org), or [run your own copy](#running-it).
 
 <p align="center">
-  <img src="infra/splash/pictures/map.webp" alt="The map, with prices on each station" width="270">
-  <img src="infra/splash/pictures/trip.webp" alt="A route, with the stations along it and the cheapest marked" width="270">
+  <img src="https://openfumes.org/map.webp" alt="The map, with prices on each station" width="270">
+  <img src="https://openfumes.org/trip.webp" alt="A route, with the stations along it and the cheapest marked" width="270">
 </p>
 <p align="center">
-  <img src="infra/splash/pictures/scan.webp" alt="Prices read from a photo of a price sign" width="380">
-  <img src="infra/splash/pictures/pump-warning.webp" alt="A warning on a station whose pump charged more than it showed" width="380">
+  <img src="https://openfumes.org/scan.webp" alt="Prices read from a photo of a price sign" width="380">
+  <img src="https://openfumes.org/pump-warning.webp" alt="A warning on a station whose pump charged more than it showed" width="380">
 </p>
 <p align="center"><sub>Screens from the app, with example prices.</sub></p>
 

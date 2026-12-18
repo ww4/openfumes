@@ -20,7 +20,7 @@ After a change to `pnpm-lock.yaml`, `nix build` fails and says the new hash for 
 
 The station and charger lists are `data/*.ndjson.xz`. After importing new ones: `xz -9ek data/stations.ndjson`. The server updates its station list every night from OpenStreetMap by itself, and needs about 25 GB free in `/var/lib` for it. The list in the repository is only where it starts.
 
-The splash page's pictures of the app are in `infra/splash/pictures`. [infra/splash/README.md](../infra/splash/README.md) says how to take them again.
+The splash page's pictures of the app are taken again at every build, of the app being built. [infra/splash/README.md](../infra/splash/README.md) says what to do when that build stops for a map file.
 
 ## A new server
 

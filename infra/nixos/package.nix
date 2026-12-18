@@ -66,7 +66,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     pnpm install --offline --frozen-lockfile --ignore-scripts --prod --filter '@openfumes/scorer...' --filter '@openfumes/answers...' --filter '@openfumes/import-stations...'
     # The splash page has pictures of this very build of the app, taken now. The map in them comes from
     # infra/splash/screens/tiles, since a build has no internet. Other text is in the fonts, and with fontconfig's
-    # usual rules, of a Linux desktop. The pictures in infra/splash/pictures are for README.md.
+    # usual rules, of a Linux desktop. README.md shows these same pictures from openfumes.org.
     cat > $TMPDIR/fonts.conf <<FONTS
     <fontconfig><include>${fontconfig.out}/etc/fonts/conf.d</include><dir>${noto-fonts}</dir><dir>${liberation_ttf}</dir><cachedir>$TMPDIR/fontconfig</cachedir></fontconfig>
     FONTS
