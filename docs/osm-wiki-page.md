@@ -19,12 +19,13 @@ Account used for the edits: [OpenFumes]
 About one in six US gas stations in OpenStreetMap has no name or brand, and few say whether they have restrooms, air or room for trucks. Drivers who stop there know. We add, only to existing `amenity=fuel` objects:
 
 * `name`, where there is no name or brand
-* `hgv`, `fuel:diesel`, `fuel:adblue`
+* `hgv`
+* fuels: `fuel:octane_87`, `fuel:octane_89`, `fuel:diesel`, `fuel:adblue`, `fuel:taxfree_diesel` (dyed off-road diesel), `fuel:ethanol_free`, `fuel:e85`, `fuel:e15` (sold as UNL88), `fuel:kerosene`, `fuel:propane` (filling a tank, not tank exchange). Premium is left out, because it is 91, 92 or 93 depending on the region
 * `toilets`, `shower`, `compressed_air`, `car_wash`, `atm`, `shop=convenience`
 * `payment:credit_cards`, `payment:cash`, `self_service`
 * `opening_hours=24/7`
 
-We do not add, move or delete stations.
+Each is `yes` or `no`, except that a "no" is never sent for `shop` or `opening_hours`. A tag is only sent where OpenStreetMap does not already say the same, also under a common other spelling such as `fuel:DEF` or `payment:cards`. We do not add, move or delete stations.
 
 ## How it works
 
