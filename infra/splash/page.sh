@@ -23,7 +23,7 @@ cat <<'H'
 <meta name="theme-color" content="#ffd21f">
 <meta property="og:type" content="website">
 <meta property="og:title" content="OpenFumes: just the gas prices">
-<meta property="og:description" content="An open source gas price map, built from scratch. No ads, and we don't follow you around.">
+<meta property="og:description" content="An open source, decentralized gas price map. No ads, and we don't follow you around.">
 <meta property="og:url" content="https://openfumes.org/">
 <meta property="og:image" content="https://openfumes.org/card.png">
 <meta name="twitter:card" content="summary_large_image">
