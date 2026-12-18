@@ -21,7 +21,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'Do I need to sign up?',
         answer: (
           <>
-            <p>No. OpenFumes makes an account the first time you open it, or uses the one in your Nostr extension if you have one.</p>
+            <p>No. The first time you open OpenFumes, it asks whether to make you an account or use the Nostr account you already have.</p>
             <p>If you had to log in before the app opened, that login only controls who can open it. It is not your OpenFumes account.</p>
           </>
         ),
@@ -249,7 +249,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'Can I use the Nostr account I already have?',
         answer: (
           <>
-            <p>Yes. Under <a href="#you/account">Account</a>, open <strong>Already use Nostr?</strong>. You can use a browser extension, or a signer app such as <Out href={LINKS.signer}>Amber</Out> for Android. Your key stays there.</p>
+            <p>Yes. The first time you open OpenFumes, choose <strong>Use my Nostr account</strong> or <strong>Already use Nostr?</strong>. Later, it is under <a href="#you/account">Account</a>. You can use a browser extension, or a signer app such as <Out href={LINKS.signer}>Amber</Out> for Android. Your key stays there.</p>
             <p>Your reports are then public under that account.</p>
           </>
         ),

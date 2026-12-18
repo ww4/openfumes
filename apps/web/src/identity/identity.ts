@@ -24,24 +24,25 @@ const USED = 'keys-used';
 const EXTENSION_MS = 3000;
 
 /**
- * The person using this browser. The first time, that is the key in a NIP-07 extension if there is one that shares it,
- * else a key made here. From then on it stays the same until the person changes it.
+ * The person using this browser: the account they picked when they first opened the app, the same from then on until
+ * they change it. Before they pick, a key made here. The app asks first (see `hasAccount`), so that someone who already
+ * uses Nostr is not handed a new account, nor asked by their extension before they know why.
  */
 export async function loadIdentity(): Promise<Identity> {
-  const choice = (await get<Choice>(CHOICE)) ?? (await choose(await firstChoice()));
+  const choice = (await get<Choice>(CHOICE)) ?? (await choose({ source: 'local' }));
   const identity = choice.source === 'nip07' ? extensionIdentity(choice.pubkey) : choice.source === 'remote' ? remoteIdentity(choice) : await browserIdentity();
   await update<string[]>(USED, (used = []) => (used.includes(identity.pubkey) ? used : [...used, identity.pubkey]));
   return identity;
 }
 
-async function firstChoice(): Promise<Choice> {
-  if (!window.nostr) return { source: 'local' };
-  try {
-    return { source: 'nip07', pubkey: await window.nostr.getPublicKey() };
-  } catch (error) {
-    console.warn('The Nostr extension did not share a key, using one of this browser:', error);
-    return { source: 'local' };
-  }
+/** Whether this browser has an account: the person picked one, or used the app from before it asked. */
+export async function hasAccount(): Promise<boolean> {
+  return (await get(CHOICE)) !== undefined || (await get(KEY)) !== undefined;
+}
+
+/** Whether a NIP-07 extension is in this browser, waiting a moment for one that loads after the page. Asks it nothing. */
+export function findExtension(ms = EXTENSION_MS): Promise<boolean> {
+  return extension(ms).then(() => true, () => false);
 }
 
 /** Keep a first choice, unless another tab made one meanwhile. */
@@ -81,8 +82,8 @@ function remoteIdentity(link: RemoteLink): Identity {
 }
 
 /** The extension, which can appear a moment after the page does. */
-async function extension(): Promise<NonNullable<typeof window.nostr>> {
-  for (const end = Date.now() + EXTENSION_MS; !window.nostr && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
+async function extension(ms = EXTENSION_MS): Promise<NonNullable<typeof window.nostr>> {
+  for (const end = Date.now() + ms; !window.nostr && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100));
   if (!window.nostr) throw new Error('The Nostr extension is not there');
   return window.nostr;
 }

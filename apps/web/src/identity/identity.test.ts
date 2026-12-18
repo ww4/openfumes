@@ -1,6 +1,6 @@
 import { nsecEncode } from 'nostr-tools/nip19';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent, type EventTemplate } from 'nostr-tools/pure';
-import { earlierIdentities, exportNsec, importNsec, loadIdentity, onIdentityChange, ownKeys, switchToBrowserKey, switchToExtension } from './identity.js';
+import { earlierIdentities, exportNsec, findExtension, hasAccount, importNsec, loadIdentity, onIdentityChange, ownKeys, switchToBrowserKey, switchToExtension } from './identity.js';
 
 const template: EventTemplate = { kind: 3660, created_at: 1796850000, content: '', tags: [] };
 
@@ -65,19 +65,48 @@ test('other tabs hear when the key changes', async () => {
   expect(typeof onIdentityChange(() => {})).toBe('function');
 });
 
+describe('before the person picks an account', () => {
+  test('there is none, until one is made or picked', async () => {
+    expect(await hasAccount()).toBe(false);
+    await switchToBrowserKey();
+    expect(await hasAccount()).toBe(true);
+  });
+
+  test('picking a fresh account makes one key, the one loaded from then on', async () => {
+    const fresh = await switchToBrowserKey();
+    expect(fresh).toMatchObject({ source: 'local', fresh: true });
+    expect((await loadIdentity()).pubkey).toBe(fresh.pubkey);
+  });
+});
+
 describe('with a NIP-07 extension', () => {
   const key = generateSecretKey();
+  const extension = (k = key) => ({ getPublicKey: vi.fn(async () => getPublicKey(k)), signEvent: async (t: EventTemplate) => finalizeEvent(t, k) });
 
-  test('uses its key and never exports it', async () => {
-    vi.stubGlobal('nostr', { getPublicKey: async () => getPublicKey(key), signEvent: async (t: EventTemplate) => finalizeEvent(t, key) });
-    const identity = await loadIdentity();
+  test('is found without being asked anything, also when it loads after the page', async () => {
+    expect(await findExtension(50)).toBe(false);
+    const late = extension();
+    setTimeout(() => vi.stubGlobal('nostr', late), 150);
+    expect(await findExtension(2000)).toBe(true);
+    expect(late.getPublicKey).not.toHaveBeenCalled();
+  });
+
+  test('is never asked for its account until the person picks it', async () => {
+    const found = extension();
+    vi.stubGlobal('nostr', found);
+    expect((await loadIdentity()).source).toBe('local');
+    expect(found.getPublicKey).not.toHaveBeenCalled();
+  });
+
+  test('picked first, uses its key, makes none here, and never exports it', async () => {
+    vi.stubGlobal('nostr', extension());
+    const identity = await switchToExtension();
     expect(identity).toMatchObject({ pubkey: getPublicKey(key), source: 'nip07' });
+    expect((await loadIdentity()).pubkey).toBe(identity.pubkey);
     expect(verifyEvent(await identity.sign(template))).toBe(true);
     expect(await exportNsec()).toBeNull();
     expect(await earlierIdentities(identity)).toEqual([]);
   });
-
-  const extension = (k = key) => ({ getPublicKey: async () => getPublicKey(k), signEvent: async (t: EventTemplate) => finalizeEvent(t, k) });
 
   test('an extension that appears later is not used until the person says so', async () => {
     const local = await loadIdentity();
@@ -94,7 +123,7 @@ describe('with a NIP-07 extension', () => {
 
   test('a tab where the extension does not answer is still the same person, and signs as nobody else', async () => {
     vi.stubGlobal('nostr', extension());
-    const { pubkey } = await loadIdentity();
+    const { pubkey } = await switchToExtension();
     vi.stubGlobal('nostr', { getPublicKey: async () => { throw new Error('locked'); }, signEvent: async () => { throw new Error('locked'); } });
     const other = await loadIdentity();
     expect(other.pubkey).toBe(pubkey);
@@ -103,8 +132,9 @@ describe('with a NIP-07 extension', () => {
     await expect(other.sign(template)).rejects.toThrow('another account');
   });
 
-  test('falls back to a local key when the extension refuses', async () => {
+  test('refusing to share its account changes nothing', async () => {
     vi.stubGlobal('nostr', { getPublicKey: async () => { throw new Error('denied'); } });
-    expect((await loadIdentity()).source).toBe('local');
+    await expect(switchToExtension()).rejects.toThrow('denied');
+    expect(await hasAccount()).toBe(false);
   });
 });

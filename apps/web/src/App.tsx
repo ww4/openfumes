@@ -11,7 +11,7 @@ import { ChargerList } from './charge/ChargerList.js';
 import { ChargeReportForm, type ChargeAnswer } from './charge/ChargeReportForm.js';
 import { ChargerSheet } from './charge/ChargerSheet.js';
 import { formatAge, FUEL_NAMES, unixNow } from './format.js';
-import { loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
+import { hasAccount, loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
 import type { Bbox } from './map/MapView.js';
 import { chargerMark, stationMark } from './map/marks.js';
 import { TruckBanner } from './map/TruckBanner.js';
@@ -51,7 +51,8 @@ import { Address } from './ui/Address.js';
 import { hasConnection } from './wallet/nwc.js';
 import { exampleAnswers, exampleFocus } from './preview/example.js';
 import { findHotSpot } from './preview/hotspot.js';
-import { useAccess } from './access/access.js';
+import { takeInvite, useAccess } from './access/access.js';
+import { Welcome } from './profile/Welcome.js';
 import { AskToJoin, accessLabel } from './access/AskToJoin.js';
 
 const MapView = lazy(() => import('./map/MapView.js'));
@@ -77,7 +78,7 @@ const BOUNTY_NEAR_M = 80_000;
 type Open =
   | { kind: 'station' | 'pledge' | 'watch'; station: StationView }
   | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: Found }
-  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | { kind: 'join' } | null;
+  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | { kind: 'join' } | { kind: 'welcome' } | null;
 
 /**
  * The app. As a `preview`, on the splash page for people without an account: the map and the list, with truck and
@@ -97,6 +98,10 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const page = useYouPage();
   useEffect(() => { if (page !== null) { setTab('profile'); setOpen(null); } }, [page]);
   const [identity, setIdentity] = useState<Identity | null>(null);
+  /** Whether this browser has no account yet, so the person is asked which to use */
+  const [newcomer, setNewcomer] = useState(false);
+  /** Whether a newcomer came with a beta invitation, which goes to the account they pick */
+  const [invited, setInvited] = useState(false);
   const [mine, setMine] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => { if (identity) void ownKeys().then(setMine); }, [identity]);
   const [waiting, setWaiting] = useState(0);
@@ -129,6 +134,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   /** While the server is in beta, whether this key may send. The preview has no key. */
   const { access, mayReport, ask: askToJoin, seen: seenApproval } = useAccess(identity, !preview);
   const mustJoin = !preview && !mayReport;
+  /** Where something that sends goes instead, while it cannot send yet */
+  const held: Open = preview ? { kind: 'join' } : newcomer ? { kind: 'welcome' } : mustJoin ? { kind: 'join' } : null;
   const [loginEnded, setLoginEnded] = useState(false);
   useEffect(() => (preview ? undefined : onLoginEnded(setLoginEnded)), [preview]);
   // A login can end while the app sits in the background, so look when it comes back and now and then while it is open.
@@ -149,7 +156,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const panel = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
   // Otherwise a form opened from far down a page starts halfway.
-  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' || open.kind === 'missing' || open.kind === 'join' ? open.kind : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
+  const shown = open === null ? `${tab} ${page}` : open.kind === 'pick' || open.kind === 'missing' || open.kind === 'join' || open.kind === 'welcome' ? open.kind : `${open.kind} ${'station' in open ? open.station.id : open.charger.id}`;
   useLayoutEffect(() => { panel.current?.scrollTo?.(0, 0); }, [shown]);
   const request = useRef(0);
 
@@ -203,19 +210,29 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     return { ...result, shared };
   }, [checkPoints, loadStations]);
 
+  const adopt = useCallback((who: Identity) => {
+    setNewcomer(false);
+    setOpen((now) => (now?.kind === 'welcome' ? null : now));
+    setIdentity(who);
+    void checkPoints(who);
+    stockUp(who, unixNow).catch(() => {}); // none left this week, or offline
+  }, [checkPoints]);
+
   useEffect(() => {
     if (preview) return;
-    const load = () => void loadIdentity().then((who) => {
-      setIdentity(who);
-      void checkPoints(who);
-      stockUp(who, unixNow).catch(() => {}); // none left this week, or offline
+    const load = () => void loadIdentity().then(adopt);
+    // Someone new picks an account first: one made here, or the Nostr account they have. Their invitation waits for it.
+    void hasAccount().then((has) => {
+      if (has) return load();
+      setInvited(Boolean(takeInvite()));
+      setNewcomer(true);
+      setOpen({ kind: 'welcome' });
     });
-    load();
     const stop = onIdentityChange(load);
     currentPosition().then(setStart, () => {});
     void hasConnection().then(setWalletConnected);
     return stop;
-  }, [checkPoints, preview]);
+  }, [adopt, preview]);
 
   /** In the preview, whether the prices are examples, because no place has enough real ones yet */
   const [example, setExample] = useState(false);
@@ -321,7 +338,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     setOpen({ kind: 'station', station });
     setFocus([[station.lon, station.lat]]);
   };
-  const report = (station: StationView) => setOpen(preview || mustJoin ? { kind: 'join' } : { kind: 'report', station });
+  const report = (station: StationView) => setOpen(held ?? { kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
   // Prices reload after a report is sent, so show the newest copy of the open station.
   const refreshed = (station: StationView) =>
@@ -425,7 +442,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         {example && <p className="map-note" role="status">Example prices. Not enough drivers have reported real ones yet.</p>}
         {mapNote && !example && !shownActivity && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
         {!panelOpen && !electric && !preview && (
-          <button type="button" className="button report-here" onClick={() => setOpen(mustJoin ? { kind: 'join' } : { kind: 'pick' })}>{mustJoin && access ? accessLabel(access) : 'Report prices'}</button>
+          <button type="button" className="button report-here" onClick={() => setOpen(held ?? { kind: 'pick' })}>{mustJoin && access ? accessLabel(access) : 'Report prices'}</button>
         )}
         {!panelOpen && preview && (
           <a className="button report-here" href="/open" target="_top">Open the app</a>
@@ -467,15 +484,16 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             trucks={trucks}
             now={unixNow}
             onReport={() => report(refreshed(open.station))}
-            onPledge={() => setOpen(preview || mustJoin ? { kind: 'join' } : { kind: 'pledge', station: open.station })}
+            onPledge={() => setOpen(held ?? { kind: 'pledge', station: open.station })}
             onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
             onClose={() => setOpen(null)}
-            facts={mine === null || preview || mustJoin ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
+            facts={mine === null || held !== null ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
           >
-            {!preview && !mustJoin && askName(refreshed(open.station))}
+            {held === null && askName(refreshed(open.station))}
           </StationSheet>
         )}
+        {open?.kind === 'welcome' && <Welcome invited={invited} onIdentity={adopt} />}
         {open?.kind === 'join' && !preview && access && (
           <AskToJoin access={access} onAsk={askToJoin} onClose={() => setOpen(null)} />
         )}
@@ -549,6 +567,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         <div hidden={tab !== 'route' || open !== null}>
           <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
         </div>
+        {tab === 'profile' && !open && newcomer && <Welcome invited={invited} onIdentity={adopt} />}
         {tab === 'profile' && !open && identity && (
           <Profile
             identity={identity}
