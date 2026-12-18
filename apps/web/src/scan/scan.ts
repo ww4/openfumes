@@ -24,6 +24,12 @@ function ask(photo: Blob): Promise<Scanned> {
   });
 }
 
+/** Set the reader up before a photo is taken, so that reading it starts at once. Its files must be saved already. */
+export function warmScanner(): void {
+  worker ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  worker.postMessage('warm');
+}
+
 /** Give back the memory the reader uses, about 100 MB. It starts again when needed. */
 export function stopScanning(): void {
   worker?.terminate();

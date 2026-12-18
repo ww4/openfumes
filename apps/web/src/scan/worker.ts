@@ -49,11 +49,13 @@ async function pixels(photo: Blob): Promise<Pixels> {
   return canvas.getImageData(0, 0, width, height);
 }
 
-self.onmessage = async ({ data: photo }: MessageEvent<Blob>) => {
+self.onmessage = async ({ data: photo }: MessageEvent<Blob | 'warm'>) => {
+  // Getting ready before the photo is taken: the networks take a moment to set up.
+  if (photo === 'warm') return void load().catch(() => {}); // tried again with the photo
   let answer: Answer;
   try {
     const note = photoNote(await photo.slice(0, 256 * 1024).arrayBuffer());
-    const [reader, picture] = [await load(), await pixels(photo)];
+    const [reader, picture] = await Promise.all([load(), pixels(photo)]);
     answer = { ok: true, scanned: await understand(picture, note, reader) };
   } catch (error) {
     answer = { ok: false, error: String(error) };

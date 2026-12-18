@@ -2,7 +2,7 @@ import type { Fuel } from '@openfumes/protocol';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import type { ScanReport } from '../api/client.js';
 import { config } from '../config.js';
-import { scanPhoto, stopScanning } from '../scan/scan.js';
+import { scanPhoto, stopScanning, warmScanner } from '../scan/scan.js';
 import type { Scanned } from '../scan/understand.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { SharePhoto } from './SharePhoto.js';
@@ -50,7 +50,11 @@ export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanP
   const [message, setMessage] = useState<string | null>(first);
   const [passenger, setPassenger] = useState(() => Date.now() < passengerUntil);
   const [isFirst] = useState(() => loadSetting('scanned') === null);
-  useEffect(() => stopScanning, []);
+  useEffect(() => {
+    // Only once the reader's files were downloaded for an earlier photo: warming up must not spend someone's data.
+    if (!isFirst && scan === scanPhoto) warmScanner();
+    return stopScanning;
+  }, []);
 
   async function read(e: ChangeEvent<HTMLInputElement>, snapped: boolean) {
     const photo = e.target.files?.[0];
