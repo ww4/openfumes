@@ -92,7 +92,7 @@ const replies = env.ANSWERS_FILE ? makeReplies({
 }) : null;
 /** Private messages to pledgers whose pledge was earned, from the project account once it is set up */
 const notices = env.ANSWER_KEY && env.CLAIM_NOTICES_FILE
-  ? makeClaimNotices({ key: env.ANSWER_KEY, scorerUrl: need('SCORER_URL'), appUrl: APP_URL, file: env.CLAIM_NOTICES_FILE, localRelay: env.LOCAL_RELAY })
+  ? makeClaimNotices({ key: env.ANSWER_KEY, scorerUrl: need('SCORER_URL'), appUrl: APP_URL, file: env.CLAIM_NOTICES_FILE, messageToFile: env.MESSAGE_TO_FILE, localRelay: env.LOCAL_RELAY })
   : null;
 const replyActions = {
   post: (sent, who) => replies.post(sent.id, sent.text, who),

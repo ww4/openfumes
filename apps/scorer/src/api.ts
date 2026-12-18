@@ -1,3 +1,4 @@
+import { MessageTo, MessageToRefused } from './messageTo.js';
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
 import { FACILITIES, FUELS, isFacility, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
@@ -40,6 +41,8 @@ export interface ApiDeps {
   now: () => number;
   /** Finds the name a person uses on Nostr */
   nameOf?: NameLookup;
+  /** Where people want messages about their pledges */
+  messageTo?: MessageTo;
   /** Who may send, while the server is in beta. Left out, anyone may. */
   access?: Access;
 }
@@ -382,6 +385,40 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
         return access.ask(req.body);
       } catch (error) {
         if (error instanceof AccessRefused) return reply.code(error.status).send({ message: error.message });
+        throw error;
+      }
+    },
+  );
+
+  // Write only: nothing answers which key gets the messages of which.
+  const messageTo = deps.messageTo ?? new MessageTo({ path: null, now });
+  api.post<{ Body: { auth: Event; to: string | null } }>(
+    '/v1/message-to',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['auth', 'to'],
+          properties: {
+            auth: {
+              type: 'object',
+              required: ['id', 'pubkey', 'kind', 'created_at', 'content', 'tags', 'sig'],
+              properties: {
+                id: { type: 'string' }, pubkey: { type: 'string', pattern: PUBKEY }, kind: { type: 'integer' }, created_at: { type: 'integer' },
+                content: { type: 'string' }, sig: { type: 'string' }, tags: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+              },
+            },
+            to: { type: ['string', 'null'], maxLength: 64 },
+          },
+        },
+      },
+    },
+    (req, reply) => {
+      try {
+        messageTo.set(req.body.auth, req.body.to);
+        return reply.code(204).send();
+      } catch (error) {
+        if (error instanceof MessageToRefused) return reply.code(error.status).send({ message: error.message });
         throw error;
       }
     },

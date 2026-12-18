@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as nip17 from 'nostr-tools/nip17';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { expect, test } from 'vitest';
-import { makeClaimNotices, noticeText, REMIND_AFTER_S } from './notices.mjs';
+import { FORWARD_DELAY_S, forwardDelay, makeClaimNotices, noticeText, REMIND_AFTER_S } from './notices.mjs';
 
 const keys = () => { const secret = generateSecretKey(); return { secret, pubkey: getPublicKey(secret) }; };
 const project = keys();
@@ -18,8 +18,11 @@ const claimEvent = (who, at = NOW - 60) => finalizeEvent({
   tags: [['e', 'a'.repeat(64), '', 'pledge'], ['e', 'b'.repeat(64), '', 'report'], ['p', who.pubkey, '', 'pledger'], ['p', other.pubkey, '', 'reporter'], ['amount', '21']],
 }, scorer.secret);
 
-function setup(claims, status = () => 'unpaid', inbox = null) {
-  const file = join(mkdtempSync(join(tmpdir(), 'notices-')), 'notices.jsonl');
+function setup(claims, status = () => 'unpaid', inbox = null, forward = null) {
+  const dir = mkdtempSync(join(tmpdir(), 'notices-'));
+  const file = join(dir, 'notices.jsonl');
+  const messageToFile = join(dir, 'message-to.jsonl');
+  if (forward) writeFileSync(messageToFile, forward.map((f) => `${JSON.stringify(f)}\n`).join(''));
   const published = [];
   let clock = NOW;
   const view = (e) => ({ id: e.id, pledger: e.tags.find((t) => t[3] === 'pledger')[1], sats: 21, stationName: "Sam's Club", price: { fuel: 'regular', payment: 'credit', mills: 3099 }, status: status(e) });
@@ -30,7 +33,7 @@ function setup(claims, status = () => 'unpaid', inbox = null) {
     return { ok: true, json: async () => claims.filter((e) => e.tags.some((t) => t[1] === who && t[3] === 'pledger')).map(view) };
   };
   const notices = makeClaimNotices({
-    key: Buffer.from(project.secret).toString('hex'), scorerUrl: 'http://scorer', appUrl: 'https://app.example', file, fetch, now: () => clock,
+    key: Buffer.from(project.secret).toString('hex'), scorerUrl: 'http://scorer', appUrl: 'https://app.example', file, messageToFile, fetch, now: () => clock,
     local: { query: async (f) => claims.filter((e) => f.kinds.includes(e.kind) && f.authors.includes(e.pubkey) && e.created_at >= f.since) },
     publicRelays: { query: async () => (inbox ? [finalizeEvent({ kind: 10050, created_at: NOW - 999, content: '', tags: inbox.map((r) => ['relay', r]) }, pledger.secret)] : []) },
     publishTo: async (relays, event) => { published.push({ relays, event }); return relays.slice(0, 1); },
@@ -74,4 +77,28 @@ test('without relays named for messages, the usual public ones are used', async 
 
 test('the message for an automatic reward from a watch list says so', () => {
   expect(noticeText({ sats: 31, stationName: 'Shell', price: { fuel: 'diesel', mills: 3799 }, listMaxSats: 100 }, 'https://a.example')).toMatch(/the automatic reward on your watch list \(31 sats\)/);
+});
+
+test('someone who chose another key for messages gets them there, hours later, and the record does not say where', async () => {
+  const inbox = keys();
+  const claim = claimEvent(pledger);
+  const s = setup([claim], undefined, null, [{ at: NOW - 999, pubkey: pledger.pubkey, to: inbox.pubkey }]);
+  expect(await s.notices.run()).toBe(0); // too soon after the claim
+  const delay = forwardDelay(claim.id);
+  expect(delay).toBeGreaterThanOrEqual(FORWARD_DELAY_S[0]);
+  expect(delay).toBeLessThan(FORWARD_DELAY_S[1]);
+  s.later(delay);
+  expect(await s.notices.run()).toBe(1);
+  const message = nip17.unwrapEvent(s.published[0].event, inbox.secret);
+  expect(message.content).toContain("Sam's Club");
+  expect(() => nip17.unwrapEvent(s.published[0].event, pledger.secret)).toThrow();
+  const kept = readFileSync(s.file, 'utf8');
+  expect(kept).not.toContain(inbox.pubkey);
+  expect(kept).not.toContain(pledger.pubkey);
+});
+
+test('clearing the other key sends messages to the key that pledged again, at once', async () => {
+  const s = setup([claimEvent(pledger)], undefined, null, [{ at: 1, pubkey: pledger.pubkey, to: other.pubkey }, { at: 2, pubkey: pledger.pubkey, to: null }]);
+  expect(await s.notices.run()).toBe(1);
+  expect(nip17.unwrapEvent(s.published[0].event, pledger.secret).content).toContain('21 sats');
 });

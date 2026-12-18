@@ -20,6 +20,8 @@ export interface Config {
   chargersPath: string;
   /** A list of keys and events to ignore, if there is one */
   blockedPath: string | null;
+  /** Where the separate keys for messages about pledges are kept, if this server sends such messages */
+  messageToPath: string | null;
   /** The keys approved on the admin page, if only they may send */
   approvedPath: string | null;
   /** Where requests for access from the app are kept for the admin page */
@@ -56,6 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     stationsPath,
     chargersPath: env.CHARGERS_PATH || join(dirname(shipped), 'chargers.ndjson'),
     blockedPath: env.BLOCKED_PATH || null,
+    messageToPath: env.MESSAGE_TO_PATH || null,
     approvedPath: env.APPROVED_PATH || null,
     accessRequestsPath: env.ACCESS_REQUESTS_PATH || null,
     host: env.HOST || '127.0.0.1',

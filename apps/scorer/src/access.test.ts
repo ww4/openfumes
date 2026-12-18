@@ -69,3 +69,22 @@ test('passes for anonymous reports go only to approved keys', async () => {
   // Approved, it gets as far as the rule about days of reports
   expect(() => passes.issue(auth, keyId, blinded, () => [A], (k) => k.some((x) => access.isApproved(x)))).toThrow(/different days/);
 });
+
+test('where messages about pledges go is set with a signature, kept, and never told back', async () => {
+  const { MessageTo, messageToHash } = await import('./messageTo.js');
+  const dir = mkdtempSync(join(tmpdir(), 'message-to-'));
+  const path = join(dir, 'message-to.jsonl');
+  const db = openDb(':memory:');
+  const ctx = context([station('osm:node/1')]);
+  const scorer = new Scorer({ db, ctx, publish: recorder().publish, now: () => NOW });
+  const api = buildApi({ scorer, db, stations: ctx.stations, reference, router: noRouter, now: () => NOW, messageTo: new MessageTo({ path, now: () => NOW }) });
+  const signed = (key: Uint8Array, to: string | null, u = 'https://app.example/v1/message-to') => ({
+    auth: finalizeEvent({ kind: 27235, created_at: NOW, content: '', tags: [['u', u], ['method', 'POST'], ['payload', messageToHash(to)]] }, key), to,
+  });
+  expect((await api.inject({ method: 'POST', url: '/v1/message-to', payload: signed(keys.a, B) })).statusCode).toBe(204);
+  expect((await api.inject({ method: 'POST', url: '/v1/message-to', payload: { ...signed(keys.a, B), to: A } })).statusCode).toBe(400);
+  expect((await api.inject({ method: 'POST', url: '/v1/message-to', payload: signed(keys.a, B, 'https://app.example/v1/access') })).statusCode).toBe(400);
+  expect((await api.inject({ method: 'POST', url: '/v1/message-to', payload: signed(keys.a, null) })).statusCode).toBe(204);
+  expect(readFileSync(path, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ at: NOW, pubkey: A, to: B }, { at: NOW, pubkey: A, to: null }]);
+  for (const url of [`/v1/message-to`, `/v1/message-to/${A}`, `/v1/message-to?pubkey=${A}`]) expect((await api.inject(url)).statusCode).toBe(404);
+});

@@ -1,3 +1,4 @@
+import { MessagesTo } from './MessagesTo.js';
 import type { Fuel } from '@openfumes/protocol';
 import type { ClaimView, PledgerRecord, ReporterView, StationView } from '@openfumes/scorer/views';
 import { VERIFIED_MIN_PEOPLE } from '@openfumes/scoring';
@@ -109,6 +110,7 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
         <LightningAddress identity={identity} owed={won?.some((c) => c.status !== 'paid') ?? false} />
         <WalletSettings connected={walletConnected} onChange={onWallet} />
         <MyPledges key={version} identity={identity} onShowStation={onShowStation} />
+        <MessagesTo identity={identity} />
         {standing?.verified && <p><Verified /> Your pledges are verified, so they stand out on the map.</p>}
         {standing && !standing.verified && standing.paid + standing.open > 0 && (
           <p className="muted">Pay {VERIFIED_MIN_PEOPLE} different people and your pledges earn a check mark that makes them stand out on the map.</p>

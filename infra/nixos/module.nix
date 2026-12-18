@@ -62,6 +62,7 @@ let
     ANSWERS_LAST_RUN = "${state}/openfumes-admin/answers-last-run";
     # Private messages to pledgers when someone earned their pledge, sent by the project account
     CLAIM_NOTICES_FILE = "${state}/openfumes-admin/claim-notices.jsonl";
+    MESSAGE_TO_FILE = "${state}/openfumes-access-requests/message-to.jsonl";
   };
 in
 {
@@ -217,6 +218,8 @@ in
           BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
           APPROVED_PATH = lib.mkIf cfg.approvedOnly "${state}/openfumes-access/approved.txt";
           ACCESS_REQUESTS_PATH = lib.mkIf cfg.approvedOnly "${state}/openfumes-access-requests/requests.jsonl";
+          # Where people want messages about their pledges, for the admin service, which sends them
+          MESSAGE_TO_PATH = "${state}/openfumes-access-requests/message-to.jsonl";
           CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
           HOST = "127.0.0.1";
           PORT = "4180";

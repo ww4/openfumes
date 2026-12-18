@@ -4,6 +4,7 @@
 //
 // The messages are NIP-17: sealed and gift-wrapped, so relays see neither who sent them nor what they say. They go to
 // the relays the pledger named for messages (kind 10050), or to the usual public ones.
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import * as nip17 from 'nostr-tools/nip17';
 import { makeRelays, readKey, RELAYS } from './nostr.mjs';
@@ -13,6 +14,16 @@ const KIND_DM_RELAYS = 10050;
 const LOOK_BACK_S = 14 * 24 * 3600;
 export const REMIND_AFTER_S = 2 * 24 * 3600;
 const MAX_DM_RELAYS = 5;
+/**
+ * A message to someone's separate key waits this long after the claim, different for each claim, so that nobody who
+ * sees the public claim and a message arrive for that key soon after can tell that the two keys belong together.
+ */
+export const FORWARD_DELAY_S = [3600, 6 * 3600];
+
+export function forwardDelay(claimId) {
+  const [least, most] = FORWARD_DELAY_S;
+  return least + (parseInt(createHash('sha256').update(claimId).digest('hex').slice(0, 8), 16) % (most - least));
+}
 
 const FUEL = { regular: 'regular', midgrade: 'midgrade', premium: 'premium', diesel: 'diesel', def: 'DEF', e85: 'E85', ethanol_free: 'ethanol-free' };
 
@@ -33,7 +44,7 @@ const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '').spli
 });
 
 export function makeClaimNotices({
-  key, scorerUrl, appUrl, file, localRelay = 'ws://127.0.0.1:7777',
+  key, scorerUrl, appUrl, file, messageToFile = null, localRelay = 'ws://127.0.0.1:7777',
   local = makeRelays([localRelay]), publicRelays = makeRelays(), fetch = globalThis.fetch, now = () => Math.floor(Date.now() / 1000),
   publishTo = (relays, event) => makeRelays(relays).publish(event),
 }) {
@@ -52,10 +63,18 @@ export function makeClaimNotices({
     return named.length > 0 ? named : RELAYS;
   }
 
-  async function send(claim, reminder) {
-    const wrap = nip17.wrapEvent(secret, { publicKey: claim.pledger }, noticeText(claim, appUrl, reminder));
-    const took = await publishTo(await inboxOf(claim.pledger), wrap);
-    appendFileSync(file, `${JSON.stringify({ at: now(), claim: claim.id, pledger: claim.pledger, stage: reminder ? 'reminder' : 'first', relays: took })}\n`, { mode: 0o600, flush: true });
+  /** Where each pledger wants these messages, when not to the key they pledged with. The newest word counts. */
+  function forwards() {
+    const to = new Map();
+    if (messageToFile) for (const s of read(messageToFile)) if (/^[0-9a-f]{64}$/.test(s.pubkey)) to.set(s.pubkey, s.to);
+    return to;
+  }
+
+  async function send(claim, recipient, reminder) {
+    const wrap = nip17.wrapEvent(secret, { publicKey: recipient }, noticeText(claim, appUrl, reminder));
+    const took = await publishTo(await inboxOf(recipient), wrap);
+    // Which key got it is not kept, so this file does not link the two keys too.
+    appendFileSync(file, `${JSON.stringify({ at: now(), claim: claim.id, stage: reminder ? 'reminder' : 'first', relays: took.length })}\n`, { mode: 0o600, flush: true });
   }
 
   /** Looks for claims to tell about. Returns how many messages went out. */
@@ -68,15 +87,18 @@ export function makeClaimNotices({
     const sent = new Map();
     for (const s of read(file)) sent.set(`${s.claim} ${s.stage}`, s.at);
     const views = new Map();
+    const to = forwards();
     let count = 0;
-    for (const { id, pledger } of claims) {
+    for (const { id, pledger, createdAt } of claims) {
       const first = sent.get(`${id} first`);
       if (first !== undefined && (sent.has(`${id} reminder`) || now() - first < REMIND_AFTER_S)) continue;
+      const recipient = to.get(pledger) ?? pledger;
+      if (first === undefined && recipient !== pledger && now() - createdAt < forwardDelay(id)) continue;
       if (!views.has(pledger)) views.set(pledger, await getJson(`/v1/claims?pledger=${pledger}`).catch(() => []));
       const claim = views.get(pledger).find((c) => c.id === id);
       if (!claim || claim.status !== 'unpaid') continue;
       try {
-        await send(claim, first !== undefined);
+        await send(claim, recipient, first !== undefined);
         count += 1;
       } catch (error) {
         console.error(`Could not tell ${pledger.slice(0, 8)} about claim ${id.slice(0, 8)}: ${error.message}`);
