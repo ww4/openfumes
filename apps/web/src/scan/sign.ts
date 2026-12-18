@@ -72,6 +72,10 @@ export async function readSign(photo: Pixels, first: readonly TextPiece[], reade
   }
   // Prices were read but not what they are for: the names above them can be small. Look closer just above each.
   if (most.amounts.length < 2) return { prices: [], pieces: first };
+  // Two prices lit red and green say which is gasoline and which is diesel, with no need to read their names.
+  const colored = most.amounts.map((a) => ({ ...a, color: colorOf(photo, a.box) }));
+  const byColor = new Set(colored.map((a) => a.color));
+  if (colored.length === 2 && byColor.has('red') && byColor.has('green')) return { prices: unnamedPair(colored), pieces: first };
   const labels: TextPiece[] = [];
   for (const { box } of most.amounts) {
     const [left, right, top, bottom] = [box.x - box.width / 2, box.x + box.width / 2, box.y - box.height / 2, box.y + box.height / 2];
@@ -85,7 +89,7 @@ export async function readSign(photo: Pixels, first: readonly TextPiece[], reade
   const pieces = [...most.pieces, ...labels];
   const prices = understandSign(pieces, most.amounts);
   if (prices.length > 0) return { prices, pieces };
-  return { prices: unnamedPair(most.amounts.map((a) => ({ ...a, color: colorOf(photo, a.box) }))), pieces: first };
+  return { prices: unnamedPair(colored), pieces: first };
 }
 
 /** Diesel costs at least this many times regular, on a sign with two prices and no names or colors to tell them apart */
@@ -175,6 +179,10 @@ async function amountsOn(photo: Pixels, pieces: readonly TextPiece[], reader: Re
     for (const [grow, softness] of LOOKS) {
       const extra = piece.height * (grow - 1);
       readings.push(await readBox(photo, { ...piece, width: piece.width + extra, height: piece.height + extra }, reader, softness));
+      // Enough said: five readings giving the same prices, or four giving none
+      const said = readings.map((r) => pricesIn(r.text).map((p) => p.mills).join());
+      if (readings.length >= 5 && said[0] !== '' && said.every((s) => s === said[0])) break;
+      if (readings.length >= 4 && said.every((s) => s === '')) break;
     }
     return agree(piece, readings);
   };
