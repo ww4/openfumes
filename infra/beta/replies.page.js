@@ -91,16 +91,31 @@ function show(data) {
     $('r-people').value = data.settings.people.join('\n');
     $('r-posts').value = data.settings.posts.join('\n');
     $('r-to-me').value = data.settings.toMe.join('\n');
+    $('r-tags').value = (data.settings.tags ?? []).map((t) => `#${t}`).join('\n');
   }
 }
+
+/** Posts with a followed hashtag, to read. Asked for apart from the rest, because it goes out to the public relays. */
+function showTagged({ tags, posts }) {
+  $('r-tagged-count').textContent = tags.length ? posts.length : '';
+  $('r-tagged-note').textContent = tags.length
+    ? `The last 7 days of posts with ${tags.map((t) => `#${t}`).join(', ')}, newest first. Add or remove hashtags under Settings.`
+    : 'No hashtags followed yet. Add some under Settings, in What to watch on Nostr.';
+  $('r-tagged').replaceChildren(...(posts.length ? posts.map((p) => make('li', { className: 'question' },
+    make('div', { className: 'who' }, link(p.authorLink, p.author), make('span', { className: 'quiet', textContent: when(p.at) }), link(p.link, 'Open on Nostr')),
+    make('p', { className: 'feedback', textContent: p.text }),
+    make('p', { className: 'quiet small', textContent: p.tags.map((t) => `#${t}`).join(' ') }))) : [none()]));
+}
+const loadTagged = () => ask('replies/tagged').then(showTagged, (error) => { $('r-tagged-note').textContent = `Could not look: ${error.message}`; });
 
 export function startReplies(options = {}) {
   onCount = options.onCount ?? onCount;
   $('r-watch').oninput = () => { watchChanged = true; };
   $('r-watch').onsubmit = (event) => {
     event.preventDefault();
-    void act('replies/watch', { people: lines('r-people'), posts: lines('r-posts'), toMe: lines('r-to-me') }, 'Saved. It looks again within 15 minutes.')
-      .then((ok) => { if (ok) watchChanged = false; });
+    void act('replies/watch', { people: lines('r-people'), posts: lines('r-posts'), toMe: lines('r-to-me'), tags: lines('r-tags') }, 'Saved. It looks again within 15 minutes.')
+      .then((ok) => { if (ok) { watchChanged = false; void loadTagged(); } });
   };
   ask('replies/list').then(show, (error) => say(error.message, true));
+  void loadTagged();
 }

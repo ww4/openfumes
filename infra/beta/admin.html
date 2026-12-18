@@ -92,6 +92,7 @@
       <button type="button" role="tab" data-show="r-other-panel">Not about OpenFumes <span id="r-other-count"></span></button>
       <button type="button" role="tab" data-show="r-posted-panel">Posted <span id="r-posted-count"></span></button>
       <button type="button" role="tab" data-show="r-skipped-panel">Skipped <span id="r-skipped-count"></span></button>
+      <button type="button" role="tab" data-show="r-tagged-panel">Hashtags <span id="r-tagged-count"></span></button>
     </div>
     <div data-panel="r-open">
       <h3>Drafts <span id="r-waiting-count" class="quiet"></span></h3>
@@ -104,6 +105,10 @@
     <div data-panel="r-other-panel" hidden><ul id="r-other" class="rows"></ul></div>
     <div data-panel="r-posted-panel" hidden><ul id="r-posted" class="rows"></ul></div>
     <div data-panel="r-skipped-panel" hidden><ul id="r-skipped" class="rows"></ul></div>
+    <div data-panel="r-tagged-panel" hidden>
+      <p class="quiet small" id="r-tagged-note"></p>
+      <ul id="r-tagged" class="rows"></ul>
+    </div>
     <p class="quiet small">Which accounts and posts it looks at is under <a href="#settings">Settings</a>.</p>
   </div>
 </section>
@@ -167,6 +172,8 @@
       <textarea id="r-posts" rows="3" autocomplete="off" spellcheck="false"></textarea>
       <label for="r-to-me">People you answer yourself, always (npub)</label>
       <textarea id="r-to-me" rows="3" autocomplete="off" spellcheck="false"></textarea>
+      <label for="r-tags">Hashtags to follow, to read only. Relays match capitals exactly, so add each spelling people use, like openfumes and OpenFumes</label>
+      <textarea id="r-tags" rows="3" autocomplete="off" spellcheck="false"></textarea>
       <div class="row"><button id="r-save">Save</button></div>
     </form>
   </div>

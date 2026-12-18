@@ -86,9 +86,10 @@ function takeForReview(who) {
 /** Only once openfumes-osm-setup has given it an account */
 const osm = env.OSM_TOKEN ? makeOsm({ token: env.OSM_TOKEN, scorer: need('SCORER_URL'), file: need('OSM_FILE'), about: need('OSM_ABOUT'), api: env.OSM_API }) : null;
 /** Questions on Nostr, answered by the project account once a person approved the reply. apps/answers */
+const answerRelays = makeRelays(env.ANSWER_RELAYS ? env.ANSWER_RELAYS.split(',') : undefined);
 const replies = env.ANSWERS_FILE ? makeReplies({
   file: env.ANSWERS_FILE, settingsFile: need('ANSWERS_SETTINGS'), lastRunFile: env.ANSWERS_LAST_RUN, key: env.ANSWER_KEY,
-  publish: ((relays) => (event) => relays.publish(event))(makeRelays(env.ANSWER_RELAYS ? env.ANSWER_RELAYS.split(',') : undefined)),
+  publish: (event) => answerRelays.publish(event), query: (filter) => answerRelays.query(filter, 8_000),
 }) : null;
 /** Private messages to pledgers whose pledge was earned, from the project account once it is set up */
 const notices = env.ANSWER_KEY && env.CLAIM_NOTICES_FILE
@@ -239,6 +240,7 @@ createServer(async (req, res) => {
     }
     if (req.method === 'GET' && path === '/osm/list' && osm) return answer(200, await osm.overview());
     if (req.method === 'GET' && path === '/replies/list' && replies) return answer(200, replies.overview());
+    if (req.method === 'GET' && path === '/replies/tagged' && replies) return answer(200, await replies.tagged());
     const replyName = req.method === 'POST' && replies && path.startsWith('/replies/') ? path.slice('/replies/'.length) : '';
     const replyAct = Object.hasOwn(replyActions, replyName) ? replyActions[replyName] : null;
     const osmName = req.method === 'POST' && osm && path.startsWith('/osm/') ? path.slice('/osm/'.length) : '';

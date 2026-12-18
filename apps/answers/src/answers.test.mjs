@@ -180,16 +180,43 @@ describe('the admin page', () => {
     const { replies, files } = setup();
     const id = 'c'.repeat(64);
     replies.watch({ people: [nip19.npubEncode(owner.pubkey)], posts: [`https://njump.me/${nip19.neventEncode({ id })}`], toMe: [nip19.npubEncode(fan.pubkey), nip19.npubEncode(fan.pubkey)] });
-    expect(readSettings(files.settingsFile)).toEqual({ project: project.pubkey, people: [owner.pubkey], posts: [id], toMe: [fan.pubkey] });
+    expect(readSettings(files.settingsFile)).toEqual({ project: project.pubkey, people: [owner.pubkey], posts: [id], toMe: [fan.pubkey], tags: [] });
     expect(replies.overview().settings.posts).toEqual([nip19.noteEncode(id)]);
     expect(() => replies.watch({ people: ['npub1nope'] })).toThrow(/Not a Nostr account \(npub\): npub1nope/);
     expect(readSettings(files.settingsFile).people).toEqual([owner.pubkey]);
   });
 
+  test('follows hashtags as typed, once each, and shows the last week of posts with them, to read', async () => {
+    const d = dir();
+    const files = { file: join(d, 'a.jsonl'), settingsFile: join(d, 's.json') };
+    const posts = [
+      note(asker, 'Diesel $3.79 in Tenino', [['t', 'Gasprices']]),
+      note(fan, 'Love #openfumes', [['t', 'openfumes']]),
+      note(project, 'Our own post', [['t', 'openfumes']]),
+      note(owner, 'About cats', [['t', 'cats']]),
+    ];
+    const asked = [];
+    const query = async (f) => {
+      asked.push(f);
+      if (f.kinds[0] === 0) return [finalizeEvent({ kind: 0, created_at: 1, tags: [], content: JSON.stringify({ name: 'Ann' }) }, asker.secret)];
+      return posts.filter((e) => e.tags.some((t) => t[0] === 't' && f['#t'].includes(t[1])));
+    };
+    const replies = makeReplies({ ...files, key: Buffer.from(project.secret).toString('hex'), publish: async () => [], query, now: () => clock * 1000 });
+    expect(await replies.tagged()).toEqual({ tags: [], posts: [] });
+    replies.watch({ tags: ['#openfumes', 'gasprices', 'OpenFumes', ' '] });
+    expect(readSettings(files.settingsFile).tags).toEqual(['openfumes', 'gasprices', 'OpenFumes']);
+    expect(replies.overview().settings.tags).toEqual(['openfumes', 'gasprices', 'OpenFumes']);
+    const { posts: shown } = await replies.tagged();
+    expect(asked[0]['#t']).toEqual(expect.arrayContaining(['openfumes', 'OpenFumes', 'OPENFUMES', 'Openfumes', 'gasprices', 'Gasprices', 'GASPRICES']));
+    expect(shown.map((p) => [p.text, p.tags])).toEqual([['Love #openfumes', ['openfumes']], ['Diesel $3.79 in Tenino', ['gasprices']]]);
+    expect(shown.find((p) => p.text.startsWith('Diesel')).author).toBe('Ann');
+    expect(() => replies.watch({ tags: ['gas prices'] })).toThrow(/Not a hashtag: gas prices/);
+  });
+
   test('a damaged settings file watches nothing rather than stopping', () => {
     const file = join(dir(), 's.json');
     writeSettings(file, { project: 'x', people: ['nope', 'd'.repeat(64)] });
-    expect(readSettings(file)).toEqual({ project: null, people: ['d'.repeat(64)], posts: [], toMe: [] });
+    expect(readSettings(file)).toEqual({ project: null, people: ['d'.repeat(64)], posts: [], toMe: [], tags: [] });
   });
 });
 

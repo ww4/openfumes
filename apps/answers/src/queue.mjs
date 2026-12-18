@@ -3,8 +3,10 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 export const MAX_REPLY = 2000;
-/** People and posts to watch, and people whose questions always go to a person. Each a list of hex. */
-export const NO_SETTINGS = { project: null, people: [], posts: [], toMe: [] };
+/** People and posts to watch, and people whose questions always go to a person, each a list of hex; and hashtags to follow, as typed. */
+export const NO_SETTINGS = { project: null, people: [], posts: [], toMe: [], tags: [] };
+/** A hashtag as Nostr apps tag it: letters, digits and underscores */
+export const HASHTAG = /^[\p{L}\p{N}_]{1,40}$/u;
 
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '').split('\n').flatMap((line) => {
   try { return [JSON.parse(line)]; } catch { return []; /* a blank or half-written line */ }
@@ -15,7 +17,8 @@ export function readSettings(file) {
   try {
     const saved = JSON.parse(readFileSync(file, 'utf8'));
     const list = (x) => (Array.isArray(x) ? x.filter((v) => /^[0-9a-f]{64}$/.test(v)) : []);
-    return { project: /^[0-9a-f]{64}$/.test(saved.project) ? saved.project : null, people: list(saved.people), posts: list(saved.posts), toMe: list(saved.toMe) };
+    const tags = Array.isArray(saved.tags) ? saved.tags.filter((t) => typeof t === 'string' && HASHTAG.test(t)) : [];
+    return { project: /^[0-9a-f]{64}$/.test(saved.project) ? saved.project : null, people: list(saved.people), posts: list(saved.posts), toMe: list(saved.toMe), tags };
   } catch {
     console.error(`${file} is damaged, so nothing is watched until it is saved again`);
     return { ...NO_SETTINGS };
