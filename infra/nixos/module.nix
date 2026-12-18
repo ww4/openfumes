@@ -60,6 +60,8 @@ let
     ANSWERS_FILE = "${state}/openfumes-admin/answers.jsonl";
     ANSWERS_SETTINGS = "${state}/openfumes-admin/answers-settings.json";
     ANSWERS_LAST_RUN = "${state}/openfumes-admin/answers-last-run";
+    # Private messages to pledgers when someone earned their pledge, sent by the project account
+    CLAIM_NOTICES_FILE = "${state}/openfumes-admin/claim-notices.jsonl";
   };
 in
 {

@@ -13,6 +13,7 @@ import { makeKeys } from './keys.mjs';
 import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
 import { makeReplies, ReplyError } from '../../apps/answers/src/admin.mjs';
 import { makeRelays } from '../../apps/answers/src/nostr.mjs';
+import { makeClaimNotices } from '../../apps/answers/src/notices.mjs';
 
 const { env } = process;
 const need = (name) => env[name] || (() => { throw new Error(`${name} is not set`); })();
@@ -89,6 +90,10 @@ const replies = env.ANSWERS_FILE ? makeReplies({
   file: env.ANSWERS_FILE, settingsFile: need('ANSWERS_SETTINGS'), lastRunFile: env.ANSWERS_LAST_RUN, key: env.ANSWER_KEY,
   publish: ((relays) => (event) => relays.publish(event))(makeRelays(env.ANSWER_RELAYS ? env.ANSWER_RELAYS.split(',') : undefined)),
 }) : null;
+/** Private messages to pledgers whose pledge was earned, from the project account once it is set up */
+const notices = env.ANSWER_KEY && env.CLAIM_NOTICES_FILE
+  ? makeClaimNotices({ key: env.ANSWER_KEY, scorerUrl: need('SCORER_URL'), appUrl: APP_URL, file: env.CLAIM_NOTICES_FILE, localRelay: env.LOCAL_RELAY })
+  : null;
 const replyActions = {
   post: (sent, who) => replies.post(sent.id, sent.text, who),
   skip: (sent, who) => replies.skip(sent.id, who),
@@ -299,6 +304,11 @@ createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => {
   console.log('Ready');
   notifier.start();
+  if (notices) {
+    const tell = () => notices.run().then((n) => { if (n > 0) console.log(`Told ${n} pledgers about sats they owe`); }, (error) => console.error(`Pledge messages: ${error.message}`));
+    setTimeout(tell, 60_000).unref();
+    setInterval(tell, 10 * 60_000).unref();
+  }
   if (keys) startKeys();
 });
 
