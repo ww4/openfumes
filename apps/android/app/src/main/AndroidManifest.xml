@@ -5,6 +5,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
@@ -41,6 +42,23 @@
                 <data android:scheme="https" android:host="${appHost}" />
             </intent-filter>
         </activity>
+
+        <!-- The library opens this when someone clears the app's storage in Android's settings, and checks at start that it
+             is here. Without it the app closes as soon as it opens. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://${appHost}/" />
+        </activity>
+
+        <!-- Lets the browser show the app's notifications as the app's own. -->
+        <service
+            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
 
         <!-- Hands the splash picture to the browser while the app loads. -->
         <provider

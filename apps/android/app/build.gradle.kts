@@ -18,8 +18,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Raise versionCode for every release. Zapstore refuses one that is not higher than the last.
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        versionCode = 2
+        versionName = "0.1.1-beta"
         manifestPlaceholders["appHost"] = appHost
         // The site this app belongs to; the site's assetlinks.json says the same of the app.
         resValue(
