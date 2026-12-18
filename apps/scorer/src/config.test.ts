@@ -23,6 +23,8 @@ test('reads required values and fills in defaults', () => {
     stationsPath: '../../data/stations.ndjson',
     chargersPath: '../../data/chargers.ndjson',
     blockedPath: null,
+    approvedPath: null,
+    accessRequestsPath: null,
     host: '127.0.0.1',
     port: 4180,
   });

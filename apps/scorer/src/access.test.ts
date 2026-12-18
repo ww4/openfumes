@@ -1,0 +1,71 @@
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
+import { Access, askedHash } from './access.js';
+import { buildApi } from './api.js';
+import { openDb } from './db.js';
+import { Scorer } from './ingest.js';
+import { context, keys, noRouter, NOW, recorder, reference, station } from './testing.js';
+
+const [A, B] = [keys.a, keys.b].map(getPublicKey) as [string, string];
+
+function start(approved: string[] | null) {
+  const dir = mkdtempSync(join(tmpdir(), 'access-'));
+  const approvedPath = join(dir, 'approved.txt');
+  const requestsPath = join(dir, 'access.jsonl');
+  if (approved) writeFileSync(approvedPath, approved.map((k) => `${k}\n`).join(''));
+  const db = openDb(':memory:');
+  const ctx = context([station('osm:node/1')]);
+  const scorer = new Scorer({ db, ctx, publish: recorder().publish, now: () => NOW });
+  const access = new Access({ approvedPath: approved ? approvedPath : null, requestsPath, now: () => NOW });
+  const api = buildApi({ scorer, db, stations: ctx.stations, reference, router: noRouter, now: () => NOW, access });
+  return { api, scorer, approvedPath, requestsPath };
+}
+
+const ask = (key: Uint8Array, body = { contact: 'me@example.com', area: 'Owenton', invite: null as string | null }, over: { u?: string; at?: number } = {}) => ({
+  auth: finalizeEvent({ kind: 27235, created_at: over.at ?? NOW, content: '', tags: [['u', over.u ?? 'https://app.example/v1/access'], ['method', 'POST'], ['payload', askedHash(body)]] }, key),
+  ...body,
+});
+
+test('without a list, everyone may send and there is nothing to ask for', async () => {
+  const { api } = start(null);
+  expect((await api.inject(`/v1/access/${A}`)).json()).toEqual({ open: true, approved: true, asked: false });
+});
+
+test('a key asks with its signature, and the request waits for the admin page', async () => {
+  const { api, requestsPath } = start([B]);
+  expect((await api.inject(`/v1/access/${A}`)).json()).toEqual({ open: false, approved: false, asked: false });
+  expect((await api.inject(`/v1/access/${B}`)).json()).toEqual({ open: false, approved: true, asked: false });
+  const good = ask(keys.a, { contact: ' me@example.com\u0007', area: 'Owenton', invite: 'abcdefghijklmnop1234' });
+  expect((await api.inject({ method: 'POST', url: '/v1/access', payload: good })).json()).toEqual({ open: false, approved: false, asked: true });
+  const kept = readFileSync(requestsPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  expect(kept).toEqual([{ at: new Date(NOW * 1000).toISOString(), pubkey: A, contact: 'me@example.com', area: 'Owenton', invite: 'abcdefghijklmnop1234' }]);
+  expect((await api.inject(`/v1/access/${A}`)).json()).toMatchObject({ asked: true });
+});
+
+test('a request that is not signed for this, or too old, is refused', async () => {
+  const { api } = start([]);
+  const body = { contact: '', area: '', invite: null };
+  const forged = ask(keys.a, body);
+  for (const payload of [
+    ask(keys.a, body, { u: 'https://app.example/v1/passes' }),
+    ask(keys.a, body, { at: NOW - 3600 }),
+    { ...forged, contact: 'someone else' },
+    { ...forged, auth: { ...forged.auth, pubkey: B } },
+  ]) expect((await api.inject({ method: 'POST', url: '/v1/access', payload })).statusCode).toBe(400);
+});
+
+test('passes for anonymous reports go only to approved keys', async () => {
+  const { scorer } = start([B]);
+  const access = new Access({ approvedPath: null, requestsPath: null, now: () => NOW });
+  const passes = scorer.passes;
+  const keyId = passes.keys()[0]!.id;
+  const blinded = [Buffer.alloc(256, 1).toString('base64url')];
+  const payload = createHash('sha256').update(JSON.stringify([keyId, blinded])).digest('hex');
+  const auth = finalizeEvent({ kind: 27235, created_at: NOW, content: '', tags: [['u', 'https://x.example/v1/passes'], ['method', 'POST'], ['payload', payload]] }, keys.a);
+  expect(() => passes.issue(auth, keyId, blinded, () => [A], () => false)).toThrow(/beta testers/);
+  // Approved, it gets as far as the rule about days of reports
+  expect(() => passes.issue(auth, keyId, blinded, () => [A], (k) => k.some((x) => access.isApproved(x)))).toThrow(/different days/);
+});

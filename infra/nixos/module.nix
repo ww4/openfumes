@@ -99,6 +99,14 @@ in
       example = [ "wss://relay.example" ];
       description = "Public relays that get a copy of every accepted report, name and pledge soon after it arrived. A copy cannot be taken back.";
     };
+    approvedOnly = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Whether only keys approved on the admin page may send reports, pledges and the like. People ask from the app, or
+        open the link in the invitation emailed to them. Everyone may look at the map either way.
+      '';
+    };
     admin.group = lib.mkOption {
       type = lib.types.str;
       default = "OpenFumes testers";
@@ -149,6 +157,9 @@ in
       "${state}/openfumes-offsite".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-blocked".d = { mode = "0755"; user = "root"; group = "root"; };
       "${state}/openfumes-nostr".d = { mode = "0755"; user = "root"; group = "root"; };
+      # The approved keys, for the relay and the scorer; and the requests from the app, for the admin page.
+      "${state}/openfumes-access".d = { mode = "0755"; user = "openfumes-admin"; group = "openfumes-admin"; };
+      "${state}/openfumes-access-requests".d = { mode = "2750"; user = "openfumes-scorer"; group = "openfumes-admin"; };
     };
     # Says that the Android app belongs to this site. nginx.conf serves it.
     environment.etc."openfumes/assetlinks.json" = lib.mkIf (cfg.android.certFingerprints != [ ]) {
@@ -171,7 +182,10 @@ in
         after = [ "network.target" ];
         unitConfig.ConditionPathExists = "${secrets}/relay.env";
         path = [ pkgs.bash ]; # strfry starts its write policy with sh
-        environment.BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
+        environment = {
+          BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
+          APPROVED_PATH = lib.mkIf cfg.approvedOnly "${state}/openfumes-access/approved.txt";
+        };
         serviceConfig = hardened // {
           User = "openfumes-relay";
           ExecStart = relay;
@@ -199,6 +213,8 @@ in
           STATIONS_PATH = "${cfg.package}/data/stations.ndjson";
           UPDATED_STATIONS_PATH = "${state}/openfumes-stations/stations.ndjson";
           BLOCKED_PATH = "${state}/openfumes-blocked/blocked.txt";
+          APPROVED_PATH = lib.mkIf cfg.approvedOnly "${state}/openfumes-access/approved.txt";
+          ACCESS_REQUESTS_PATH = lib.mkIf cfg.approvedOnly "${state}/openfumes-access-requests/requests.jsonl";
           CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
           HOST = "127.0.0.1";
           PORT = "4180";
@@ -212,6 +228,7 @@ in
           EnvironmentFile = "${secrets}/scorer.env";
           StateDirectory = "openfumes-scorer";
           StateDirectoryMode = "0750";
+          ReadWritePaths = [ "${state}/openfumes-access-requests" ];
           MemoryMax = "768M";
         };
       };
@@ -263,7 +280,12 @@ in
           OSM_ABOUT = "https://wiki.openstreetmap.org/wiki/Organised_Editing/Activities/OpenFumes";
           ACCESS_GROUP = cfg.admin.group;
           VERSION = cfg.version;
-        } // answersEnv;
+        } // answersEnv // lib.optionalAttrs cfg.approvedOnly {
+          APPROVED_FILE = "${state}/openfumes-access/approved.txt";
+          KEYS_FILE = "${state}/openfumes-admin/keys.jsonl";
+          INVITES_FILE = "${state}/openfumes-admin/invites.json";
+          ACCESS_REQUESTS_FILE = "${state}/openfumes-access-requests/requests.jsonl";
+        };
         serviceConfig = hardened // {
           User = "openfumes-admin";
           SupplementaryGroups = [ "openfumes-beta" ];
@@ -271,6 +293,7 @@ in
           EnvironmentFile = [ "${secrets}/admin.env" "-${secrets}/osm.env" "-${secrets}/postmark.env" "-${secrets}/answers.env" ];
           StateDirectory = "openfumes-admin";
           StateDirectoryMode = "0700";
+          ReadWritePaths = [ "${state}/openfumes-access" ];
           MemoryMax = "128M";
         };
       };

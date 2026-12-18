@@ -210,3 +210,12 @@ export interface ActivityCell {
   /** 3 for the busiest areas, against the busiest of all */
   shade: 1 | 2 | 3;
 }
+
+/** Whether a key may send to this server, which is in beta */
+export interface AccessView {
+  /** Everyone may send, so there is nothing to ask for */
+  open: boolean;
+  approved: boolean;
+  /** Whether this key has asked, and is not approved yet or was turned down */
+  asked: boolean;
+}

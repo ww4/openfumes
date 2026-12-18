@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decides which events the relay stores. strfry runs this as a plugin: one JSON request per line in, one decision out.
 // https://github.com/hoytech/strfry/blob/master/docs/plugins.md
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -30,9 +30,36 @@ export function readBlocked(path) {
   return new Set(readFileSync(path, 'utf8').split('\n').map((line) => line.trim().split(/\s/)[0]).filter((entry) => /^[0-9a-f]{64}$/.test(entry)));
 }
 
-export function decide({ event, receivedAt, sourceType }, scorerPubkey, blocked = new Set()) {
+/**
+ * The keys approved on the admin page, read again whenever the file changes. Null when there is no list, and then
+ * everyone may send. A missing file with a path set means nobody is approved yet.
+ */
+export function approvedKeys(path) {
+  if (!path) return () => null;
+  let seen = -1;
+  let keys = new Set();
+  return () => {
+    const changed = existsSync(path) ? statSync(path).mtimeMs : 0;
+    if (changed !== seen) {
+      seen = changed;
+      keys = readBlocked(path);
+    }
+    return keys;
+  };
+}
+
+const NOT_APPROVED = 'restricted: OpenFumes is in beta. Ask for access in the app';
+
+/**
+ * `approved` is the set of keys that may send what drivers send, or null for anyone. An anonymous report comes from a
+ * key used once, with a pass that only someone approved could get; the scorer checks the pass.
+ */
+export function decide({ event, receivedAt, sourceType }, scorerPubkey, blocked = new Set(), approved = null) {
   const reject = (msg) => ({ id: event.id, action: 'reject', msg });
   if (blocked.has(event.pubkey) || blocked.has(event.id)) return reject('blocked: this server does not take events from this account');
+  if (approved && DATED_KINDS.has(event.kind) && LIVE_SOURCES.has(sourceType) && !approved.has(event.pubkey) && !event.tags.some((t) => t[0] === 'pass')) {
+    return reject(NOT_APPROVED);
+  }
   if (OLD_KINDS.has(event.kind)) {
     if (LIVE_SOURCES.has(sourceType)) return reject(OUT_OF_DATE);
   } else if (DATED_KINDS.has(event.kind)) {
@@ -88,9 +115,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   }
   const isAllowed = limiter();
   const blocked = readBlocked(process.env.BLOCKED_PATH);
+  const approved = approvedKeys(process.env.APPROVED_PATH);
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
-    const decision = decide(request, scorerPubkey, blocked);
+    const decision = decide(request, scorerPubkey, blocked, approved());
     if (decision.action === 'accept' && !isAllowed(request)) {
       console.log(JSON.stringify({ id: request.event.id, action: 'reject', msg: 'rate-limited: too many events. Try again in 10 minutes' }));
     } else {

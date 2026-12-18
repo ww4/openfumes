@@ -9,6 +9,7 @@ import { compose, composeReply, DEFAULT_MESSAGE, EMAIL, MAX_REPLY, problemIn, re
 import { MailError, makeCloudflareMail, makePostmark, page } from './mail.mjs';
 import { makeNotifier, readCopy } from './notify.mjs';
 import { reviewDue, waitingPhotos, zip } from './review.mjs';
+import { makeKeys } from './keys.mjs';
 import { makeOsm, MAX_BATCH, OsmError } from './osm.mjs';
 import { makeReplies, ReplyError } from '../../apps/answers/src/admin.mjs';
 import { makeRelays } from '../../apps/answers/src/nostr.mjs';
@@ -30,6 +31,14 @@ const EMAILED = need('EMAILED_FILE');
 /** What the owner wrote back to feedback, from this page */
 const ANSWERED = need('ANSWERED_FILE');
 const APP_URL = need('APP_URL');
+/** Set when only approved keys may send. Then emails are approved with an invitation link, and keys on their own. */
+const keys = env.APPROVED_FILE ? makeKeys({
+  approvedFile: env.APPROVED_FILE, logFile: need('KEYS_FILE'), requestsFile: need('ACCESS_REQUESTS_FILE'), invitesFile: need('INVITES_FILE'),
+  appUrl: APP_URL, scorerUrl: need('SCORER_URL'),
+}) : null;
+const KEY = /^[0-9a-f]{64}$/;
+/** Who is approved by email, as Cloudflare last said, for letting in the keys that bring their invitation */
+let approvedEmails = null;
 const VERSION = env.VERSION || 'unknown';
 
 const whoIs = makeLoginCheck({ team: need('ACCESS_TEAM'), audience: need('ACCESS_AUD') });
@@ -95,6 +104,7 @@ const osmActions = {
 
 async function overview() {
   const approved = await testers.list();
+  approvedEmails = approved;
   const has = new Set(approved.map((e) => e.toLowerCase()));
   // The newest word counts, so someone declined can be approved later, and removed again.
   const declined = new Map(read(DECLINED).map((d) => [d.email.toLowerCase(), d.declined]));
@@ -102,9 +112,15 @@ async function overview() {
   const left = requests.filter((r) => !has.has(r.email.toLowerCase()));
   const asked = new Map(requests.map((r) => [r.email.toLowerCase(), r]));
   const emailed = new Map(read(EMAILED).map((e) => [e.email.toLowerCase(), e.at]));
+  keys?.sync(approved);
+  const keyList = keys ? keys.overview() : null;
   return {
     waiting: left.filter((r) => !declined.get(r.email.toLowerCase())),
-    approved: approved.map((email) => ({ email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '', emailed: emailed.get(email.toLowerCase()) ?? null })),
+    approved: approved.map((email) => ({
+      email, at: asked.get(email.toLowerCase())?.at ?? null, area: asked.get(email.toLowerCase())?.area ?? '', emailed: emailed.get(email.toLowerCase()) ?? null,
+      ...(keys && { invite: keys.linkFor(email), keys: keyList.approved.filter((k) => k.email?.toLowerCase() === email.toLowerCase()).length }),
+    })),
+    keys: keyList,
     declined: left.filter((r) => declined.get(r.email.toLowerCase())),
     feedback: withDone(read(FEEDBACK)),
     photos: PHOTOS ? withReviewed(photosKept().reverse().slice(0, 200)) : null,
@@ -134,9 +150,16 @@ function withDone(feedback) {
 const mark = (email, declined) => appendFileSync(DECLINED, `${JSON.stringify({ at: new Date().toISOString(), email, declined })}\n`, { mode: 0o600, flush: true });
 const actions = {
   approve: async (email) => { await testers.add(email); mark(email, false); },
-  remove: async (email) => { await testers.remove(email); mark(email, true); },
+  remove: async (email) => { await testers.remove(email); mark(email, true); keys?.removeEmail(email); },
   decline: async (email) => mark(email, true),
   restore: async (email) => mark(email, false),
+  /** For someone emailed by hand, before the page could do it */
+  emailed: async (email) => appendFileSync(EMAILED, `${JSON.stringify({ at: new Date().toISOString(), email, by: 'hand' })}\n`, { mode: 0o600, flush: true }),
+};
+const keyActions = {
+  'keys/approve': (pubkey) => keys.approve(pubkey),
+  'keys/decline': (pubkey) => keys.decline(pubkey),
+  'keys/remove': (pubkey) => keys.remove(pubkey),
 };
 const setDone = (id, done) => appendFileSync(DONE, `${JSON.stringify({ at: new Date().toISOString(), id, done })}\n`, { mode: 0o600, flush: true });
 
@@ -216,11 +239,12 @@ createServer(async (req, res) => {
     const osmName = req.method === 'POST' && osm && path.startsWith('/osm/') ? path.slice('/osm/'.length) : '';
     const osmAct = Object.hasOwn(osmActions, osmName) ? osmActions[osmName] : null;
     const act = req.method === 'POST' && Object.hasOwn(actions, path.slice(1)) ? actions[path.slice(1)] : null;
+    const keyAct = req.method === 'POST' && keys && Object.hasOwn(keyActions, path.slice(1)) ? keyActions[path.slice(1)] : null;
     const finish = req.method === 'POST' && (path === '/done' || path === '/reopen');
     const isMessage = req.method === 'POST' && path === '/message';
     const isSend = req.method === 'POST' && path === '/send' && postmark !== null;
     const isReply = req.method === 'POST' && path === '/reply' && postmark !== null;
-    if (!act && !finish && !isMessage && !isSend && !isReply && !osmAct && !replyAct) return answer(404, { error: 'Not found' });
+    if (!act && !keyAct && !finish && !isMessage && !isSend && !isReply && !osmAct && !replyAct) return answer(404, { error: 'Not found' });
     // Another site can make a logged-in browser send a form here, but not with this type.
     if (req.headers['content-type'] !== 'application/json') return answer(415, { error: 'Send JSON' });
     let body = '';
@@ -251,6 +275,11 @@ createServer(async (req, res) => {
       await sendReply(sent.id, text, sent.done === true);
       return answer(200, await overview());
     }
+    if (keyAct) {
+      if (typeof sent?.pubkey !== 'string' || !KEY.test(sent.pubkey)) return answer(400, { error: 'That is not a key' });
+      keyAct(sent.pubkey);
+      return answer(200, await overview());
+    }
     if (finish) {
       if (!read(FEEDBACK).some((f) => f.id === sent?.id)) return answer(400, { error: 'There is no such feedback' });
       setDone(sent.id, path === '/done');
@@ -270,4 +299,24 @@ createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => {
   console.log('Ready');
   notifier.start();
+  if (keys) startKeys();
 });
+
+/**
+ * Lets in the keys that bring an invitation, within seconds, and asks Cloudflare who is approved by email every few
+ * minutes. The first time, it also lets in every key that sent reports before keys were approved.
+ */
+function startKeys() {
+  let seeded = false;
+  const emails = () => testers.list().then((list) => { approvedEmails = list; }, (error) => console.error(`Cloudflare: ${error.message}`));
+  void emails();
+  setInterval(emails, 5 * 60_000).unref();
+  setInterval(async () => {
+    try {
+      if (!seeded) seeded = await keys.seed();
+      if (approvedEmails) keys.sync(approvedEmails);
+    } catch (error) {
+      console.error('Keys:', error);
+    }
+  }, 5_000).unref();
+}

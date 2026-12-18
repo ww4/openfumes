@@ -1,3 +1,4 @@
+import { Access } from './access.js';
 import { existsSync, statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -108,7 +109,8 @@ const diskFree = () => {
   const { bavail, blocks } = statfsSync(dirname(config.dbPath));
   return bavail / blocks;
 };
-const api = buildApi({ scorer, db, mirror, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }) });
+const access = new Access({ approvedPath: config.approvedPath, requestsPath: config.accessRequestsPath, now });
+const api = buildApi({ scorer, db, mirror, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }), access });
 const address = await api.listen({ host: config.host, port: config.port });
 console.log(`Scorer ${scorerPubkey} with ${stations.size} stations and ${chargers.size} chargers on ${address}`);
 

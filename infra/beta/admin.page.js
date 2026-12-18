@@ -101,7 +101,8 @@ function showMessage(message, person, appUrl, sender) {
 
 /** One person: their address, where they are and when they asked, then what can be done */
 function personRow(person, controls) {
-  const more = [person.area, person.at && `asked ${when(person.at)}`, person.emailed && `emailed ${when(person.emailed)}`].filter(Boolean).join(' · ');
+  const linked = person.keys === undefined ? null : person.keys === 0 ? 'link not opened yet' : `link opened on ${person.keys} ${person.keys === 1 ? 'phone' : 'phones'}`;
+  const more = [person.area, person.at && `asked ${when(person.at)}`, person.emailed && `emailed ${when(person.emailed)}`, linked].filter(Boolean).join(' · ');
   return make('li', {},
     make('div', {}, make('strong', { textContent: person.email }), make('span', { className: 'quiet', textContent: more })),
     make('div', { className: 'row' }, ...controls(person)));
@@ -110,6 +111,33 @@ function personRow(person, controls) {
 function fill(id, people, controls) {
   $(`${id}-count`).textContent = people.length;
   $(id).replaceChildren(...(people.length ? people.map((person) => personRow(person, controls)) : [none('Nobody')]));
+}
+
+/** For someone already emailed by hand. With invitation links, they may still need the email with theirs. */
+const markEmailed = ({ email }) => button('Mark as emailed', 'emailed', { email }, `${email} is marked as emailed.`, true);
+
+const VIA = { reported: 'sent reports before keys were approved', invite: 'opened the invitation for', request: 'asked in the app' };
+const shortKey = (npub) => `${npub.slice(0, 12)}…${npub.slice(-6)}`;
+
+/** A key: who it may be, how it came in, then what can be done */
+function keyRow(k, controls) {
+  const how = k.via === 'invite' ? `${VIA.invite} ${k.email}` : VIA[k.via] ?? (k.asked ? `asked ${when(k.asked)}` : '');
+  const more = [k.contact && shortKey(k.npub), k.area, how, k.at && when(k.at)].filter(Boolean).join(' · ');
+  return make('li', {},
+    make('div', {}, make('strong', { textContent: k.contact || shortKey(k.npub) }), make('span', { className: 'quiet', textContent: more })),
+    make('div', { className: 'row' }, ...controls(k)));
+}
+
+const keyWaiting = ({ pubkey }) => [button('Approve', 'keys/approve', { pubkey }, 'That key can send now.'), button('Decline', 'keys/decline', { pubkey }, 'That key was declined.', true)];
+
+function fillKeys(keys) {
+  for (const box of document.querySelectorAll('.keys')) box.hidden = !keys;
+  if (!keys) return;
+  const list = (id, rows, controls) => $(id).replaceChildren(...(rows.length ? rows.map((k) => keyRow(k, controls)) : [none('None')]));
+  list('keys-waiting', keys.waiting, keyWaiting);
+  list('keys-approved', keys.approved, ({ pubkey }) => [button('Remove', 'keys/remove', { pubkey }, 'That key can no longer send.', true)]);
+  list('keys-declined', keys.declined, ({ pubkey }) => [button('Approve', 'keys/approve', { pubkey }, 'That key can send now.')]);
+  $('keys-approved-count').textContent = keys.approved.length;
 }
 
 /** One piece of feedback, with what was written back under it. Short on the home view. */
@@ -248,19 +276,21 @@ let last = null;
 /** Only what needs a decision, from every section */
 function fillHome() {
   if (!last) return;
-  const { waiting, approved, feedback, review, photos, message, appUrl, sender, replies } = last;
+  const { waiting, approved, feedback, review, photos, message, appUrl, sender, replies, keys } = last;
   const groups = [];
-  if (waiting.length) {
+  const keysWaiting = keys?.waiting ?? [];
+  if (waiting.length || keysWaiting.length) {
     groups.push(group('Asked to join', 'testers', 'All testers', [
       ...waiting.slice(0, SHOWN).map((p) => personRow(p, ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Decline', 'decline', { email }, `${email} was declined.`, true)])),
-      ...more(waiting.length - SHOWN, 'testers', 'asked'),
+      ...keysWaiting.slice(0, SHOWN).map((k) => keyRow(k, keyWaiting)),
+      ...more(Math.max(0, waiting.length - SHOWN) + Math.max(0, keysWaiting.length - SHOWN), 'testers', 'asked'),
     ]));
   }
   // Without Postmark the page cannot know who was emailed, so this only shows with it.
   const unsent = sender ? approved.filter((p) => !p.emailed) : [];
   if (unsent.length) {
     groups.push(group('Approved, not emailed yet', 'testers', 'All testers', [
-      ...unsent.slice(0, SHOWN).map((p) => personRow(p, (person) => [invitation(message, person, appUrl, sender)])),
+      ...unsent.slice(0, SHOWN).map((p) => personRow(p, (person) => [invitation(message, person, appUrl, sender), markEmailed(person)])),
       ...more(unsent.length - SHOWN, 'testers', 'not emailed'),
     ]));
   }
@@ -308,9 +338,11 @@ function show(data) {
   $('email-problem').hidden = !emailProblem;
   $('email-problem').textContent = emailProblem ? `You are not getting emails about new requests and feedback. ${emailProblem}` : '';
   fill('waiting', newest(waiting), ({ email }) => [button('Approve', 'approve', { email }, `${email} can open the app now.`), button('Decline', 'decline', { email }, `${email} was declined.`, true)]);
+  fillKeys(data.keys ?? null);
+  if (data.keys) $('waiting-count').textContent = waiting.length + data.keys.waiting.length;
   showMessage(message, approved.at(-1) ?? waiting[0] ?? { email: 'someone@example.com', area: '', at: null }, appUrl, sender);
   $('how-sent').textContent = sender ? `"Email them" shows the email first, then sends it from ${sender}. Replies go to that address.` : '"Email them" opens this in your own mail app.';
-  fill('approved', approved, (person) => [invitation(message, person, appUrl, sender), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
+  fill('approved', approved, (person) => [invitation(message, person, appUrl, sender), ...(person.emailed ? [] : [markEmailed(person)]), button('Remove', 'remove', { email: person.email }, `${person.email} was removed.`, true)]);
   const unsent = sender ? approved.filter((p) => !p.emailed).length : 0;
   $('not-emailed').hidden = unsent === 0;
   $('not-emailed').textContent = unsent === 1 ? '1 person you approved has not been emailed yet.' : `${unsent} people you approved have not been emailed yet.`;
@@ -322,7 +354,7 @@ function show(data) {
   tabShown('nostr', replies !== null && replies !== undefined);
   tabShown('osm', Boolean(osm));
   $('r-settings').hidden = replies === null || replies === undefined;
-  count('testers', waiting.length);
+  count('testers', waiting.length + (data.keys?.waiting.length ?? 0));
   count('feedback', open.length);
   count('photos', review.count);
   count('nostr', replies ?? 0);

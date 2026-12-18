@@ -250,6 +250,55 @@ pkgs.testers.runNixOSTest {
         assert "<strong>thanks</strong>" in reply[0]["HtmlBody"] and "> Diesel is missing" in reply[0]["TextBody"], reply
         machine.succeed("stat -c %a /var/lib/openfumes-admin/answered.jsonl | grep 600")
 
+    with subtest("only approved keys send; a key asks in the app, or brings its invitation"):
+        nak = "${pkgs.lib.getExe pkgs.nak}"
+        import hashlib
+        login = "-H 'content-type: application/json' -H \"cf-access-jwt-assertion: $(cat /run/login)\""
+        machine.wait_until_succeeds("test -f /var/lib/openfumes-access/approved.txt", timeout=60)
+        machine.succeed("stat -c '%a %U' /var/lib/openfumes-access/approved.txt | grep '644 openfumes-admin'")
+        machine.succeed("stat -c %a /var/lib/openfumes-admin/keys.jsonl | grep 600")
+        machine.succeed(f"{nak} key generate > /tester; {nak} key generate > /invited")
+        tester = machine.succeed(f"{nak} key public < /tester").strip()
+        invited = machine.succeed(f"{nak} key public < /invited").strip()
+        report = lambda key: f"({nak} event --sec $(cat {key}) -k 3660 -c x ws://127.0.0.1:7777 2>&1 || true)"
+        machine.succeed(f"{report('/tester')} | grep 'restricted: OpenFumes is in beta'")
+        assert json.loads(machine.succeed(f"curl -fsS http://127.0.0.1:8080/v1/access/{tester}")) == {"open": False, "approved": False, "asked": False}
+
+        def ask(key, contact, invite):
+            body = [contact, "", invite]
+            payload = hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest()
+            auth = machine.succeed(f"{nak} event --sec $(cat {key}) -k 27235 -t u=https://app.example/v1/access -t method=POST -t payload={payload} 2> /dev/null").strip()
+            sent = json.dumps({"auth": json.loads(auth), "contact": contact, "area": "", "invite": invite})
+            machine.succeed(f"cat > /ask.json << 'EOF'\n{sent}\nEOF")
+            return json.loads(machine.succeed("curl -fsS -H 'content-type: application/json' --data @/ask.json http://127.0.0.1:8080/v1/access"))
+
+        assert ask("/tester", "trucker@example.com", None) == {"open": False, "approved": False, "asked": True}
+        machine.succeed("stat -c '%a %G' /var/lib/openfumes-access-requests/requests.jsonl | grep '640 openfumes-admin'")
+        listed = json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/list"))
+        assert [(k["pubkey"], k["contact"]) for k in listed["keys"]["waiting"]] == [(tester, "trucker@example.com")], listed["keys"]
+        machine.succeed(f"curl -fsS -X POST {login} -d '{{\"pubkey\":\"{tester}\"}}' http://127.0.0.1:4191/keys/approve")
+        machine.succeed(f"grep {tester} /var/lib/openfumes-access/approved.txt")
+        machine.wait_until_succeeds(f"{report('/tester')} | grep -v restricted | grep -q .", timeout=30)
+        assert json.loads(machine.succeed(f"curl -fsS http://127.0.0.1:8080/v1/access/{tester}"))["approved"]
+
+        # Someone approved by email opens the link in their invitation, and their key is let in without anyone looking
+        invitee = next(p for p in listed["approved"] if p["email"] == "owner@example.com")
+        code = invitee["invite"].split("#invite=")[1]
+        assert invitee["invite"].startswith("http") and invitee["keys"] == 0, invitee
+        assert not ask("/invited", "", code)["approved"]
+        machine.wait_until_succeeds(f"curl -fsS http://127.0.0.1:8080/v1/access/{invited} | grep '\"approved\":true'", timeout=30)
+        listed = json.loads(machine.succeed(f"curl -fsS {login} http://127.0.0.1:4191/list"))
+        assert next(p for p in listed["approved"] if p["email"] == "owner@example.com")["keys"] == 1
+        # The invitation email carries that link
+        machine.succeed(f"curl -fsS -X POST {login} -d '{{\"email\":\"owner@example.com\"}}' http://127.0.0.1:4191/send")
+        machine.succeed(f"grep -F '#invite={code}' /run/postmark.jsonl")
+        # Someone emailed by hand is marked as emailed
+        machine.succeed(f"curl -fsS -X POST {login} -d '{{\"email\":\"owner@example.com\"}}' http://127.0.0.1:4191/emailed")
+
+        # Removed, a key can no longer send
+        machine.succeed(f"curl -fsS -X POST {login} -d '{{\"pubkey\":\"{tester}\"}}' http://127.0.0.1:4191/keys/remove")
+        machine.wait_until_succeeds(f"{report('/tester')} | grep restricted", timeout=30)
+
     with subtest("a photo a tester chose to send arrives on the page"):
         machine.succeed("printf '\\377\\330\\377\\340photo' > /tmp/photo.jpg")
         machine.succeed("curl -fsS -H 'content-type: image/jpeg' -H 'x-scan: {\"kind\":\"pump\",\"why\":\"changed\",\"read\":[{\"fuel\":\"diesel\",\"mills\":9799}],\"typed\":[]}' --data-binary @/tmp/photo.jpg http://127.0.0.1:8080/scan-photo")
@@ -345,6 +394,7 @@ pkgs.testers.runNixOSTest {
         spare.wait_until_succeeds("curl -fsS http://127.0.0.1:8080/v1/health", timeout=90)
         for command in ["cat /var/lib/openfumes-secrets/scorer.env", "cat /var/lib/openfumes-beta/requests.jsonl", "cat /var/lib/openfumes-secrets/admin.env",
                         "cat /var/lib/openfumes-secrets/osm.env", "cat /var/lib/openfumes-admin/osm.jsonl", "cat /var/lib/openfumes-secrets/postmark.env", "cat /var/lib/openfumes-admin/emailed.jsonl",
+                        "cat /var/lib/openfumes-admin/keys.jsonl", "cat /var/lib/openfumes-access-requests/requests.jsonl",
                         "${pkgs.lib.getExe pkgs.sqlite} /var/lib/openfumes-scorer/scorer.sqlite 'select x from moved'"]:
             assert machine.succeed(command) == spare.succeed(command), command
         events = f"{nak} req -k 0 ws://127.0.0.1:7777 2> /dev/null | sort"

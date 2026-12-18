@@ -55,7 +55,7 @@ pack() {
   done
   cp "$copy/events.jsonl.gz" "$dir/var/lib/openfumes-relay/"
   cp "$copy/scorer.sqlite" "$dir/var/lib/openfumes-scorer/"
-  for part in openfumes-beta openfumes-admin openfumes-blocked; do
+  for part in openfumes-beta openfumes-admin openfumes-blocked openfumes-access-requests; do
     [ ! -d "$state/$part" ] || cp -r "$state/$part" "$dir/var/lib/"
   done
   tar -C "$dir" -c etc var | gzip | age -r "$recipient" -o "$work/copy"

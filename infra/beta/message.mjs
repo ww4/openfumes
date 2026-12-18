@@ -2,17 +2,18 @@
 
 export const DEFAULT_MESSAGE = {
   subject: 'Your OpenFumes beta access',
-  body: 'Hi,\n\nYou can try OpenFumes now: {app}\n\nSign in with {email}. You will get a code by email.\n\nThanks for testing. Tell me what works and what does not.',
+  body: 'Hi,\n\nYou can try OpenFumes now. Open this link on your phone, in the browser you will use: {app}\n\nThe link is yours. It lets the app in on that phone, so there is nothing to sign in to.\n\nThanks for testing. Tell me what works and what does not.',
 };
 export const MAX_SUBJECT = 150;
 export const MAX_BODY = 3000;
 
-/** What each variable stands for. `person` is { email, area, at }, where only the first is always known. */
+/** What each variable stands for. `person` is { email, area, at, invite }, where only the first is always known. */
 const VARIABLES = {
   email: (person) => person.email,
   area: (person) => person.area,
   asked: (person) => (person.at ? new Date(person.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : ''),
-  app: (_person, appUrl) => appUrl,
+  /** Their own invitation link, which lets the app in, where there is one */
+  app: (person, appUrl) => person.invite || appUrl,
 };
 const VARIABLE = /\{([^{}|\n]*)(?:\|([^{}\n]*))?\}/g;
 

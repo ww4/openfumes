@@ -42,8 +42,9 @@
     <button type="button" role="tab" data-show="t-declined">Declined <span id="declined-count"></span></button>
   </div>
   <div data-panel="t-asked">
-    <p class="quiet small">Approving adds them to the Cloudflare group that can open the app.</p>
+    <p class="quiet small">Approving someone by email lets them in once they open the link in their invitation. Approving a key lets it send right away.</p>
     <ul id="waiting" class="rows"></ul>
+    <div class="keys" hidden><h3>Keys that asked in the app</h3><ul id="keys-waiting" class="rows"></ul></div>
   </div>
   <div data-panel="t-approved" hidden>
     <p id="not-emailed" class="note" hidden></p>
@@ -52,10 +53,12 @@
       <label for="email">Add someone who did not ask</label>
       <div class="row"><input id="email" type="email" autocomplete="off" placeholder="name@example.com" required><button>Add</button></div>
     </form>
-    <p class="quiet small">Cloudflare does not tell people they were approved, so email them. Someone you remove can stay in until their login ends. The invitation email is under <a href="#settings">Settings</a>.</p>
+    <p class="quiet small">Nobody is told they were approved by email until you email them. Their invitation has their own link, which lets the app in on up to 3 phones. The invitation email is under <a href="#settings">Settings</a>.</p>
+    <div class="keys" hidden><h3>Keys that can send <span id="keys-approved-count" class="quiet"></span></h3><ul id="keys-approved" class="rows"></ul></div>
   </div>
   <div data-panel="t-declined" hidden>
     <ul id="declined" class="rows"></ul>
+    <div class="keys" hidden><h3>Keys</h3><ul id="keys-declined" class="rows"></ul></div>
   </div>
 </section>
 

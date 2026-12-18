@@ -14,7 +14,8 @@ import { activity } from './activity.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
-import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
+import { Access, AccessRefused, type AccessAsk } from './access.js';
+import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
@@ -39,6 +40,8 @@ export interface ApiDeps {
   now: () => number;
   /** Finds the name a person uses on Nostr */
   nameOf?: NameLookup;
+  /** Who may send, while the server is in beta. Left out, anyone may. */
+  access?: Access;
 }
 
 const lonLat = {
@@ -61,6 +64,14 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   api.addHook('preSerialization', async (req, _reply, payload: unknown) =>
     (req.headers['x-openfumes-public'] === '1' && Array.isArray(payload) ? payload.map(withoutPeople) : payload));
 
+  const signedEvent = {
+    type: 'object',
+    required: ['id', 'pubkey', 'kind', 'created_at', 'content', 'tags', 'sig'],
+    properties: {
+      id: { type: 'string' }, pubkey: { type: 'string', pattern: PUBKEY }, kind: { type: 'integer' }, created_at: { type: 'integer' },
+      content: { type: 'string' }, sig: { type: 'string' }, tags: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+    },
+  };
   const pubkeyParam = { schema: { params: { type: 'object', properties: { pubkey: { type: 'string', pattern: PUBKEY } } } } };
 
   /** The driving route, or null once `reply` has been sent saying why there is none. */
@@ -347,6 +358,35 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     return { name: deps.nameOf && isKnown.get(pubkey, pubkey, pubkey, pubkey) === 1 ? await deps.nameOf(pubkey) : null };
   });
 
+  const access = deps.access ?? new Access({ approvedPath: null, requestsPath: null, now });
+  api.get<{ Params: { pubkey: string } }>('/v1/access/:pubkey', pubkeyParam, (req, reply) =>
+    reply.header('cache-control', 'no-store').send(access.view(req.params.pubkey)));
+  api.post<{ Body: AccessAsk }>(
+    '/v1/access',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['auth', 'contact', 'area', 'invite'],
+          properties: {
+            auth: signedEvent,
+            contact: { type: 'string', maxLength: 400 },
+            area: { type: 'string', maxLength: 200 },
+            invite: { type: ['string', 'null'], maxLength: 64 },
+          },
+        },
+      },
+    },
+    (req, reply): AccessView | FastifyReply => {
+      try {
+        return access.ask(req.body);
+      } catch (error) {
+        if (error instanceof AccessRefused) return reply.code(error.status).send({ message: error.message });
+        throw error;
+      }
+    },
+  );
+
   api.get('/v1/passes', () => ({ keys: scorer.passes.keys() }));
 
   api.post<{ Body: { auth: Event; keyId: string; blinded: string[] } }>(
@@ -357,14 +397,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
           type: 'object',
           required: ['auth', 'keyId', 'blinded'],
           properties: {
-            auth: {
-              type: 'object',
-              required: ['id', 'pubkey', 'kind', 'created_at', 'content', 'tags', 'sig'],
-              properties: {
-                id: { type: 'string' }, pubkey: { type: 'string', pattern: PUBKEY }, kind: { type: 'integer' }, created_at: { type: 'integer' },
-                content: { type: 'string' }, sig: { type: 'string' }, tags: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
-              },
-            },
+            auth: signedEvent,
             keyId: { type: 'string' },
             blinded: { type: 'array', maxItems: PASSES_PER_PERIOD, items: { type: 'string', maxLength: 400 } },
           },
@@ -374,7 +407,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     (req, reply): PassesView | FastifyReply => {
       const { auth, keyId, blinded } = req.body;
       try {
-        return scorer.passes.issue(auth, keyId, blinded, (key) => scorer.keysOf(key));
+        return scorer.passes.issue(auth, keyId, blinded, (key) => scorer.keysOf(key), (keys) => keys.some((k) => access.isApproved(k)));
       } catch (error) {
         if (error instanceof PassRefused) return reply.code(error.status).send({ message: error.message });
         throw error;

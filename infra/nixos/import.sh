@@ -46,6 +46,8 @@ place openfumes-beta openfumes-beta
 place openfumes-backup root
 place openfumes-admin openfumes-admin
 place openfumes-blocked root
+place openfumes-access-requests openfumes-scorer
+[ ! -d "$state/openfumes-access-requests" ] || chgrp -R openfumes-admin "$state/openfumes-access-requests"
 [ ! -d "$state/openfumes-blocked" ] || chmod -R u=rwX,go=rX "$state/openfumes-blocked"
 [ ! -f "$state/openfumes-beta/requests.jsonl" ] || chmod 0640 "$state/openfumes-beta/requests.jsonl"
 

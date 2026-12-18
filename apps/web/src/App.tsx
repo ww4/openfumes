@@ -51,6 +51,8 @@ import { Address } from './ui/Address.js';
 import { hasConnection } from './wallet/nwc.js';
 import { exampleAnswers, exampleFocus } from './preview/example.js';
 import { findHotSpot } from './preview/hotspot.js';
+import { useAccess } from './access/access.js';
+import { AskToJoin, accessLabel } from './access/AskToJoin.js';
 
 const MapView = lazy(() => import('./map/MapView.js'));
 
@@ -124,6 +126,9 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const watchLists = useLists();
   const { owed, pay, resolve } = useOwedClaims(identity);
   const [backupPrompt, setBackupPrompt] = useState(false);
+  /** While the server is in beta, whether this key may send. The preview has no key. */
+  const { access, mayReport, ask: askToJoin, seen: seenApproval } = useAccess(identity, !preview);
+  const mustJoin = !preview && !mayReport;
   const [loginEnded, setLoginEnded] = useState(false);
   useEffect(() => (preview ? undefined : onLoginEnded(setLoginEnded)), [preview]);
   // A login can end while the app sits in the background, so look when it comes back and now and then while it is open.
@@ -316,7 +321,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     setOpen({ kind: 'station', station });
     setFocus([[station.lon, station.lat]]);
   };
-  const report = (station: StationView) => setOpen(preview ? { kind: 'join' } : { kind: 'report', station });
+  const report = (station: StationView) => setOpen(preview || mustJoin ? { kind: 'join' } : { kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
   // Prices reload after a report is sent, so show the newest copy of the open station.
   const refreshed = (station: StationView) =>
@@ -420,7 +425,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         {example && <p className="map-note" role="status">Example prices. Not enough drivers have reported real ones yet.</p>}
         {mapNote && !example && !shownActivity && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
         {!panelOpen && !electric && !preview && (
-          <button type="button" className="button report-here" onClick={() => setOpen({ kind: 'pick' })}>Report prices</button>
+          <button type="button" className="button report-here" onClick={() => setOpen(mustJoin ? { kind: 'join' } : { kind: 'pick' })}>{mustJoin && access ? accessLabel(access) : 'Report prices'}</button>
         )}
         {!panelOpen && preview && (
           <a className="button report-here" href="/#beta" target="_top">Join the beta</a>
@@ -428,6 +433,12 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
       </main>
 
       <aside className="panel" ref={panel}>
+        {access?.justApproved && (
+          <div className="prompt" role="status">
+            <p>You're in. This app can report prices now. Thanks for testing!</p>
+            <button type="button" className="link" onClick={seenApproval}>OK</button>
+          </div>
+        )}
         {backupPrompt && tab !== 'profile' && <BackupPrompt onDone={() => { setBackupPrompt(false); saveSetting('backup-offered', 'yes'); }} />}
 
         {open?.kind === 'charger' && (
@@ -456,16 +467,19 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             trucks={trucks}
             now={unixNow}
             onReport={() => report(refreshed(open.station))}
-            onPledge={() => setOpen(preview ? { kind: 'join' } : { kind: 'pledge', station: open.station })}
+            onPledge={() => setOpen(preview || mustJoin ? { kind: 'join' } : { kind: 'pledge', station: open.station })}
             onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
             onClose={() => setOpen(null)}
-            facts={mine === null || preview ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
+            facts={mine === null || preview || mustJoin ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
           >
-            {!preview && askName(refreshed(open.station))}
+            {!preview && !mustJoin && askName(refreshed(open.station))}
           </StationSheet>
         )}
-        {open?.kind === 'join' && (
+        {open?.kind === 'join' && !preview && access && (
+          <AskToJoin access={access} onAsk={askToJoin} onClose={() => setOpen(null)} />
+        )}
+        {open?.kind === 'join' && preview && (
           <section className="stack">
             <header className="sheet-header">
               <h2>Join the beta</h2>

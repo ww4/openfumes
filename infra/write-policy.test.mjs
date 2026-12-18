@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { decide, limiter, readBlocked } from './write-policy.mjs';
+import { approvedKeys, decide, limiter, readBlocked } from './write-policy.mjs';
 
 const SCORER = 'f'.repeat(64);
 const NOW = 1796850000;
@@ -126,4 +126,31 @@ test('refuses to start without the scorer key', async () => {
   const child = spawn(process.execPath, [script], { env: {}, stdio: 'ignore' });
   const [code] = await once(child, 'exit');
   assert.notEqual(code, 0);
+});
+
+test('with a list of approved keys, only they may send what drivers send', () => {
+  const approved = new Set(['b'.repeat(64)]);
+  const by = (kind, pubkey, tags = undefined) => decide(request(kind, { event: { pubkey, ...(tags && { tags }) } }), SCORER, new Set(), approved);
+  for (const kind of [3660, 3664, 3665, 3666, 3667]) {
+    assert.equal(by(kind, 'a'.repeat(64)).action, 'reject', String(kind));
+    assert.match(by(kind, 'a'.repeat(64)).msg, /^restricted: .*Ask for access in the app/);
+    assert.equal(by(kind, 'b'.repeat(64)).action, 'accept', String(kind));
+  }
+  // An anonymous report, from a key used once, with a pass for the scorer to check
+  assert.equal(by(3660, 'a'.repeat(64), [['pass', 'k', 'salt', 'sig']]).action, 'accept');
+  // Profiles, deletions and zap receipts stay open, and so does whatever a backup brings in
+  for (const kind of [0, 5, 9735]) assert.equal(by(kind, 'a'.repeat(64)).action, 'accept', String(kind));
+  assert.equal(decide(request(3660, { request: { sourceType: 'Import' } }), SCORER, new Set(), approved).action, 'accept');
+});
+
+test('the list of approved keys is read again when it changes, and none set means anyone', async () => {
+  assert.equal(approvedKeys(undefined)(), null);
+  const path = join(mkdtempSync(join(tmpdir(), 'approved-')), 'approved.txt');
+  const approved = approvedKeys(path);
+  assert.equal(approved().size, 0);
+  writeFileSync(path, `${'b'.repeat(64)}\n`);
+  assert.deepEqual([...approved()], ['b'.repeat(64)]);
+  await new Promise((done) => setTimeout(done, 20));
+  writeFileSync(path, `${'b'.repeat(64)}\n${'c'.repeat(64)}\n`);
+  assert.equal(approved().size, 2);
 });

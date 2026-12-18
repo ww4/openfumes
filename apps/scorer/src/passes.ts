@@ -51,7 +51,7 @@ export class PassBook {
    * `keysOf` gives every key a person has used. Asking again for the same ones gives the same answer and costs nothing,
    * for when the first answer got lost.
    */
-  issue(auth: Event, keyId: string, blinded: string[], keysOf: (pubkey: string) => string[]): PassesView {
+  issue(auth: Event, keyId: string, blinded: string[], keysOf: (pubkey: string) => string[], mayHave: (keys: string[]) => boolean = () => true): PassesView {
     const now = this.#now();
     const asked = createHash('sha256').update(JSON.stringify([keyId, blinded])).digest('hex');
     const tag = (name: string) => auth.tags.find((t) => t[0] === name)?.[1];
@@ -67,6 +67,7 @@ export class PassBook {
 
     const keys = keysOf(auth.pubkey);
     if (keys.some((k) => this.#db.prepare('SELECT 1 FROM blocked WHERE id = ?').get(k))) throw new PassRefused(403, 'This server gives no passes to this account');
+    if (!mayHave(keys)) throw new PassRefused(403, 'Passes are for beta testers. Ask for access in the app');
     const days = this.daysReported(keys);
     if (days < PASS_MIN_DAYS) throw new PassRefused(403, `Report prices on ${PASS_MIN_DAYS} different days first. You have ${days}.`);
 
