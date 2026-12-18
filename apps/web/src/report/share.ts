@@ -14,7 +14,7 @@ export function shareText({ stationName, place, prices }: Pick<ReportDraft, 'sta
     '',
     ...prices.map(describePrice),
     '',
-    '#OpenFumes',
+    '#OpenFumes #gasprices',
   ];
   return [...lines, ...(url ? [url] : [])].join('\n');
 }
@@ -28,7 +28,7 @@ export async function shareReport(identity: Identity, draft: ReportDraft): Promi
     kind: 1,
     created_at: unixNow(),
     content: shareText(draft, config.publicUrl),
-    tags: [['t', 'openfumes'], ['client', 'openfumes'], ...(config.publicUrl ? [['r', config.publicUrl]] : [])],
+    tags: [['t', 'openfumes'], ['t', 'gasprices'], ['client', 'openfumes'], ...(config.publicUrl ? [['r', config.publicUrl]] : [])],
   });
   const relays = [...new Set([...(await findWriteRelays(identity.pubkey)), ...config.profileRelayUrls])];
   if (!(await publishTo(relays, note))) throw new Error('No relay took the post');
