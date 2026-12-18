@@ -105,7 +105,7 @@ form.addEventListener('submit', async (event) => {
     const done = document.createElement('div');
     done.className = 'sent';
     done.tabIndex = -1;
-    done.innerHTML = "<h3>Request received</h3><p>We'll email you when your spot opens.</p>";
+    done.innerHTML = "<h3>Request received</h3><p>We'll email you a link when your spot opens. Open it on your phone and you're in.</p>";
     form.replaceChildren(done);
     done.focus({ preventScroll: true });
     document.dispatchEvent(new Event('requested'));

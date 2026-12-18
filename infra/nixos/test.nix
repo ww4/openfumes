@@ -69,6 +69,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("curl -fsS http://127.0.0.1:8081/ | grep 'src=\"/preview\"'")
         machine.succeed("curl -fsSI http://127.0.0.1:8081/ | grep -i 'content-security-policy' | grep \"frame-src 'self'\"")
         machine.succeed("curl -fsS http://127.0.0.1:8081/preview | grep data-preview")
+        machine.succeed("curl -sSI http://127.0.0.1:8081/open | grep -i '^location: https://'")
         machine.succeed("curl -fsSI http://127.0.0.1:8081/preview | grep -i 'content-security-policy' | grep \"frame-ancestors 'self'\"")
         script = machine.succeed("curl -fsS http://127.0.0.1:8081/preview | grep -o '/assets/[^\"]*\\.js' | head -1").strip()
         machine.succeed(f"curl -fsS http://127.0.0.1:8081{script} -o /dev/null")

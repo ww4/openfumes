@@ -1,6 +1,6 @@
 # The splash page
 
-The page at [openfumes.org](https://openfumes.org) while the app is in private testing, with a form to ask for access. The app has its own address, `app.openfumes.org`, behind a login. Posts to Nostr link to the splash page, because whoever follows one has no access yet.
+The page at [openfumes.org](https://openfumes.org) while the app is in beta: a live preview of the app, and a form to join by email. The app has its own address, `app.openfumes.org`, which anyone may open; only approved keys may report. People join from the app with their Nostr key, or by email, and get a link that lets the app in. `/open` on this page goes to the app.
 
 | Path | What it is |
 | --- | --- |

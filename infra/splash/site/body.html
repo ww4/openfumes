@@ -3,8 +3,8 @@
     <p class="brand"><img src="logo.svg" alt=""><span>OpenFumes</span></p>
     <h1>Just the gas prices</h1>
     <p class="lede">You already know how a gas price app works. This one is open source, built from scratch, and free of everything that made you want to delete the last one.</p>
-    <a class="button" href="#beta">Request beta access</a>
-    <p class="eg">That's the app, live, where drivers have been reporting. Move the map, tap a station, try List and the truck and coin buttons. <a href="/preview">Open it full screen</a>.</p>
+    <div class="go"><a class="button" href="/open">Open the app</a><a class="button ghost" href="#beta">Join the beta</a></div>
+    <p class="eg">That's the app, live, where drivers have been reporting. Move the map, tap a station, try List and the truck and coin buttons. No account needed to look.</p>
   </div>
   <figure class="live"><iframe class="phone" src="/preview" title="The OpenFumes map, to look around in"></iframe></figure>
 </div></header>
@@ -51,20 +51,22 @@
   </section>
 
   <section class="beta" id="beta"><div class="wrap">
-    <div><h2>Get in early</h2><p>We're letting drivers in a few at a time. Leave your email and where you usually fill up, and we'll write when your spot opens.</p></div>
+    <div><h2>Get in early</h2><p>Anyone can look around. Reporting prices, earning sats and pledging rewards are for beta testers while we let drivers in a few at a time.</p>
+      <p><strong>Use Nostr?</strong> <a href="/open">Open the app</a> and tap <em>Join to report</em>. You ask with your own key, so there's no email or password.</p>
+      <p><strong>Rather use email?</strong> Leave it here. When your spot opens, we'll send you a link that lets the app in on your phone.</p></div>
     <form id="request" novalidate>
   <label for="email">Email</label>
   <input id="email" name="email" type="email" autocomplete="email" maxlength="200" required>
   <label for="area">City or ZIP where you usually fill up <span>(optional)</span></label>
   <input id="area" name="area" type="text" autocomplete="off" maxlength="80">
   <div class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
-  <button class="button" type="submit">Request beta access</button>
+  <button class="button" type="submit">Join by email</button>
   <p class="note" id="status" role="status">We'll use your email only for the OpenFumes beta.</p>
 </form>
   </div></section>
 </main>
 <footer class="wrap">
-  <p>OpenFumes is an <a href="https://github.com/ww4/openfumes">open source project</a> in private testing.</p>
+  <p>OpenFumes is an <a href="https://github.com/ww4/openfumes">open source project</a> in beta.</p>
   <p>Stations © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Chargers from the <a href="https://afdc.energy.gov/">US Department of Energy</a>.</p>
 </footer>
 <div class="drive" id="drive" aria-hidden="true"><canvas class="truck" width="66" height="28"></canvas><div class="gauge">E<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>F<em></em></div></div>

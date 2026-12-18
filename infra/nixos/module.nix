@@ -12,8 +12,8 @@ let
 
   # The same settings the Ubuntu package uses, with this system's paths.
   adapt = file: lib.replaceStrings
-    [ "/opt/openfumes/current/apps/web/dist" "/opt/openfumes/current" "/opt/openfumes-splash/site" "/etc/nginx/openfumes-proxy.conf" "exec node" "OPENFUMES_VERSION" ]
-    [ public "${cfg.package}" "${cfg.package}/splash" "${../deploy/files/nginx-proxy.conf}" "exec ${node}" cfg.version ]
+    [ "/opt/openfumes/current/apps/web/dist" "/opt/openfumes/current" "/opt/openfumes-splash/site" "/etc/nginx/openfumes-proxy.conf" "exec node" "OPENFUMES_VERSION" "OPENFUMES_APP_URL" ]
+    [ public "${cfg.package}" "${cfg.package}/splash" "${../deploy/files/nginx-proxy.conf}" "exec ${node}" cfg.version cfg.appUrl ]
     (builtins.readFile file);
   strfryConf = pkgs.writeText "strfry.conf" (adapt ../deploy/files/strfry.conf);
 
