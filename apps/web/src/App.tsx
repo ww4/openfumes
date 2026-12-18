@@ -428,7 +428,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
           <button type="button" className="button report-here" onClick={() => setOpen(mustJoin ? { kind: 'join' } : { kind: 'pick' })}>{mustJoin && access ? accessLabel(access) : 'Report prices'}</button>
         )}
         {!panelOpen && preview && (
-          <a className="button report-here" href="/#beta" target="_top">Join the beta</a>
+          <a className="button report-here" href="/open" target="_top">Open the app</a>
         )}
       </main>
 
