@@ -188,6 +188,11 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       showBounties();
     }), 'top-right');
 
+    // MapLibre opens the map credits at first and folds them only after the first drag. Start them folded: the i
+    // button still opens them.
+    const foldCredits = () => container.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
+    m.once('idle', foldCredits);
+
     m.on('load', () => {
       const colors = dark ? DARK : LIGHT;
       for (const [state, look] of Object.entries(TAGS)) {

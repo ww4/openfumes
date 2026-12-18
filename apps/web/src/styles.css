@@ -338,8 +338,7 @@ input[type='radio'] { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; marg
 /* The preview on the splash page has no tabs. */
 .app.preview { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'bar' 'map'; }
 .app.preview.panel-open { grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); grid-template-areas: 'bar' 'map' 'panel'; }
-/* High enough to clear the map credits, which take two lines in the narrow preview. */
-.app.preview .button.report-here { bottom: 4.5rem; text-decoration: none; text-align: center; }
+.app.preview .button.report-here { bottom: 1.5rem; text-decoration: none; text-align: center; }
 @media (min-width: 56rem) {
   .app.preview, .app.preview.panel-open { grid-template: auto minmax(0, 1fr) / 25rem minmax(0, 1fr); grid-template-areas: 'bar map' 'panel map'; }
 }
