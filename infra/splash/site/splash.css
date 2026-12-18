@@ -37,16 +37,15 @@ figcaption, .fine { font-size: 1rem; color: var(--quiet); }
 .brand img { height: 3.6rem; width: auto; } .brand span { padding-top: .2em; }
 h1 { margin-top: clamp(1.5rem, 5vw, 4rem); font-size: clamp(4.25rem, 1.4rem + 8.6vw, 9.25rem); line-height: .86; letter-spacing: -.05em; }
 .lede { margin-top: 1.75rem; max-width: 33rem; font-size: 1.375rem; line-height: 1.42; }
-.hero .go { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
-.button.ghost { background: none; color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); }
-.button.ghost:hover { background: rgb(0 0 0 / .06); }
 .beta .wrap > div > p + p { margin-top: .9rem; font-size: 1.1875rem; }
 .beta a { color: inherit; font-weight: 700; }
 .eg { margin-top: 1rem; font-size: 1rem; }
 .hero figure { align-self: end; margin-top: 2.25rem; height: 41rem; overflow: hidden; }
 .hero .phone { border-bottom: 0; border-radius: 40px 40px 0 0; }
-.hero .live { margin-block: 2.25rem; }
-.hero iframe.phone { height: 100%; border-bottom: 10px solid var(--ink); border-radius: 40px; background: var(--wash); }
+.hero .words .button { margin-top: 1.75rem; }
+.hero .live { margin-block: 2.25rem; height: 45rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.hero .live .button { margin-top: 0; }
+.hero iframe.phone { flex: 1; min-height: 0; border-bottom: 10px solid var(--ink); border-radius: 40px; background: var(--wash); }
 .eg a { color: inherit; font-weight: 700; }
 
 .why { padding-block: clamp(4rem, 9vw, 7.5rem); }
@@ -92,9 +91,9 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
 @media (max-width: 56rem) {
   .hero .wrap, .trip, .pair, .map .top, .beta .wrap, .why .cols { grid-template-columns: minmax(0, 1fr); }
   .hero .words { padding-block: 1.25rem 0; } h1 { font-size: clamp(4.25rem, 22vw, 9rem); margin-top: 1.5rem; }
-  .lede { font-size: 1.25rem; margin-top: 1.25rem; } .hero .go { margin-top: 1.25rem; }
+  .lede { font-size: 1.25rem; margin-top: 1.25rem; } .hero .button { margin-top: 1.25rem; }
   .hero figure { justify-self: center; width: min(100%, 22rem); height: 30rem; margin-top: 2rem; }
-  .hero .live { width: 100%; height: min(36rem, 80svh); margin-block: 2rem; }
+  .hero .live { width: 100%; height: min(40rem, 88svh); margin-block: 2rem; }
   .hero iframe.phone { border-width: 6px; border-radius: 22px; }
   .why .cols { font-size: 1.25rem; } .trip figure { order: 2; justify-self: center; width: min(100%, 21rem); }
   .pair { gap: 4rem; } .read { height: 23rem; } .warn { height: auto; padding-block: .75rem; }
