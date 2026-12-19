@@ -197,7 +197,10 @@ try {
     };` });
 
   await go('/');
-  await page(`await until('the map', () => document.querySelector('canvas.maplibregl-canvas'));`);
+  // A first visit asks which account to use. Start fresh, as a newcomer without Nostr would, so the pictures show the app.
+  await page(`(await button('Start fresh')).click();
+    await until('the app without the welcome', () => !withText('button', 'Start fresh'));
+    await until('the map', () => document.querySelector('canvas.maplibregl-canvas'));`);
   await settled();
   await picture('map.webp');
 
