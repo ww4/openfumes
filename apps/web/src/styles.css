@@ -83,7 +83,7 @@ a { color: var(--link); }
 .bar h1 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; font-weight: 800; line-height: 1; }
 .bar h1 img { width: auto; height: 2.5rem; }
 /* On the narrowest phones the logo stands for the name, which screen readers still get. */
-@media (max-width: 359px) {
+@media (max-width: 400px) {
   .bar h1 span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .toggle, .fuel select {
