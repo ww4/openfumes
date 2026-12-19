@@ -235,7 +235,7 @@ function fillPhotos(photos, review) {
     ...(p.reviewed ? [] : [make('span', { className: 'waiting', textContent: 'Not reviewed' })]),
     make('p', { textContent: `Read as a ${p.kind}: ${prices(p.read)}` }),
     ...(p.typed.length ? [make('p', { textContent: `Typed: ${prices(p.typed)}` })] : []),
-    make('p', { className: 'quiet', textContent: [when(p.at), p.why, p.device].filter(Boolean).join(' · ') }))) : [none('No photos yet.')]));
+    make('p', { className: 'quiet', textContent: [when(p.at), p.why, p.error && `error: ${p.error}`, p.device].filter(Boolean).join(' · ') }))) : [none('No photos yet.')]));
 }
 
 /** Download the photos waiting for review, which marks them reviewed */

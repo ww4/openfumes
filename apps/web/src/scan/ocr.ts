@@ -52,11 +52,35 @@ const MAX_LINE_WIDTH = 1600;
 /** Read all text in a photo, or in one part of it, which finds smaller text there. */
 export async function readText(photo: Pixels, reader: Reader, part: Box = whole(photo), size = FIND_SIZE): Promise<TextPiece[]> {
   const pieces: TextPiece[] = [];
-  for (const box of await findBoxes(photo, part, reader.find, size)) {
+  for (const box of turnedLikeTheRest(await findBoxes(photo, part, reader.find, size))) {
     const found = await readBox(photo, box, reader);
     if (found.text.trim()) pieces.push({ ...box, ...found });
   }
   return pieces;
+}
+
+/** Below this turn, in radians, text is taken as level */
+const LEVEL = 0.08;
+
+/**
+ * A short piece, such as a price, has no direction of its own, so it is read level. In a photo taken at a slant,
+ * where the long pieces such as the fuel names are turned, it is turned as they are: read level, a slanted price
+ * loses a digit at a corner. Its upright box is what the turned piece fills.
+ */
+export function turnedLikeTheRest(boxes: readonly Box[]): Box[] {
+  const tilts = boxes.filter((b) => b.width > 3 * b.height && Math.abs(b.angle) > LEVEL).map((b) => b.angle).sort((a, b) => a - b);
+  // Only when most long pieces agree that the photo is turned
+  const long = boxes.filter((b) => b.width > 3 * b.height).length;
+  if (tilts.length === 0 || tilts.length < long / 2) return [...boxes];
+  const angle = tilts[Math.floor(tilts.length / 2)]!;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)].map(Math.abs) as [number, number];
+  const shrink = cos * cos - sin * sin;
+  return boxes.map((box) => {
+    if (box.angle !== 0 || shrink < 0.3) return box;
+    const width = (box.width * cos - box.height * sin) / shrink;
+    const height = (box.height * cos - box.width * sin) / shrink;
+    return width > 0 && height > 0 ? { ...box, width, height, angle } : box;
+  });
 }
 
 export function whole({ width, height }: Pixels): Box {

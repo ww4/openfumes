@@ -75,9 +75,11 @@ test('keeps a photo the app read wrong, with what it read and what the driver ty
   assert.equal(await first.send(Buffer.from('<svg/>'), about), 400);
   assert.equal(await first.send(jpeg, about, 'image/png'), 415);
   assert.equal(await first.send(jpeg, '{'), 204);
+  assert.equal(await first.send(jpeg, JSON.stringify({ kind: 'unreadable', why: 'unreadable', error: 'RangeError: Array buffer allocation failed\u001b' })), 204);
   assert.equal(await first.send(Buffer.alloc(9 * 1024 * 1024, 0xff)).catch(() => 413), 413);
   await first.stop();
-  const [line, bare] = await lines(join(photos, 'photos.jsonl'));
+  const [line, bare, failed] = await lines(join(photos, 'photos.jsonl'));
+  assert.equal(failed.error, 'RangeError: Array buffer allocation failed');
   assert.deepEqual(line, { id: line.id, at: line.at, kind: 'pump', why: 'changed', read: [{ fuel: 'diesel', mills: 9799 }], typed: [{ fuel: 'diesel', mills: 4799 }], device: 'Phone' });
   assert.equal(bare.kind, 'unknown');
   assert.deepEqual(await readFile(join(photos, `${line.id}.jpg`)), jpeg);
@@ -90,8 +92,8 @@ test('keeps a photo the app read wrong, with what it read and what the driver ty
   await writeFile(join(photos, 'photos.jsonl'), list);
   const second = await start(join(dir, 'requests.jsonl'), photos);
   await second.stop();
-  assert.deepEqual((await lines(join(photos, 'photos.jsonl'))).map((l) => l.id), [bare.id]);
-  assert.deepEqual((await readdir(photos)).sort(), [`${bare.id}.jpg`, 'photos.jsonl']);
+  assert.deepEqual((await lines(join(photos, 'photos.jsonl'))).map((l) => l.id), [bare.id, failed.id]);
+  assert.deepEqual((await readdir(photos)).sort(), [`${bare.id}.jpg`, `${failed.id}.jpg`, 'photos.jsonl'].sort());
 });
 
 test('takes no photos where it is not given a place for them', async () => {

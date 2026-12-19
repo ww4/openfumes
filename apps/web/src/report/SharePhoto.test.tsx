@@ -70,6 +70,15 @@ describe('after a photo is read', () => {
     expect(screen.getByText('Offer: changed 3199')).toBeTruthy();
   });
 
+  test('a photo that could not be read is offered with what went wrong, for the review', async () => {
+    config.scanPhotos = true;
+    const user = userEvent.setup();
+    const Error_ = ({ about }: { about: ScanReport }) => <p>Offer: {about.why} {about.error}</p>;
+    render(<ScanPhoto hint="Hint" driving={false} onScanned={() => 'Read.'} scan={async () => { throw new RangeError('Array buffer allocation failed'); }} share={Error_ as never} />);
+    await user.upload(screen.getByLabelText('Choose a photo'), file());
+    expect(await screen.findByText('Offer: unreadable RangeError: Array buffer allocation failed')).toBeTruthy();
+  });
+
   test('says nothing when it was read well, or the server takes no photos', async () => {
     config.scanPhotos = true;
     const { unmount } = await scanned(pump(true));

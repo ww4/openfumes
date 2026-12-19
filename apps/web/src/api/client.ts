@@ -84,6 +84,8 @@ export interface ScanReport {
   why: 'nothing' | 'unreadable' | 'unsure' | 'missed' | 'changed';
   read: { fuel: Fuel; mills: number }[];
   typed: { fuel: Fuel; mills: number }[];
+  /** What went wrong, when the photo could not be read at all: the reader's own message, with nothing of the photo */
+  error?: string;
 }
 
 /** Send a photo the app read wrong, from a tester who chose to. Throws when it did not arrive. */

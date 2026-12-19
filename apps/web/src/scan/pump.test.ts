@@ -1,5 +1,5 @@
 import type { TextPiece } from './ocr.js';
-import { boxesIn, decode } from './ocr.js';
+import { boxesIn, decode, turnedLikeTheRest } from './ocr.js';
 import { photoNote } from './photoNote.js';
 import { readPump } from './pump.js';
 
@@ -71,4 +71,18 @@ test('repeats are one character unless something is between them', () => {
 
 test('DEF is told from the diesel beside it', () => {
   expect(read(piece('DIESEL', 100, 100), piece('3.959', 100, 150), piece('DIESEL EXHAUST FLUID', 500, 100), piece('4.299', 500, 150))).toEqual({ diesel: 3959, def: 4299 });
+});
+
+test('a price in a photo taken at a slant is turned like the names around it, so no corner digit is cut off', () => {
+  // A sign photographed about 20 degrees off level: the long name is turned, the price box came out upright.
+  const name = { x: 921, y: 1117, width: 635, height: 91, angle: 0.35 };
+  const price = { x: 848, y: 1332, width: 643, height: 476, angle: 0 };
+  const [, turned] = turnedLikeTheRest([name, price]);
+  expect(turned!.angle).toBeCloseTo(0.35);
+  // The upright box is what the turned one fills
+  const [cos, sin] = [Math.cos(0.35), Math.sin(0.35)];
+  expect(turned!.width * cos + turned!.height * sin).toBeCloseTo(643);
+  expect(turned!.width * sin + turned!.height * cos).toBeCloseTo(476);
+  // A level photo is left alone
+  expect(turnedLikeTheRest([{ ...name, angle: 0.02 }, price])[1]).toEqual(price);
 });

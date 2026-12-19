@@ -65,6 +65,7 @@ function aboutPhoto(header) {
     read: pricesOf(about.read),
     typed: pricesOf(about.typed),
     device: text(about.device, 400),
+    ...(text(about.error, 200) && { error: text(about.error, 200) }),
   };
 }
 

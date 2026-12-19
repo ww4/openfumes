@@ -46,7 +46,7 @@ let passengerUntil = 0;
 export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanPhoto, corrected = [], share: Share = SharePhoto }: Props) {
   const [busy, setBusy] = useState(false);
   /** The last photo and what was read from it, or null when it could not be read at all. Gone once answered. */
-  const [last, setLast] = useState<{ photo: Blob; scanned: Scanned | null } | null>(null);
+  const [last, setLast] = useState<{ photo: Blob; scanned: Scanned | null; error?: string } | null>(null);
   const [message, setMessage] = useState<string | null>(first);
   const [passenger, setPassenger] = useState(() => Date.now() < passengerUntil);
   const [isFirst] = useState(() => loadSetting('scanned') === null);
@@ -71,7 +71,7 @@ export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanP
       setMessage(await onScanned(scanned, snappedAt));
     } catch (error) {
       console.warn('A photo could not be read:', error);
-      setLast({ photo, scanned: null });
+      setLast({ photo, scanned: null, error: String(error).slice(0, 200) });
       setMessage(navigator.onLine ? 'This photo could not be read here. Type the prices instead.' : 'Reading photos needs a connection the first time. Type the prices instead.');
     } finally {
       setBusy(false);
@@ -84,6 +84,7 @@ export function ScanPhoto({ hint, driving, onScanned, first = null, scan = scanP
     why,
     read: last.scanned && 'prices' in last.scanned ? last.scanned.prices.map(({ fuel, mills }) => ({ fuel, mills })) : [],
     typed: corrected.map(({ fuel, mills }) => ({ fuel, mills })),
+    ...(last.error && { error: last.error }),
   } : null;
 
   if (driving && !passenger && !busy) {
