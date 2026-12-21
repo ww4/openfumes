@@ -24,6 +24,7 @@ import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
 import { TruckQuestion } from './map/TruckQuestion.js';
+import { MapSearch } from './map/MapSearch.js';
 import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
 import { publish } from './outbox/publish.js';
 import { ClaimPrompt } from './pledge/ClaimPrompt.js';
@@ -450,6 +451,13 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         {shownActivity && !loginEnded && <ActivityNote days={shownActivity.days} />}
         {example && <p className="map-note" role="status">Example prices. Not enough drivers have reported real ones yet.</p>}
         {mapNote && !example && !shownActivity && !loginEnded && !onRoute && !showBounties && <p className="map-note" role="status">{mapNote}</p>}
+        {!panelOpen && !preview && (
+          <MapSearch
+            near={() => (view.current ? [(view.current[0] + view.current[2]) / 2, (view.current[1] + view.current[3]) / 2] : null)}
+            onStation={goToStation}
+            onPlace={(place) => setFocus([place.at])}
+          />
+        )}
         {!panelOpen && !electric && !preview && (
           <button type="button" className="button report-here" onClick={() => setOpen(held ?? { kind: 'pick' })}>{mustJoin && access ? accessLabel(access) : 'Report prices'}</button>
         )}
@@ -583,7 +591,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
 
         {/* Kept while hidden, so opening a station does not lose the route. */}
         <div hidden={tab !== 'route' || open !== null}>
-          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} />
+          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} onShowPlace={(place) => { setTab('map'); setListing(false); setFocus([place.at]); }} />
         </div>
         {tab === 'profile' && !open && newcomer && <Welcome invited={invited} onIdentity={adopt} />}
         {tab === 'profile' && !open && identity && (

@@ -23,6 +23,8 @@ interface Props {
   onSelectCharger: (charger: ChargerView) => void;
   onReport: (station: StationView) => void;
   onResult: (route: RouteResult | ChargerRouteView | null) => void;
+  /** Shows a place on the map, for a "To" without a "From" */
+  onShowPlace: (place: Place) => void;
 }
 
 const EMPTY: PlaceValue = { text: '', place: null };
@@ -36,7 +38,7 @@ async function locate({ text, place }: PlaceValue): Promise<Place> {
   return first;
 }
 
-export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelectCharger, onReport, onResult }: Props) {
+export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelectCharger, onReport, onResult, onShowPlace }: Props) {
   const [from, setFrom] = useState(EMPTY);
   const [to, setTo] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,18 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
     e.preventDefault();
     setBusy(true);
     setError(null);
+    // Only a "To": just go there. A trip needs a start, and "Use my location" gives one.
+    if (!from.text.trim() && !from.place) {
+      try {
+        const place = await locate(to);
+        setTo({ text: place.label, place });
+        setBusy(false);
+        onShowPlace(place);
+      } catch (problem) {
+        fail(problem);
+      }
+      return;
+    }
     try {
       const [a, b] = await Promise.all([locate(from), locate(to)]);
       // Show which places were found, in case they are not the ones meant.
@@ -113,6 +127,7 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
         </div>
         <PlaceField label="To" value={to} onChange={setTo} />
         <button type="submit" className="button" disabled={busy}>{charging ? 'Find chargers' : 'Find gas'}</button>
+        <p className="muted">With only a To, the map goes there.</p>
       </form>
       {charging && <ChargerFilters filter={charging} onChange={onFilter} />}
 

@@ -15,6 +15,7 @@ import { activity } from './activity.js';
 import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
+import { StationSearch } from './search.js';
 import { Access, AccessRefused, type AccessAsk } from './access.js';
 import type { TruckQuestion } from './truckQuestions.js';
 import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
@@ -60,11 +61,14 @@ const lonLat = {
 /** The HTTP API. Apart from handing out passes, it only reads. */
 /** Enough to fill the list under the truck mode banner */
 const MAX_TRUCK_QUESTIONS = 20;
+/** Enough to pick from in a list under the search box */
+const MAX_SEARCH = 8;
 
 export function buildApi(deps: ApiDeps): FastifyInstance {
   const { scorer, db, reference, now } = deps;
   // A station that is gone stays in the list, for what was said about it, but is not shown.
   const index = new StationIndex([...deps.stations.values()].filter((s) => s.gone === undefined));
+  const search = new StationSearch(deps.stations.values());
   const chargers = new StationIndex(deps.chargers?.values() ?? []);
   const api = Fastify({ ajv: { customOptions: { coerceTypes: false } } });
   void api.register(cors, { origin: '*' });
@@ -211,6 +215,16 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       found.sort((a, b) => rank.get(a)! - rank.get(b)!);
     }
     return reply.send(found.slice(0, MAX_STATIONS).map((s) => view(s, pots)));
+  });
+
+  // Stations by name, brand, address or chain, nearest first to `near` (the middle of the map), for the search box.
+  api.get<{ Querystring: { q?: string; near?: string } }>('/v1/search', (req, reply) => {
+    const q = (req.query.q ?? '').trim();
+    if (q.length < 2 || q.length > 100) return reply.code(400).send({ message: 'q must be 2 to 100 characters' });
+    const [lon, lat] = (req.query.near ?? '').split(',').map(Number);
+    const near: [number, number] | null = lon !== undefined && lat !== undefined && Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lon, lat] : null;
+    const pots = scorer.pots(now());
+    return reply.send(search.find(q, near, MAX_SEARCH).map((s) => view(s, pots)));
   });
 
   // Stations in a box that may be truck stops and still need a driver's answer, most likely first.

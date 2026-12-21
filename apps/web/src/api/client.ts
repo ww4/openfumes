@@ -170,6 +170,12 @@ export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
   return request(`/v1/reporters/${pubkey}`);
 }
 
+/** Stations whose name, brand, address or chain has every word of `q`, nearest to `near` first */
+export function searchStations(q: string, near: LonLat | null): Promise<Cached<StationView[]>> {
+  const query = new URLSearchParams({ q, ...(near && { near: near.map((n) => n.toFixed(3)).join(',') }) });
+  return request(`/v1/search?${query}`, undefined, false);
+}
+
 /** Stations in a box that may be truck stops and still need a driver to say whether semis can fill up, most likely first */
 export function getTruckQuestions(bbox: Bbox): Promise<Cached<StationView[]>> {
   return request(`/v1/truck-questions?bbox=${widen(bbox)}`);
