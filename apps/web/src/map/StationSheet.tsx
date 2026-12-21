@@ -19,13 +19,15 @@ interface Props {
   watched?: boolean;
   /** Asks for the station's name, when there is something to ask */
   children?: ReactNode;
+  /** A question for drivers about the station, shown above what it has */
+  question?: ReactNode;
   /** For correcting what the station has, or with `confirm`, confirming a truck stop from a chain's list */
   facts?: ((done: (note: string | null) => void, confirm: boolean) => ReactNode) | undefined;
   onClose: () => void;
   now: () => number;
 }
 
-export function StationSheet({ station, trucks = false, onReport, onPledge, onWatch, watched = false, onClose, now, children, facts }: Props) {
+export function StationSheet({ station, trucks = false, onReport, onPledge, onWatch, watched = false, onClose, now, children, question, facts }: Props) {
   const prices = station.prices.filter((p) => p.freshness !== 'expired');
   return (
     <section className="stack" aria-label={station.name}>
@@ -80,6 +82,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
         {onWatch && <button type="button" className="button secondary" aria-pressed={watched} onClick={onWatch}>{watched ? 'Watching' : 'Watch'}</button>}
         <a className="button secondary" href={directionsUrl(station.lat, station.lon, station.name)}>Directions</a>
       </div>
+      {question}
       <StationFacts station={station} trucks={trucks} editor={facts} />
       {children}
     </section>

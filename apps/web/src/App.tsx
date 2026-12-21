@@ -497,9 +497,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
             onClose={() => setOpen(null)}
-            facts={mine === null || held !== null ? undefined : (done, confirm) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks || confirm} confirmTrucks={confirm} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
-          >
-            {held === null && mine !== null && (refreshed(open.station).truckQuestion || refreshed(open.station).truckSats !== undefined) && (
+            question={held === null && mine !== null && (refreshed(open.station).truckQuestion || refreshed(open.station).truckSats !== undefined) && (
               <TruckQuestion
                 key={open.station.id}
                 station={refreshed(open.station)}
@@ -508,6 +506,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
                 onPledge={() => setOpen({ kind: 'pledge', station: open.station, forTrucks: true })}
               />
             )}
+            facts={mine === null || held !== null ? undefined : (done, confirm) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks || confirm} confirmTrucks={confirm} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
+          >
             {held === null && askName(refreshed(open.station))}
           </StationSheet>
         )}

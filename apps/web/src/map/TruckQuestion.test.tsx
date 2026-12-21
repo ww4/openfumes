@@ -13,7 +13,7 @@ test('asks whether a semi can fill up, says why it asks, and sends the answer', 
   const onAnswer = vi.fn(async () => ({ left: 0 }));
   render(<TruckQuestion station={station} answered={false} onAnswer={onAnswer} onPledge={() => {}} />);
   expect(screen.getByRole('heading', { name: 'Can a semi fill up here?' })).toBeTruthy();
-  expect(screen.getByText(/a truck lot, a scale or showers and the brand's own list/)).toBeTruthy();
+  expect(screen.getByText(/OpenStreetMap \(a truck lot, a scale, showers\) and the brand's own list/)).toBeTruthy();
   expect(screen.queryByText(/to the driver whose answer settles it/)).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'No' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith(false);
@@ -47,6 +47,7 @@ test('the truck mode banner lists possible truck stops around here on request', 
   expect(await screen.findByText(/200 sats for an answer/)).toBeTruthy();
   await userEvent.click(screen.getByRole('button', { name: 'Exit 12 Truck Plaza' }));
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'osm:way/1' }));
+  expect(screen.queryByText(/may be truck stops/)).toBeNull(); // the banner folds, so the station has the screen
 });
 
 test('the banner says so when there are none, or the server does not answer', async () => {

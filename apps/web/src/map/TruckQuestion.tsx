@@ -5,7 +5,7 @@ import { OsmConsent } from '../report/OsmConsent.js';
 
 /** Where the hint comes from, in words */
 const HINTS: Record<string, string> = {
-  osm_score: 'what is around it on OpenStreetMap, such as a truck lot, a scale or showers',
+  osm_score: 'what is around it on OpenStreetMap (a truck lot, a scale, showers)',
   atp: "the brand's own list of its stores",
   natsn_lead: "a truck stop network's directory",
 };

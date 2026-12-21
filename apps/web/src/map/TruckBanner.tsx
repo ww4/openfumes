@@ -55,14 +55,14 @@ export function TruckBanner({ onOff, findQuestions, onOpen, onMissing }: Props) 
               <ul className="truck-questions">
                 {questions.slice(0, SHOWN).map((s) => (
                   <li key={s.id}>
-                    <button type="button" className="link" onClick={() => onOpen?.(s)}>{s.name}</button>
+                    <button type="button" className="link" onClick={() => { setOpen(false); onOpen?.(s); }}>{s.name}</button>
                     {s.truckSats !== undefined && <span>, {formatSats(s.truckSats)} for an answer</span>}
                   </li>
                 ))}
               </ul>
             </>
           ))}
-          {onMissing && <button type="button" className="link" onClick={onMissing}>A truck stop that is not on the map</button>}
+          {onMissing && <button type="button" className="link" onClick={() => { setOpen(false); onMissing(); }}>A truck stop that is not on the map</button>}
           <button type="button" className="link" onClick={onOff}>Turn off truck mode</button>
         </div>
       )}
