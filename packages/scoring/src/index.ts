@@ -1,4 +1,5 @@
 export * from './accept.js';
+export * from './chain.js';
 export * from './charging.js';
 export * from './constants.js';
 export * from './facilities.js';

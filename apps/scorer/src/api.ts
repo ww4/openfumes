@@ -99,8 +99,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   type Pots = ReturnType<typeof scorer.pots>;
   function view(station: Station, pots: Pots): StationView {
-    const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address } = station;
-    const { facilities, suggestions: facilitySuggestions } = scorer.facilities(id);
+    const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address, chain } = station;
+    const { facilities, suggestions: facilitySuggestions, trucksFrom } = scorer.facilities(id);
     const { name, source, suggestions, links } = scorer.naming(id);
     const time = now();
     const state = scorer.station(id);
@@ -118,6 +118,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const optional = {
       ...(Object.keys(facilities).length > 0 && { facilities }), ...(facilitySuggestions.length > 0 && { facilitySuggestions }),
       ...(phone && { phone }), ...(hours && { hours }), ...(address && { address }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }),
+      ...(trucksFrom && { trucksFrom }), ...(chain && { chain: { name: chain.chain, ...(chain.url && { url: chain.url }) } }),
+      ...(id.startsWith('atp:') && trucksFrom !== 'drivers' && { unconfirmed: true as const }),
     };
     return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}) };
   }
@@ -127,7 +129,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
    * truck stop is on the map once, unless someone has reported a price or pledged sats at exactly those.
    */
   function stationsIn(box: Bbox, has: Facility[], pots: Pots): Station[] {
-    return index.within(box).filter((s) => (has.length === 0 || hasAll(s, has)) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)));
+    return index.within(box).filter((s) => (has.length === 0 || hasAll(s, has)) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)) && !notThere(s));
+  }
+
+  /** A truck stop known only from a chain's list, where drivers agree that semis do not fill up: there is nothing to show. */
+  function notThere(station: Station): boolean {
+    return station.id.startsWith('atp:') && scorer.facilities(station.id).facilities.trucks === false;
   }
 
   /**
@@ -460,8 +467,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   );
 
   function withPlace<T extends { stationId: StationId }>(entry: T) {
-    const { lat, lon } = deps.stations.get(entry.stationId)!;
-    return { ...entry, lat, lon };
+    const { lat, lon, name, address, chain } = deps.stations.get(entry.stationId)!;
+    // A truck stop from a chain's list is not in OpenStreetMap, so the admin page has nowhere else to read it from.
+    const listed = entry.stationId.startsWith('atp:') ? { name, ...(address && { address }), ...(chain && { chain: chain.chain, ...(chain.url && { url: chain.url }) }) } : {};
+    return { ...entry, lat, lon, ...listed };
   }
   api.get('/v1/station-names', () => scorer.confirmedNames().map(withPlace));
   api.get('/v1/station-facilities', () => scorer.confirmedFacilities().map(withPlace));

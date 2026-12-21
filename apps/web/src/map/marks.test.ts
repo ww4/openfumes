@@ -15,3 +15,8 @@ test('only the cheapest on a route stands out, and an old price still shows its 
   const { alongM: _a, offsetM: _o, cheapest: _c, ...onMap } = stop(true);
   expect(stationMark(onMap, 'regular').state).toBe('fresh');
 });
+
+test('a truck stop that only a chain has is flagged under its name', () => {
+  expect(stationMark({ ...stop(false), prices: [], unconfirmed: true }, 'regular')).toMatchObject({ unconfirmed: true, flag: '\nUnconfirmed' });
+  expect(stationMark(stop(false), 'regular')).toMatchObject({ unconfirmed: false, flag: '' });
+});

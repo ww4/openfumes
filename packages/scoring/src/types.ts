@@ -26,6 +26,12 @@ export interface Station {
    * about the old one carries over.
    */
   was?: StationId[];
+  /**
+   * A chain's own store list says semi trucks fill up here (chain.ts). It is not from OpenStreetMap, and counts only where
+   * OpenStreetMap says nothing about trucks and drivers have not said otherwise. A station whose id starts with `atp:` is
+   * known only from such a list.
+   */
+  chain?: ChainListing;
   /** When the nightly update saw OpenStreetMap change what it says about each facility, in Unix seconds */
   changed?: Partial<Record<Facility, number>>;
   /**
@@ -57,3 +63,15 @@ export interface ScoringContext {
 
 export type Rejection = 'unknown_station' | 'future' | 'too_old' | 'out_of_band' | 'throttled' | 'pass_used';
 export type Freshness = 'fresh' | 'aging' | 'stale' | 'expired';
+
+/** Where a store list from All The Places says a chain has a truck stop */
+export interface ChainListing {
+  /** The list's name in All The Places, such as `loves_us` */
+  list: string;
+  /** The store's number in that list */
+  ref: string;
+  /** Whose list it is, as people say it, such as `Love's` */
+  chain: string;
+  /** The store's own page on the chain's website, when the list has one */
+  url?: string;
+}

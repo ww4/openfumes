@@ -7,6 +7,7 @@
   "scripts": {
     "start": "tsx src/main.ts",
     "chargers": "tsx src/chargersMain.ts",
+    "chain": "tsx src/chainMain.ts",
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },

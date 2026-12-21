@@ -19,8 +19,8 @@ interface Props {
   watched?: boolean;
   /** Asks for the station's name, when there is something to ask */
   children?: ReactNode;
-  /** For correcting what the station has */
-  facts?: ((done: (note: string | null) => void) => ReactNode) | undefined;
+  /** For correcting what the station has, or with `confirm`, confirming a truck stop from a chain's list */
+  facts?: ((done: (note: string | null) => void, confirm: boolean) => ReactNode) | undefined;
   onClose: () => void;
   now: () => number;
 }
@@ -33,6 +33,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
         <div>
           <h2>{station.name}</h2>
           {station.nameSource === 'driver' && <p className="muted">Name not confirmed yet</p>}
+          {station.unconfirmed && <p className="unconfirmed-label">Unconfirmed truck stop</p>}
           {station.brand && station.brand !== station.name && <p className="muted">{station.brand}</p>}
           <Address station={station} />
         </div>

@@ -11,7 +11,11 @@ import type { Pass } from './pass.js';
 export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'def', 'taxfree_diesel', 'ethanol_free', 'e85', 'unl88', 'kerosene', 'propane'] as const;
 export type Fuel = (typeof FUELS)[number];
 export type Payment = 'credit' | 'cash';
-/** `osm:node/123`, `osm:way/123` or `osm:relation/123` */
+/**
+ * `osm:node/123`, `osm:way/123` or `osm:relation/123` for a station in OpenStreetMap. A truck stop that only a chain's own
+ * store list has is `atp:<list>/<store>`, after the list's name in All The Places (https://www.alltheplaces.xyz), such as
+ * `atp:loves_us/382`, until OpenStreetMap has it.
+ */
 export type StationId = string;
 
 /** How a price was read: off a receipt for buying at that price, a photo of the pump, or a photo of the station's sign. Strongest first. */
@@ -48,7 +52,12 @@ export function isFuel(s: string | undefined): s is Fuel {
 }
 
 export function isStationId(s: string): s is StationId {
-  return /^osm:(node|way|relation)\/[1-9][0-9]*$/.test(s);
+  return /^osm:(node|way|relation)\/[1-9][0-9]*$/.test(s) || isChainStationId(s);
+}
+
+/** A truck stop from a chain's store list that OpenStreetMap does not have yet */
+export function isChainStationId(s: string): boolean {
+  return /^atp:[a-z0-9_]{1,64}\/[A-Za-z0-9._-]{1,64}$/.test(s);
 }
 
 export type PriceStatus = 'reported' | 'confirmed';

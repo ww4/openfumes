@@ -488,7 +488,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
             onClose={() => setOpen(null)}
-            facts={mine === null || held !== null ? undefined : (done) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
+            facts={mine === null || held !== null ? undefined : (done, confirm) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks || confirm} confirmTrucks={confirm} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
           >
             {held === null && askName(refreshed(open.station))}
           </StationSheet>

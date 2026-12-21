@@ -80,3 +80,11 @@ export function changedAnswers(before: Facilities, after: Partial<Record<Facilit
   }
   return changed;
 }
+
+/** `Love's store list`, said the way a person would. The truck scales' list is of places, not stores. */
+export function listName(chain: string): string {
+  return chain === 'CAT Scale' ? 'the CAT Scale list' : `${chain} store list`;
+}
+
+/** The same, to start a sentence with */
+export const ListName = (chain: string): string => listName(chain).replace(/^t/, 'T');

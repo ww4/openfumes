@@ -1,6 +1,6 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
 import { KIND_BOUNTY_LIST } from './kinds.js';
-import { fail, hex64, integer, one, parseEvent, topicTag } from './tags.js';
+import { fail, hex64, integer, one, parseEvent, toStationId, topicTag } from './tags.js';
 import { isStationId, type Result, type StationId } from './types.js';
 
 /**
@@ -43,7 +43,7 @@ export function buildBountyListTemplate(input: BountyListInput): EventTemplate {
       ['d', input.d],
       ['p', input.scorer, '', 'scorer'],
       ...input.stations.map((id) => ['i', id.replace('/', ':')]),
-      ...(on ? [['k', 'osm']] : []),
+      ...[...new Set(input.stations.map((id) => id.slice(0, id.indexOf(':'))))].map((k) => ['k', k]),
       ['amount', String(input.startSats)],
       ['daily', String(input.dailySats)],
       ['max', String(input.maxSats)],
@@ -67,7 +67,7 @@ export function parseBountyList(event: Event): Result<BountyList> {
     const d = one(event, 'd');
     if (d.length === 0 || d.length > 64) fail('d must be 1 to 64 characters');
     const stations = event.tags.filter((t) => t[0] === 'i').map(([, id]) => {
-      const station = id?.replace(/^osm:(\w+):/, 'osm:$1/') ?? '';
+      const station = toStationId(id ?? '');
       return isStationId(station) ? station : fail('bad station id');
     });
     if (new Set(stations).size !== stations.length) fail('a station is listed twice');

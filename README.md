@@ -75,6 +75,15 @@ pnpm --filter @openfumes/import-stations chargers
 
 This downloads the US Department of Energy's list of public EV chargers (about 290 MB) and writes `data/chargers.ndjson`. Without it, the app shows no chargers and everything else works. Set `AFDC_API_KEY` to use your own free key.
 
+### Truck stop list
+
+```sh
+pnpm --filter @openfumes/import-stations chain
+xz -9ek -f data/chain-stops.ndjson
+```
+
+Many truck stops are in OpenStreetMap with nothing that says semis fill up there, and a few are not in it at all. This downloads the truck stop chains' own store lists from the latest weekly run of [All The Places](https://www.alltheplaces.xyz) (CC0, about 5 MB): Pilot Flying J, Love's, TravelCenters of America, Road Ranger, Roady's, the Kwik Trip, Maverik and Speedway stores marked for trucks, and the truck stops that CAT Scale lists its scales at. It writes `data/chain-stops.ndjson`. The scorer matches them to the station list each time it starts: a station within 300 m, or within 1 km with the same name or brand, counts as a truck stop where OpenStreetMap says nothing about trucks, and any other stop shows as an unconfirmed truck stop until drivers confirm it. Nothing from these lists goes to OpenStreetMap by itself; see [docs/osm.md](docs/osm.md#truck-stops-from-the-chains-store-lists). Without the file, there are no such truck stops and everything else works.
+
 ### Scorer
 
 Needs the station list above and a Nostr relay, such as [strfry](https://github.com/hoytech/strfry).
@@ -150,3 +159,5 @@ The script writes to `/var/lib/openfumes`, or to `RELEASE_ROOT`. Its header list
 Charger data is from the US Department of Energy's [Alternative Fuels Data Center](https://afdc.energy.gov/stations), which does not endorse this project.
 
 Station locations are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.
+
+Truck stops from the chains' store lists are collected by [All The Places](https://www.alltheplaces.xyz), under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).

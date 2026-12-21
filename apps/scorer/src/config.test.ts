@@ -22,6 +22,7 @@ test('reads required values and fills in defaults', () => {
     dbPath: '../../data/scorer.sqlite',
     stationsPath: '../../data/stations.ndjson',
     chargersPath: '../../data/chargers.ndjson',
+    chainStopsPath: '../../data/chain-stops.ndjson',
     blockedPath: null,
     messageToPath: null,
     approvedPath: null,

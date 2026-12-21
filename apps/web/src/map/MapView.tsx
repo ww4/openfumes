@@ -37,6 +37,9 @@ const ACTIVITY_OPACITY: ExpressionSpecification = ['match', ['get', 'shade'], 3,
 /** From this zoom an area is about a dozen pixels across, wide enough to draw as its own shape */
 const ACTIVITY_SHAPE_ZOOM = 5;
 
+/** Truck stops from the chains' own store lists. https://www.alltheplaces.xyz is CC0, so this is thanks, not a duty. */
+const TRUCK_STOP_CREDIT = 'Truck stops from <a href="https://www.alltheplaces.xyz" target="_blank" rel="noopener noreferrer">All The Places</a>';
+
 /** The layers that can be tapped to choose a station */
 const LAYERS = ['stations', 'blanks', 'names', 'prices'];
 const COUNTRY: Bbox = [-125, 24, -66, 50];
@@ -50,8 +53,10 @@ const TAGS = {
   stale: { fill: '#55606c', edge: '#ffffff' },
   none: { fill: '#ffffff', edge: '#8b949e' },
 };
-const LIGHT = { quiet: '#55606c', pot: '#8f4700', name: '#17212b', halo: '#ffffff', route: '#0a4a94' };
-const DARK = { quiet: '#a3adb8', pot: '#ffb454', name: '#eef2f6', halo: '#10151b', route: '#5aa5ff' };
+const LIGHT = { quiet: '#55606c', pot: '#8f4700', name: '#17212b', halo: '#ffffff', route: '#0a4a94', unconfirmed: '#8f4700' };
+const DARK = { quiet: '#a3adb8', pot: '#ffb454', name: '#eef2f6', halo: '#10151b', route: '#5aa5ff', unconfirmed: '#ffb454' };
+/** The ring around a truck stop that only a chain's list has. Reads on light and dark maps alike. */
+const UNCONFIRMED = '#d97a00';
 
 /** A rounded tag with a pointer under its middle, which MapLibre stretches to fit the price. */
 function drawTag({ fill, edge }: { fill: string; edge: string }) {
@@ -168,7 +173,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       container: container.current!,
       style: dark ? config.mapStyleDarkUrl : config.mapStyleUrl,
       ...(view.current ?? { bounds: COUNTRY }),
-      attributionControl: { compact: true },
+      attributionControl: { compact: true, customAttribution: TRUCK_STOP_CREDIT },
       dragRotate: false,
       pitchWithRotate: false,
       cooperativeGestures: cooperative,
@@ -230,10 +235,11 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
         id: 'stations', type: 'circle', source: 'stations',
         layout: { 'circle-sort-key': ['-', 0, ['get', 'order']] }, // reported prices on top
         paint: {
-          'circle-color': dot,
+          // A truck stop that only a chain's list has is a hollow amber ring, so it does not pass for one on the map.
+          'circle-color': ['case', ['get', 'unconfirmed'], colors.halo, dot] as unknown as string,
           'circle-radius': ['case', ['get', 'selected'], 9, 5],
-          'circle-stroke-color': colors.halo,
-          'circle-stroke-width': 2,
+          'circle-stroke-color': ['case', ['get', 'unconfirmed'], UNCONFIRMED, colors.halo] as unknown as string,
+          'circle-stroke-width': ['case', ['get', 'unconfirmed'], 2.5, 2] as unknown as number,
         },
       });
       // Where labels collide, the layer added last wins: prices, then names, then the tags with only dashes.
@@ -256,7 +262,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       m.addLayer({
         id: 'names', type: 'symbol', source: 'stations',
         layout: {
-          'text-field': ['format', ['get', 'name'], {}, ['get', 'break'], {}, ['image', ['get', 'coin']], { 'vertical-align': 'center' }, ['get', 'pot'], { 'text-color': colors.pot, 'text-font': ['literal', ['Noto Sans Bold']], 'font-scale': 1.2 }, ['get', 'quietPot'], { 'text-color': colors.quiet, 'font-scale': 0.9 }],
+          'text-field': ['format', ['get', 'name'], {}, ['get', 'break'], {}, ['image', ['get', 'coin']], { 'vertical-align': 'center' }, ['get', 'pot'], { 'text-color': colors.pot, 'text-font': ['literal', ['Noto Sans Bold']], 'font-scale': 1.2 }, ['get', 'quietPot'], { 'text-color': colors.quiet, 'font-scale': 0.9 }, ['get', 'flag'], { 'text-color': colors.unconfirmed, 'font-scale': 0.85 }],
           'text-font': ['Noto Sans Regular'],
           'text-size': 13,
           'text-max-width': 9,

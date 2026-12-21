@@ -33,7 +33,16 @@ Pay at the pump and propane tank exchange have no tag there, so they stay in Ope
 
 ## Stations missing from the map
 
-The app does not add stations. A driver at one that the map does not have taps **Station not on the map?** under "Which station?". The app first shows the stations it has within 150 m, in case it is one of those. If not, it opens OpenStreetMap's page for leaving a [note](https://wiki.openstreetmap.org/wiki/Notes), at the driver's location. Notes need no account. A local mapper checks the note and adds the station, and the nightly update of the station list brings it into the app. Nothing passes through OpenFumes, so there is nothing to approve here.
+The app does not add stations, except the truck stops above. A driver at one that the map does not have taps **Station not on the map?** under "Which station?". The app first shows the stations it has within 150 m, in case it is one of those. If not, it opens OpenStreetMap's page for leaving a [note](https://wiki.openstreetmap.org/wiki/Notes), at the driver's location. Notes need no account. A local mapper checks the note and adds the station, and the nightly update of the station list brings it into the app. Nothing passes through OpenFumes, so there is nothing to approve here.
+
+## Truck stops from the chains' store lists
+
+The app also marks truck stops from the chains' own store lists, as [All The Places](https://www.alltheplaces.xyz) collects them (CC0; see the README). This is the app's own data, kept apart from OpenStreetMap's:
+
+- **A station OpenStreetMap has, without `hgv`.** The app shows it as a truck stop, and its page says "Truck stop info from Love's store list. Been here? Confirm it." OpenStreetMap's tags stay as they are, and where it says `hgv=no` that stands. When two drivers confirm it, `hgv=yes` is offered in the list above like any other change.
+- **A truck stop OpenStreetMap does not have.** The app shows it as a hollow orange dot, "Unconfirmed truck stop", with an id like `atp:loves_us/382` instead of an OpenStreetMap one. Drivers can report prices there and confirm it. When two drivers confirm that semis fill up there, it appears under **New truck stops**, marked "New object, needs imagery check". These are never sent from the admin page: the notice covers only changes to stations OpenStreetMap already has. Check it on the aerial photos, add it in OpenStreetMap by hand if it is there, and mark it as added. The nightly update then brings in the OpenStreetMap station. If two drivers say semis do not fill up there, it leaves the map.
+
+The chain data itself is never sent to OpenStreetMap. Only what drivers confirmed is, the same way as everything else here.
 
 ## Setting it up
 

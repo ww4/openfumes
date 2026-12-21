@@ -5,6 +5,9 @@ import type { Freshness, Rejection } from '@openfumes/scoring';
 
 export type LonLat = [lon: number, lat: number];
 
+/** OpenStreetMap, a chain's own store list, or two or more drivers who agree */
+export type TrucksFrom = 'osm' | 'chain' | 'drivers';
+
 export interface PriceView {
   fuel: Fuel;
   payment: Payment;
@@ -37,8 +40,8 @@ export interface StationView {
   id: StationId;
   /** `Gas station` when nobody knows better */
   name: string;
-  /** Where the name is from: OpenStreetMap, two or more drivers who agree, or one driver. Null when there is none. */
-  nameSource: 'osm' | 'drivers' | 'driver' | null;
+  /** Where the name is from: OpenStreetMap, a chain's store list, two or more drivers who agree, or one driver. Null when there is none. */
+  nameSource: 'osm' | 'chain' | 'drivers' | 'driver' | null;
   /** Names that one driver has given, newest first, until two agree. The first of them is the one shown. */
   nameSuggestions: { name: string; by: string; link: string | null }[];
   /** Pages that drivers gave as evidence for a name of theirs. Anyone can give any page. */
@@ -48,6 +51,14 @@ export interface StationView {
   lon: number;
   /** What the place has, as far as anyone knows. Left out when nothing is known. */
   facilities?: Facilities;
+  /** Who says whether semi trucks fill up here, when anyone does */
+  trucksFrom?: TrucksFrom;
+  /**
+   * The chain whose own store list has a truck stop here, from All The Places. With `unconfirmed`, OpenStreetMap does not
+   * have the station at all yet, and only the list says it is here.
+   */
+  chain?: { name: string; url?: string };
+  unconfirmed?: true;
   /** What single drivers say that is not confirmed, newest first. A station has it, or not, once two agree. */
   facilitySuggestions?: { facility: Facility; has: boolean; by: string }[];
   phone?: string;

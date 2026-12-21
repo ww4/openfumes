@@ -15,6 +15,14 @@ test('what was built can be read', () => {
   expect(parse({ ...template, tags: template.tags.filter((t) => t[0] !== 'contribute') })).toMatchObject({ ok: true, value: { forOsm: false } });
 });
 
+test("a truck stop that only a chain's store list has is named by its id there", () => {
+  const t = buildFacilitiesTemplate({ stationId: 'atp:loves_us/382', lat: 38.5, lon: -89.8, facilities: { trucks: true }, forOsm: true, createdAt: 1796850000 });
+  expect(t.tags).toEqual(expect.arrayContaining([['i', 'atp:loves_us:382'], ['k', 'atp']]));
+  expect(parse(t)).toMatchObject({ ok: true, value: { stationId: 'atp:loves_us/382' } });
+  expect(parse({ ...t, tags: [...t.tags.filter((x) => x[0] !== 'i'), ['i', 'atp:Loves Us:3 8']] }).ok).toBe(false);
+  expect(parse({ ...t, tags: [...t.tags, ['i', 'osm:node:1']] }).ok).toBe(false);
+});
+
 test.each([
   ['an unknown facility', withTag('facility', 'helipad', 'yes')],
   ['an answer that is neither', withTag('facility', 'atm', 'maybe')],

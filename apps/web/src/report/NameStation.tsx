@@ -27,7 +27,7 @@ export function NameStation({ station, mine: ownKeys, receiptName = null, onName
   const [said, setSaid] = useState<{ name: string; waiting: boolean } | null>(null);
   const id = useId();
 
-  if (station.nameSource === 'osm' || ownKeys === null) return null;
+  if (station.nameSource === 'osm' || station.nameSource === 'chain' || ownKeys === null) return null;
   const mine = said?.name ?? station.nameSuggestions.find((s) => ownKeys.has(s.by))?.name ?? null;
   const others = station.nameSuggestions.filter((s) => !ownKeys.has(s.by));
 

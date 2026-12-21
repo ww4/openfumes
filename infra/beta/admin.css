@@ -153,3 +153,6 @@ dialog form { gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
 .rows > li.question > div.who { display: flex; }
 .question textarea { width: 100%; }
 .change { font-weight: 400; margin: 0; }
+
+/* A new object for OpenStreetMap, which a person checks on aerial photos and adds by hand */
+.badge { display: inline-block; margin: 0 0.5rem; padding: 0.05em 0.5em; font-size: 0.85em; font-weight: 600; color: var(--on-best); background: var(--best); border-radius: 999px; }

@@ -20,6 +20,10 @@ export interface Mark {
   quietPot: string;
   price: string;
   tenths: string;
+  /** A truck stop that only a chain's store list has, which nobody has confirmed yet */
+  unconfirmed: boolean;
+  /** A last line under the name that says so */
+  flag: string;
 }
 
 const NO_PRICE = '- - -';
@@ -45,6 +49,8 @@ export function stationMark(s: StationView | RouteStation, fuel: Fuel): Mark {
     quietPot: s.verifiedSats === 0 && s.potSats > 0 ? ` ${s.potSats.toLocaleString('en-US')}` : s.potSats === 0 && auto > 0 ? ` ${auto.toLocaleString('en-US')}` : '',
     price: price ? text.slice(0, -1) : NO_PRICE,
     tenths: text.slice(-1),
+    unconfirmed: s.unconfirmed === true,
+    flag: s.unconfirmed ? '\nUnconfirmed' : '',
   };
 }
 
@@ -66,5 +72,7 @@ export function chargerMark(c: ChargerView): Mark {
     quietPot: '',
     price: price ?? NO_PRICE,
     tenths: '',
+    unconfirmed: false,
+    flag: '',
   };
 }

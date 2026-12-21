@@ -261,6 +261,10 @@ input[type='checkbox'] { width: 1.25rem; height: 1.25rem; margin: 0; accent-colo
 .facts li svg { flex: none; color: var(--link); }
 .facts li.no, .facts li.no svg { color: var(--quiet); }
 .facts small, .tile small { display: block; font-size: 0.875rem; font-weight: 400; color: var(--quiet); }
+/* A truck stop that only a chain's store list has, or whose truck info comes from one */
+.chain-note { padding: 0.625rem 0.75rem; border-left: 4px solid var(--aging); background: var(--wash); border-radius: 0 10px 10px 0; }
+.chain-note .link { font: inherit; }
+.unconfirmed-label { font-weight: 600; color: var(--aging); }
 .facts .line { display: block; }
 .facts-editor fieldset { display: grid; gap: 0.5rem; }
 .facts-editor legend { margin-bottom: 0.5rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }

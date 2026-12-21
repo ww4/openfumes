@@ -16,7 +16,7 @@ import { MoveBook } from './moves.js';
 import { isUnnamed, NameBook } from './names.js';
 import { PassBook } from './passes.js';
 import { PledgeBook } from './pledges.js';
-import type { StationView } from './views.js';
+import type { StationView, TrucksFrom } from './views.js';
 import { validateZapReceipt } from './zapReceipt.js';
 
 /** How far a live event's `created_at` may be from server time. The only rule that uses the server's clock. */
@@ -281,7 +281,7 @@ export class Scorer {
   /** What a station is called, with what drivers say when OpenStreetMap does not know. */
   naming(id: StationId): StationNaming & { source: StationView['nameSource'] } {
     const station = this.#deps.ctx.stations.get(id);
-    if (station && !isUnnamed(station)) return { name: station.name, suggestions: [], links: [], source: 'osm' };
+    if (station && !isUnnamed(station)) return { name: station.name, suggestions: [], links: [], source: station.id.startsWith('atp:') ? 'chain' : 'osm' };
     const naming = stationNaming(this.#state, id);
     if (naming.name !== null) return { ...naming, source: 'drivers' };
     // Shown at once like a new price is, and marked as the word of one driver.
@@ -293,15 +293,24 @@ export class Scorer {
    * What a station has. Where two or more drivers agree and OpenStreetMap says otherwise, the newer word counts: a mapper's
    * change dates from the night the station list first had it.
    */
-  facilities(id: StationId): { facilities: Facilities; suggestions: StationFacilities['suggestions'] } {
+  facilities(id: StationId): { facilities: Facilities; suggestions: StationFacilities['suggestions']; trucksFrom: TrucksFrom | null } {
     const { confirmed, confirmedAt, suggestions } = stationFacilities(this.#state, id);
     const station = this.#deps.ctx.stations.get(id);
     const facilities: Facilities = { ...station?.facilities };
+    let trucksFrom: TrucksFrom | null = facilities.trucks === undefined ? null : 'osm';
+    // A chain's store list counts only where OpenStreetMap says nothing about trucks.
+    if (facilities.trucks === undefined && station?.chain) {
+      facilities.trucks = true;
+      trucksFrom = 'chain';
+    }
     for (const facility of FACILITIES) {
       const has = confirmed[facility];
-      if (has !== undefined && (confirmedAt[facility] ?? 0) >= (station?.changed?.[facility] ?? 0)) facilities[facility] = has;
+      if (has !== undefined && (confirmedAt[facility] ?? 0) >= (station?.changed?.[facility] ?? 0)) {
+        facilities[facility] = has;
+        if (facility === 'trucks') trucksFrom = 'drivers';
+      }
     }
-    return { facilities, suggestions };
+    return { facilities, suggestions, trucksFrom };
   }
 
   /** What two or more drivers agree on that OpenStreetMap does not say, or says otherwise, and has not changed since. */

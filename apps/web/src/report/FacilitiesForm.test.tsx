@@ -60,3 +60,19 @@ test('in truck mode what trucks need comes first', () => {
   expect(within(screen.getAllByRole('group')[1]!).getByText('A driver says yes')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeTruthy();
 });
+
+test("confirming a chain's truck stop starts with semi trucks marked here, so one tap sends it", async () => {
+  const onSend = vi.fn(async () => ({ left: 0 }));
+  const chained: StationView = { ...station, facilities: { trucks: true, store: true }, trucksFrom: 'chain', chain: { name: "Love's" } };
+  render(<FacilitiesForm station={chained} mine={new Set(['me'])} trucks onSend={onSend} onDone={vi.fn()} confirmTrucks />);
+  expect(tile('Semi trucks').getAttribute('aria-label')).toBe('Semi trucks: here');
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(onSend).toHaveBeenCalledWith({ trucks: true });
+});
+
+test("the pencil does not count a chain's list as a driver's answer", () => {
+  const chained: StationView = { ...station, facilities: { trucks: true }, facilitySuggestions: [], trucksFrom: 'chain', chain: { name: 'CAT Scale' } };
+  render(<FacilitiesForm station={chained} mine={new Set(['me'])} trucks onSend={vi.fn()} onDone={vi.fn()} />);
+  expect(tile('Semi trucks').getAttribute('aria-label')).toBe('Semi trucks: not sure');
+  expect(within(tile('Semi trucks')).getByText('The CAT Scale list says yes')).toBeTruthy();
+});

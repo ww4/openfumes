@@ -70,6 +70,18 @@ export function propose({ names, facilities, elements, decided }) {
   return changes;
 }
 
+/**
+ * Truck stops that only a chain's store list had, and that drivers then confirmed. These are new objects in
+ * OpenStreetMap, which the project's notice does not cover, so they are never sent from here: a person checks each one on
+ * aerial photos and adds it by hand, then marks it as added. docs/osm.md
+ */
+export function proposeNew({ facilities, decided }) {
+  return facilities
+    .filter((f) => f.stationId.startsWith('atp:') && f.facility === 'trucks' && f.has === true && f.forOsm >= 2)
+    .map(({ stationId, name, chain, address, url, lat, lon, forOsm }) => ({ id: `${stationId} new`, stationId, station: name ?? 'Truck stop', chain: chain ?? null, address: address ?? null, url: url ?? null, lat, lon, people: forOsm }))
+    .filter((n) => !decided.has(n.id));
+}
+
 const escape = (text) => String(text).replace(/[&<>"'\n\r\t]/g, (c) => `&#${c.charCodeAt(0)};`);
 const tagXml = (tags) => Object.entries(tags).map(([k, v]) => `<tag k="${escape(k)}" v="${escape(v)}"/>`).join('');
 
@@ -133,15 +145,21 @@ export function makeOsm({ token, scorer, file, about, api = 'https://api.openstr
     const [names, facilities] = await Promise.all(['station-names', 'station-facilities'].map(async (path) => JSON.parse(await ask(`${scorer}/v1/${path}`, 'The scorer'))));
     const ready = [...names, ...facilities].filter((x) => x.forOsm >= 2);
     const elements = await load(ready.map((x) => x.stationId));
-    return { changes: propose({ names, facilities, elements, decided: decided() }), elements };
+    const done = decided();
+    return { changes: propose({ names, facilities, elements, decided: done }), newStops: proposeNew({ facilities, decided: done }), elements };
   }
 
   let last = Promise.resolve();
   return {
     async overview() {
-      const [{ changes }, overruled] = await Promise.all([offers(), ask(`${scorer}/v1/station-overruled`, 'The scorer').then(JSON.parse)]);
+      const [{ changes, newStops }, overruled] = await Promise.all([offers(), ask(`${scorer}/v1/station-overruled`, 'The scorer').then(JSON.parse)]);
       const done = [...decided().values()].reverse();
-      return { changes, max: MAX_BATCH, sent: done.filter((h) => h.outcome === 'sent').slice(0, 100), declined: done.filter((h) => h.outcome === 'declined').slice(0, 100), overruled: overruled.slice(0, 100) };
+      return {
+        changes, newStops, max: MAX_BATCH,
+        sent: done.filter((h) => h.outcome === 'sent' || h.outcome === 'added').slice(0, 100),
+        declined: done.filter((h) => h.outcome === 'declined').slice(0, 100),
+        overruled: overruled.slice(0, 100),
+      };
     },
 
     /** Remember not to offer these, or to offer them again. */

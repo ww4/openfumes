@@ -151,3 +151,30 @@ test('a station that nobody has described still has the pencil', () => {
   render(<StationSheet station={base} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} facts={() => null} />);
   expect(screen.getByText(/Nobody has said what is here yet/)).toBeTruthy();
 });
+
+test("a truck stop from a chain's list says where that came from, and Confirm it opens the editor to confirm", async () => {
+  const opened: boolean[] = [];
+  const facts = (_done: (note: string | null) => void, confirm: boolean) => { opened.push(confirm); return <p>Editor</p>; };
+  render(<StationSheet station={{ ...base, brand: "Love's", facilities: { trucks: true }, trucksFrom: 'chain', chain: { name: "Love's", url: 'https://www.loves.com/1' } }} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} facts={facts} />);
+  expect(screen.getByText(/Truck stop info from Love's store list\./)).toBeTruthy();
+  expect(screen.getByText(/From Love's store list/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Store page' }).getAttribute('href')).toBe('https://www.loves.com/1');
+  expect(screen.queryByText('Unconfirmed truck stop')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm it' }));
+  expect(opened).toEqual([true]);
+  expect(screen.getByText('Editor')).toBeTruthy();
+});
+
+test('a truck stop that only a chain has is marked unconfirmed, without links to OpenStreetMap', () => {
+  show({ ...base, id: 'atp:cat_scale_ca_us/9', name: 'Pilot Travel Center', brand: 'Pilot Travel Center', nameSource: 'chain', facilities: { trucks: true }, trucksFrom: 'chain', chain: { name: 'CAT Scale' }, unconfirmed: true });
+  expect(screen.getByText('Unconfirmed truck stop')).toBeTruthy();
+  expect(screen.getByText(/It's on the CAT Scale list, but not on OpenStreetMap yet\./)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Confirm it' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'This station on OpenStreetMap' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'All The Places' })).toBeTruthy();
+});
+
+test('a truck stop that OpenStreetMap marks says nothing about a list', () => {
+  show({ ...base, facilities: { trucks: true }, trucksFrom: 'osm', chain: { name: "Love's" } });
+  expect(screen.queryByText(/store list/)).toBeNull();
+});

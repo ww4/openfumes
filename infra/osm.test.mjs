@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { byArea, changeXml, makeOsm, OsmError, propose } from './beta/osm.mjs';
+import { byArea, changeXml, makeOsm, OsmError, propose, proposeNew } from './beta/osm.mjs';
 
 const fact = (facility, has, over = {}) => ({ stationId: 'osm:node/1', facility, has, people: 2, forOsm: 2, lat: 38, lon: -85, ...over });
 const named = (over = {}) => ({ stationId: 'osm:way/2', name: 'Corner Fuel & Deli', people: 2, seen: 1, forOsm: 2, lat: 38, lon: -85, ...over });
@@ -102,4 +102,30 @@ test('lists where a mapper changed what drivers said', async () => {
   const { state, osm } = world();
   state.overruled = [{ stationId: 'osm:node/1', facility: 'showers', drivers: true, osm: null, driversAt: 1, osmAt: 2, lat: 38, lon: -85 }];
   assert.deepEqual((await osm.overview()).overruled, state.overruled);
+});
+
+test('a new truck stop that drivers confirmed is listed for a person to add by hand, never as a change to send', () => {
+  const confirmed = fact('trucks', true, { stationId: 'atp:loves_us/382', name: "Love's Travel Stop", chain: "Love's", address: '1 Main St, Georgetown', url: 'https://www.loves.com/382' });
+  assert.deepEqual(proposeNew({ facilities: [confirmed], decided: new Map() }), [{
+    id: 'atp:loves_us/382 new', stationId: 'atp:loves_us/382', station: "Love's Travel Stop", chain: "Love's", address: '1 Main St, Georgetown', url: 'https://www.loves.com/382', lat: 38, lon: -85, people: 2,
+  }]);
+  assert.deepEqual(proposeNew({ facilities: [{ ...confirmed, forOsm: 1 }], decided: new Map() }), []);
+  assert.deepEqual(proposeNew({ facilities: [{ ...confirmed, has: false }], decided: new Map() }), []);
+  assert.deepEqual(proposeNew({ facilities: [confirmed], decided: new Map([['atp:loves_us/382 new', {}]]) }), []);
+  assert.deepEqual(proposeNew({ facilities: [fact('trucks', true)], decided: new Map() }), []);
+  assert.deepEqual(propose({ names: [], facilities: [confirmed], elements: new Map(), decided: new Map() }), []);
+});
+
+test('the admin page lists new truck stops apart, cannot send them, and remembers one added by hand', async () => {
+  const { state, osm } = world();
+  state.facilities.push(fact('trucks', true, { stationId: 'atp:loves_us/382', name: "Love's Travel Stop", chain: "Love's" }));
+  const { changes, newStops } = await osm.overview();
+  assert.deepEqual(newStops.map((n) => n.id), ['atp:loves_us/382 new']);
+  assert.ok(!changes.some((c) => c.stationId.startsWith('atp:')));
+  await assert.rejects(osm.send(['atp:loves_us/382 new'], 'owner@example.com'), OsmError);
+  osm.decide(['atp:loves_us/382 new'], 'added', 'owner@example.com');
+  const after = await osm.overview();
+  assert.deepEqual(after.newStops, []);
+  assert.deepEqual(after.sent.map((h) => [h.id, h.outcome]), [['atp:loves_us/382 new', 'added']]);
+  assert.ok(!state.calls.some(([method]) => method !== 'GET'));
 });

@@ -1,7 +1,7 @@
 import type { Facilities, Facility } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { useState, type FormEvent } from 'react';
-import { answerOf, changedAnswers, FACILITY_LOOKS, FacilityIcon, nextAnswer, sectionsFor, type Answer } from '../map/facilities.js';
+import { answerOf, changedAnswers, FACILITY_LOOKS, FacilityIcon, ListName, nextAnswer, sectionsFor, type Answer } from '../map/facilities.js';
 import { OsmConsent } from './OsmConsent.js';
 
 interface Props {
@@ -14,14 +14,18 @@ interface Props {
   onSend: (facilities: Facilities) => Promise<{ left: number }>;
   /** Closes the editor, saying how it went when something was sent */
   onDone: (note: string | null) => void;
+  /** Opened to confirm a truck stop from a chain's list: semi trucks start as marked here, ready to send */
+  confirmTrucks?: boolean;
 }
 
 const SAYS: Record<Answer, string> = { yes: 'here', no: 'not here', unknown: 'not sure' };
 
 /** A grid of what a station can have. Tapping a tile says whether it is here. */
-export function FacilitiesForm({ station, mine, trucks, onSend, onDone }: Props) {
-  const { facilities: known = {}, facilitySuggestions = [] } = station;
-  const [draft, setDraft] = useState<Partial<Record<Facility, Answer>>>({});
+export function FacilitiesForm({ station, mine, trucks, onSend, onDone, confirmTrucks = false }: Props) {
+  const { facilitySuggestions = [], trucksFrom, chain } = station;
+  // What a chain's list says is there to be confirmed, so it starts as not known from drivers or the map.
+  const known = trucksFrom === 'chain' ? withoutTrucks(station.facilities ?? {}) : (station.facilities ?? {});
+  const [draft, setDraft] = useState<Partial<Record<Facility, Answer>>>(confirmTrucks ? { trucks: 'yes' } : {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answer = (facility: Facility) => draft[facility] ?? answerOf(known, facility);
@@ -65,6 +69,7 @@ export function FacilitiesForm({ station, mine, trucks, onSend, onDone }: Props)
                   <FacilityIcon facility={facility} />
                   <span className="tile-label">{short}</span>
                   {other && now === 'unknown' && <small>A driver says {other.has ? 'yes' : 'no'}</small>}
+                  {!other && facility === 'trucks' && trucksFrom === 'chain' && chain && now === 'unknown' && <small>{ListName(chain.name)} says yes</small>}
                 </button>
               );
             })}
@@ -79,4 +84,8 @@ export function FacilitiesForm({ station, mine, trucks, onSend, onDone }: Props)
       </div>
     </form>
   );
+}
+
+function withoutTrucks({ trucks: _, ...rest }: Facilities): Facilities {
+  return rest;
 }

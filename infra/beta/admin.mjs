@@ -106,6 +106,8 @@ const osmActions = {
   send: (ids, who) => osm.send(ids, who),
   decline: (ids, who) => osm.decide(ids, 'declined', who),
   reopen: (ids, who) => osm.decide(ids, 'reopened', who),
+  // A new truck stop that a person added in OpenStreetMap by hand. Nothing is sent from here.
+  added: (ids, who) => osm.decide(ids.filter((id) => id.startsWith('atp:')), 'added', who),
 };
 
 async function overview() {
