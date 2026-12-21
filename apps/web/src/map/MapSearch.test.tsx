@@ -73,3 +73,10 @@ test('says when nothing was found, and when the search did not answer', async ()
   await user.type(box, 'qqqz');
   await vi.waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/did not answer/), { timeout: 3000 });
 });
+
+test("a station named from a store list says so in the results", async () => {
+  serve([station(2, 'Frankfort Truck Stop (Midway)', { nameSource: 'list', nameFrom: 'Valero' })], { features: [] });
+  const { user, box } = setup();
+  await user.type(box, 'frankfort truck');
+  expect((await screen.findByRole('button', { name: /Frankfort Truck Stop/ })).textContent).toContain("name from Valero's store list");
+});

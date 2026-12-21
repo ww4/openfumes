@@ -1,4 +1,4 @@
-import { buildFacilitiesTemplate, KIND_CLAIM, parseClaim, type Facilities } from '@openfumes/protocol';
+import { buildFacilitiesTemplate, buildStationNameTemplate, KIND_CLAIM, parseClaim, type Facilities } from '@openfumes/protocol';
 import Database from 'better-sqlite3';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { buildApi } from './api.js';
 import { openDb, type Db } from './db.js';
 import { Scorer } from './ingest.js';
 import { context, keys, noRouter, NOW, pledgeEvent as anyPledge, reference, reportEvent, station } from './testing.js';
-import { loadTruckQuestions } from './truckQuestions.js';
+import { loadTruckQuestions, withListedNames } from './truckQuestions.js';
 
 const ourKey = generateSecretKey();
 const pledgeEvent: typeof anyPledge = (key, opts) => anyPledge(key, { scorer: getPublicKey(ourKey), ...opts });
@@ -99,6 +99,39 @@ test('possible truck stops are asked about until it is known, most likely first'
   expect((await s.view()).truckQuestion).toBeUndefined();
   expect((await s.get('/v1/truck-questions?bbox=-90,38,-89,39')).map((v: { id: string }) => v.id)).toEqual(['osm:node/2']);
   expect((await s.get('/v1/truck-questions?bbox=nonsense')).message).toBeDefined();
+});
+
+test('a question can carry the store list name for a station OpenStreetMap has no name for', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'truck-'));
+  const path = join(dir, 'q.ndjson');
+  writeFileSync(path, [
+    JSON.stringify({ station: ID, priority: 10, sources: ['atp'], name: 'Frankfort Truck Stop (Midway)', from: 'Valero' }),
+    JSON.stringify({ station: 'osm:node/2', priority: 10, sources: ['atp'], name: '  ', from: 'Valero' }),
+    JSON.stringify({ station: 'osm:node/3', priority: 10, sources: ['atp'], name: 'Not used', from: 'Shell' }),
+  ].join('\n'));
+  const questions = loadTruckQuestions(path);
+  expect(questions.get(ID)?.listedAs).toEqual({ name: 'Frankfort Truck Stop (Midway)', from: 'Valero' });
+  expect(questions.get('osm:node/2')?.listedAs).toBeUndefined();
+  const stations = new Map([station(ID), station('osm:node/2'), station('osm:node/3', undefined, undefined, { name: 'Shell on Main' })].map((s) => [s.id, { ...s, name: s.name.startsWith('Station') ? 'Gas station' : s.name }]));
+  expect(withListedNames(stations, questions)).toBe(1);
+  expect(stations.get(ID)?.listedAs).toEqual({ name: 'Frankfort Truck Stop (Midway)', from: 'Valero' });
+  expect(stations.get('osm:node/3')?.listedAs).toBeUndefined();
+
+  // Shown as the store list's, and drivers who agree on another name win
+  const db = openDb(':memory:');
+  const ctx = { ...context([...stations.values()]), scorerPubkey: getPublicKey(ourKey) };
+  const scorer = new Scorer({ db, ctx, now: () => NOW, publish: async () => {} });
+  const api = buildApi({ scorer, db, stations: ctx.stations, reference, router: noRouter, now: () => NOW });
+  const view = async () => (await (await api.inject('/v1/stations?bbox=-90,38,-89,39')).json()).find((v: { id: string }) => v.id === ID);
+  expect(await view()).toMatchObject({ name: 'Frankfort Truck Stop (Midway)', nameSource: 'list', nameFrom: 'Valero' });
+  expect((await (await api.inject('/v1/search?q=frankfort+truck')).json()).map((v: { id: string }) => v.id)).toEqual([ID]);
+  const named = (key: Uint8Array, at: number) => JSON.parse(JSON.stringify(finalizeEvent(buildStationNameTemplate({ stationId: ID, lat: 38.5267, lon: -89.8419, name: 'Midway Fuel', evidence: { from: 'sign' }, createdAt: at }), key)));
+  await scorer.handleEvent(named(keys.a, NOW));
+  expect(await view()).toMatchObject({ name: 'Frankfort Truck Stop (Midway)', nameSource: 'list' }); // one driver is not enough
+  await scorer.handleEvent(named(keys.b, NOW + 1));
+  expect(await view()).toMatchObject({ name: 'Midway Fuel', nameSource: 'drivers' });
+  expect((await view()).nameFrom).toBeUndefined();
+  expect((await (await api.inject('/v1/search?q=midway+fuel')).json()).map((v: { id: string }) => v.id)).toEqual([ID]);
 });
 
 test('reads the list of possible truck stops, skipping what makes no sense', () => {

@@ -290,6 +290,8 @@ export class Scorer {
     if (station && !isUnnamed(station)) return { name: station.name, suggestions: [], links: [], source: station.id.startsWith('atp:') ? 'chain' : 'osm' };
     const naming = stationNaming(this.#state, id);
     if (naming.name !== null) return { ...naming, source: 'drivers' };
+    // A store list's name, until drivers agree on one. It says whose list it is.
+    if (station?.listedAs) return { ...naming, name: station.listedAs.name, source: 'list' };
     // Shown at once like a new price is, and marked as the word of one driver.
     const newest = naming.suggestions[0];
     return newest ? { ...naming, name: newest.name, source: 'driver' } : { ...naming, source: null };

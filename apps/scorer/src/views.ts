@@ -40,8 +40,10 @@ export interface StationView {
   id: StationId;
   /** `Gas station` when nobody knows better */
   name: string;
-  /** Where the name is from: OpenStreetMap, a chain's store list, two or more drivers who agree, or one driver. Null when there is none. */
-  nameSource: 'osm' | 'chain' | 'drivers' | 'driver' | null;
+  /** Where the name is from: OpenStreetMap, a chain's store list (`chain` for a stop only a list has, `list` for a station OpenStreetMap has without a name), two or more drivers who agree, or one driver. Null when there is none. */
+  nameSource: 'osm' | 'chain' | 'list' | 'drivers' | 'driver' | null;
+  /** Whose store list the name is from, when `nameSource` is `list`, such as `Valero` */
+  nameFrom?: string;
   /** Names that one driver has given, newest first, until two agree. The first of them is the one shown. */
   nameSuggestions: { name: string; by: string; link: string | null }[];
   /** Pages that drivers gave as evidence for a name of theirs. Anyone can give any page. */

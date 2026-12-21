@@ -32,6 +32,11 @@ export interface Station {
    * known only from such a list.
    */
   chain?: ChainListing;
+  /**
+   * For a station OpenStreetMap has no name for: the name a store list in All The Places (CC0) gives it, and whose list
+   * that is, such as `Valero`. Shown until drivers agree on a name, and never sent to OpenStreetMap.
+   */
+  listedAs?: { name: string; from: string };
   /** When the nightly update saw OpenStreetMap change what it says about each facility, in Unix seconds */
   changed?: Partial<Record<Facility, number>>;
   /**

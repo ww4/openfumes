@@ -1,6 +1,6 @@
 import type { ActivityCell, ActivityView, LonLat } from '@openfumes/scorer/views';
 import type { FeatureCollection } from 'geojson';
-import { GeolocateControl, Map as MapLibre, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
+import { GeolocateControl, Map as MapLibre, Marker, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
@@ -26,6 +26,8 @@ interface Props {
   onBounties?: (on: boolean) => void;
   /** Places to bring into view: one is shown up close, more are fitted in. A new array moves the map again. */
   focus?: LonLat[] | null;
+  /** A place someone searched for, marked with a pin until another is picked, or null for none */
+  pin?: { at: LonLat; label: string } | null;
   /** Areas where stations have recent prices, shaded while the map is too wide for stations, or null to show none */
   activity?: ActivityView | null;
   /** Inside a page that scrolls, so one finger scrolls the page and it takes two to move the map */
@@ -125,7 +127,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, activity = null, cooperative = false }: Props) {
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -336,6 +338,19 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   useEffect(() => {
     if (start) map.current?.jumpTo({ center: start, zoom: 12 });
   }, [start]);
+
+  useEffect(() => {
+    if (!pin || !map.current) return;
+    const element = document.createElement('div');
+    element.className = 'place-pin';
+    element.setAttribute('role', 'img');
+    element.setAttribute('aria-label', pin.label);
+    element.title = pin.label;
+    // MapLibre moves the marker with an inline transform, so the turned shape sits inside it.
+    element.appendChild(document.createElement('span')).className = 'place-pin-shape';
+    const marker = new Marker({ element, anchor: 'bottom' }).setLngLat(pin.at).addTo(map.current);
+    return () => { marker.remove(); };
+  }, [pin]);
 
   useEffect(() => {
     if (!line || line.length === 0) return;

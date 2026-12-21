@@ -178,3 +178,9 @@ test('a truck stop that OpenStreetMap marks says nothing about a list', () => {
   show({ ...base, facilities: { trucks: true }, trucksFrom: 'osm', chain: { name: "Love's" } });
   expect(screen.queryByText(/store list/)).toBeNull();
 });
+
+test("a name from a store list says whose list it is", () => {
+  show({ ...base, name: 'Frankfort Truck Stop (Midway)', brand: null, nameSource: 'list', nameFrom: 'Valero' });
+  expect(screen.getByText("Name from Valero's store list")).toBeTruthy();
+  expect(screen.queryByText('Name not confirmed yet')).toBeNull();
+});

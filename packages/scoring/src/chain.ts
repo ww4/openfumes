@@ -1,4 +1,4 @@
-import type { StationId } from '@openfumes/protocol';
+import { UNNAMED, type StationId } from '@openfumes/protocol';
 import type { ChainListing, Station } from './types.js';
 
 /**
@@ -49,9 +49,12 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
     const found = close.find((n) => main(n.site).facilities?.trucks === true) ?? close.find((n) => sameName(stop, n.site)) ?? close[0] ?? named[0];
     if (found) {
       const station = main(found.site);
+      const listedAs = isUnnamedStation(station) && !station.listedAs ? { listedAs: { name: stop.name, from: stop.chain } } : {};
       if (!station.chain) {
-        out.set(station.id, { ...station, chain: listing(stop) });
+        out.set(station.id, { ...station, ...listedAs, chain: listing(stop) });
         attached++;
+      } else if (listedAs.listedAs) {
+        out.set(station.id, { ...station, ...listedAs });
       }
       continue;
     }
@@ -69,6 +72,9 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
   }
   return { stations: out, attached, added: addedCount };
 }
+
+/** OpenStreetMap has neither a name nor a brand for it */
+export const isUnnamedStation = (s: Pick<Station, 'name' | 'brand'>): boolean => s.name === UNNAMED && s.brand === null;
 
 /** `atp:loves_us/382`. Characters a store number should not have become `-`. */
 export function chainStationId({ list, ref }: Pick<ChainListing, 'list' | 'ref'>): StationId {

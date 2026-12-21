@@ -111,7 +111,8 @@ export function MapSearch({ near, onStation, onPlace }: Props) {
           {found.stations.map((s) => (
             <button type="button" key={s.id} onMouseDown={(e) => e.preventDefault()} onClick={() => { onStation(s); done(); }}>
               <span>{s.name}</span>
-              {(s.address || (s.brand && s.brand !== s.name)) && <small>{s.address ?? s.brand}</small>}
+              {s.nameSource === 'list' && s.nameFrom ? <small>{s.address ? `${s.address} · ` : ''}name from {s.nameFrom}'s store list</small>
+                : (s.address || (s.brand && s.brand !== s.name)) && <small>{s.address ?? s.brand}</small>}
             </button>
           ))}
           {found.places.length > 0 && <p className="suggestions-head">Places</p>}

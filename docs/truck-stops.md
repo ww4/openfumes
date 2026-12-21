@@ -33,6 +33,11 @@ object a line:
 {"station": "osm:way/123", "priority": 12, "sources": ["osm_score", "atp"]}
 ```
 
+A line may also have `"name"` and `"from"`: the name a store list in All The Places gives the station, and whose list
+that is, such as `"name": "Frankfort Truck Stop (Midway)", "from": "Valero"`. Where OpenStreetMap has no name for the
+station, the app shows that one, says it is from that store list, and search finds it, until drivers agree on a name.
+It never goes to OpenStreetMap. Only names from All The Places (CC0) go here.
+
 `sources` says what the hint rests on, and the app puts it in words:
 
 | Source | Meaning |

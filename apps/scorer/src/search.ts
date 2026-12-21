@@ -8,7 +8,8 @@ export function normalize(text: string): string {
 interface Entry { station: Station; text: string; name: string }
 
 /**
- * Finds stations by what they are called: their name, brand, address and the chain whose list has them. Every word asked
+ * Finds stations by what they are called: their name, the name a store list gives a station OpenStreetMap has none for,
+ * their brand, address, the chain whose list has them, and names drivers agreed on. Every word asked
  * for has to be there, at the start of a word, so "pilot" finds "Pilot Travel Center" and not "Copilot". The nearer to
  * `near` the better, and a name that starts with what was asked comes first.
  */
@@ -19,18 +20,22 @@ export class StationSearch {
     this.#entries = [];
     for (const station of stations) {
       if (station.gone !== undefined || station.partOf) continue;
-      const parts = [station.name, station.brand, station.address, station.chain?.chain].filter((p): p is string => Boolean(p));
-      this.#entries.push({ station, text: ` ${normalize(parts.join(' '))}`, name: normalize(station.name) });
+      const parts = [station.name, station.listedAs?.name, station.brand, station.address, station.chain?.chain].filter((p): p is string => Boolean(p));
+      this.#entries.push({ station, text: ` ${normalize(parts.join(' '))}`, name: normalize(station.listedAs?.name ?? station.name) });
     }
   }
 
-  find(query: string, near: [lon: number, lat: number] | null, limit: number): Station[] {
+  /** `agreed` are names that drivers agreed on, which count beside the station's own. */
+  find(query: string, near: [lon: number, lat: number] | null, limit: number, agreed: readonly { id: string; name: string }[] = []): Station[] {
     const words = normalize(query).split(' ').filter(Boolean);
     if (words.length === 0) return [];
+    const extra = new Map(agreed.map(({ id, name }) => [id, normalize(name)]));
     const found: { station: Station; rank: number }[] = [];
     for (const entry of this.#entries) {
-      if (!words.every((w) => entry.text.includes(` ${w}`))) continue;
-      const startsWith = entry.name.startsWith(words.join(' ')) ? 0 : 1;
+      const also = extra.get(entry.station.id);
+      const text = also ? `${entry.text} ${also}` : entry.text;
+      if (!words.every((w) => text.includes(` ${w}`))) continue;
+      const startsWith = entry.name.startsWith(words.join(' ')) || also?.startsWith(words.join(' ')) ? 0 : 1;
       const away = near ? Math.hypot((entry.station.lon - near[0]) * Math.cos((near[1] * Math.PI) / 180), entry.station.lat - near[1]) : 0;
       // Within about 50 km, a name that starts with the words wins; farther than that, nearness does.
       found.push({ station: entry.station, rank: away + startsWith * 0.5 });

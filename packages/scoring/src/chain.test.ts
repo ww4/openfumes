@@ -58,3 +58,14 @@ test('names are compared by the words that say whose they are', () => {
   expect(nameWords('Flying J Travel Plaza')).toEqual(['flyingj']);
   expect(nameWords('TA Express')).toEqual(['ta']);
 });
+
+test("a station OpenStreetMap has no name for is listed as the store list's name; a named one keeps its own", () => {
+  const { stations } = run(
+    [station('osm:node/1', 0), station('osm:node/2', 5000, { name: 'Corner Fuel' }), station('osm:node/3', 10000, { chain: { list: 'x', ref: '1', chain: 'X' } })],
+    [stop(), stop({ ref: '2', lat: at(5000) }), stop({ ref: '3', lat: at(10000), name: 'Exit 9 Plaza' })],
+  );
+  expect(stations.get('osm:node/1')?.listedAs).toEqual({ name: "Love's Travel Stop", from: "Love's" });
+  expect(stations.get('osm:node/2')?.listedAs).toBeUndefined();
+  // already on another list: keeps that listing, and still gets a name to go by
+  expect(stations.get('osm:node/3')).toMatchObject({ chain: { list: 'x' }, listedAs: { name: 'Exit 9 Plaza' } });
+});

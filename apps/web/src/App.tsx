@@ -131,6 +131,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const [bountyStations, setBountyStations] = useState<StationView[] | 'failed' | null>(null);
   /** Where the map was last asked to look */
   const [focus, setFocus] = useState<LonLat[] | null>(null);
+  /** A place found by search, marked on the map */
+  const [pin, setPin] = useState<{ at: LonLat; label: string } | null>(null);
   const watchLists = useLists();
   const { owed, pay, resolve } = useOwedClaims(identity);
   const [backupPrompt, setBackupPrompt] = useState(false);
@@ -438,6 +440,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             bounties={electric ? null : bounties}
             onBounties={chooseBounties}
             focus={focus}
+            pin={pin}
             activity={shownActivity}
             cooperative={preview && window.top !== window.self}
           />
@@ -455,7 +458,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
           <MapSearch
             near={() => (view.current ? [(view.current[0] + view.current[2]) / 2, (view.current[1] + view.current[3]) / 2] : null)}
             onStation={goToStation}
-            onPlace={(place) => setFocus([place.at])}
+            onPlace={(place) => { setPin({ at: place.at, label: place.label }); setFocus([place.at]); }}
           />
         )}
         {!panelOpen && !electric && !preview && (
@@ -591,7 +594,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
 
         {/* Kept while hidden, so opening a station does not lose the route. */}
         <div hidden={tab !== 'route' || open !== null}>
-          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} onShowPlace={(place) => { setTab('map'); setListing(false); setFocus([place.at]); }} />
+          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} onShowPlace={(place) => { setTab('map'); setListing(false); setPin({ at: place.at, label: place.label }); setFocus([place.at]); }} />
         </div>
         {tab === 'profile' && !open && newcomer && <Welcome invited={invited} onIdentity={adopt} />}
         {tab === 'profile' && !open && identity && (

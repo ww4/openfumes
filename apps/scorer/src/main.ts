@@ -19,7 +19,7 @@ import { makePublisher } from './publish.js';
 import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
 import { orsRouter, osrmRouter, rememberRoutes } from './router.js';
 import { loadChargers, loadStations, moveStations, renamesOf, withChainStops } from './stations.js';
-import { loadTruckQuestions } from './truckQuestions.js';
+import { loadTruckQuestions, withListedNames } from './truckQuestions.js';
 import { subscribe } from './subscribe.js';
 
 const REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +39,7 @@ saveSeedIfEmpty(db);
 const renamed = renamesOf(stations);
 moveStations(db, renamed);
 const truckQuestions = loadTruckQuestions(config.truckQuestionsPath, renamed);
+console.log(`Store lists name ${withListedNames(stations, truckQuestions)} more stations that OpenStreetMap has no name for`);
 
 async function refreshReferences(apiKey: string): Promise<void> {
   try {

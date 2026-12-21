@@ -133,7 +133,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     };
     const question = truckQuestionAt(station, facilities);
     return {
-      id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate,
+      id, name: name ?? station.name, nameSource: source, ...(source === 'list' && station.listedAs && { nameFrom: station.listedAs.from }), nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate,
       potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}),
       ...(question && { truckQuestion: { sources: question.sources } }), ...(pot?.truckSats ? { truckSats: pot.truckSats } : {}),
     };
@@ -224,7 +224,9 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const [lon, lat] = (req.query.near ?? '').split(',').map(Number);
     const near: [number, number] | null = lon !== undefined && lat !== undefined && Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lon, lat] : null;
     const pots = scorer.pots(now());
-    return reply.send(search.find(q, near, MAX_SEARCH).map((s) => view(s, pots)));
+    // Names drivers agreed on change as reports come in, so they are looked up each time.
+    const agreed = scorer.confirmedNames().map(({ stationId, name }) => ({ id: stationId, name }));
+    return reply.send(search.find(q, near, MAX_SEARCH, agreed).map((s) => view(s, pots)));
   });
 
   // Stations in a box that may be truck stops and still need a driver's answer, most likely first.

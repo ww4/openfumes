@@ -35,6 +35,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
         <div>
           <h2>{station.name}</h2>
           {station.nameSource === 'driver' && <p className="muted">Name not confirmed yet</p>}
+          {station.nameSource === 'list' && station.nameFrom && <p className="muted">Name from {station.nameFrom}'s store list</p>}
           {station.unconfirmed && <p className="unconfirmed-label">Unconfirmed truck stop</p>}
           {station.brand && station.brand !== station.name && <p className="muted">{station.brand}</p>}
           <Address station={station} />
