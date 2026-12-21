@@ -19,6 +19,10 @@ test('from chains with both, only stores marked for trucks', () => {
   expect(chainStops(list('kwik_trip'), [feature({}), feature({ shower: 'yes', ref: '2' })]).map((s) => s.ref)).toEqual(['2']);
   expect(chainStops(list('speedway_us'), [feature({}), feature({ 'fuel:adblue': 'yes', ref: '2' })]).map((s) => s.ref)).toEqual(['2']);
   expect(chainStops(list('maverik'), [feature({}), feature({ hgv: 'yes', ref: '2' })]).map((s) => s.ref)).toEqual(['2']);
+  expect(chainStops(list('race_trac_us'), [feature({}), feature({ hgv: 'yes', ref: '2' })]).map((s) => s.ref)).toEqual(['2']);
+  expect(chainStops(list('seven_eleven_ca_us'), [feature({}), feature({ 'fuel:adblue': 'yes', ref: '2' }), feature({ 'fuel:adblue': 'yes', ref: '3', 'addr:country': 'CA', 'addr:state': 'ON' })]).map((s) => s.ref)).toEqual(['2']);
+  expect(chainStops(list('sheetz'), [feature({ 'fuel:diesel': 'yes' }), feature({ 'fuel:HGV_diesel': 'yes', ref: '2' })]).map((s) => s.ref)).toEqual(['2']);
+  expect(chainStops(list('thorntons_us'), [feature({}), feature({ shower: 'yes', ref: '2' })]).map((s) => s.ref)).toEqual(['2']);
 });
 
 test('a truck scale is named for the truck stop it stands at, and closed ones are left out', () => {

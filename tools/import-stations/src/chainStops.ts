@@ -34,6 +34,10 @@ export const LISTS: readonly List[] = [
   { list: 'maverik', chain: 'Maverik', trucks: (p) => p.hgv === 'yes' },
   // DEF at the pump is sold where semis fill up.
   { list: 'speedway_us', chain: 'Speedway', trucks: (p) => p['fuel:adblue'] === 'yes' },
+  { list: 'race_trac_us', chain: 'RaceTrac', trucks: (p) => p.hgv === 'yes' },
+  { list: 'seven_eleven_ca_us', chain: '7-Eleven', trucks: (p) => p['fuel:adblue'] === 'yes' },
+  { list: 'sheetz', chain: 'Sheetz', trucks: (p) => p['fuel:HGV_diesel'] === 'yes' },
+  { list: 'thorntons_us', chain: 'Thorntons', trucks: (p) => p.shower === 'yes' },
   // A certified truck scale, at a truck stop. Some are marked as closed for now.
   { list: 'cat_scale_ca_us', chain: 'CAT Scale', trucks: (p) => !/closed/i.test(p.located_in ?? '') && !/closed/i.test(p.name ?? '') },
 ];
