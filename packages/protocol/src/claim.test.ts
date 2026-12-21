@@ -41,3 +41,16 @@ test.each<[string, (t: EventTemplate) => void]>([
   change(tpl);
   expect(parseClaim(finalizeEvent(tpl, sk)).ok).toBe(false);
 });
+
+test('a claim won by an answer says what it settled', () => {
+  const settled: Claim = { ...claim, settled: { facility: 'trucks', has: false } };
+  const tpl = buildClaimTemplate(settled, 1796850000, 'v2');
+  expect(tpl.tags).toContainEqual(['for', 'trucks', 'no']);
+  const event = finalizeEvent(tpl, sk);
+  expect(parseClaim(event)).toEqual({ ok: true, value: { ...settled, id: event.id, createdAt: 1796850000 } });
+  for (const bad of [['for', 'trucks', 'maybe'], ['for', 'showers', 'yes']]) {
+    const t = buildClaimTemplate(claim, 1796850000, 'v2');
+    t.tags.push(bad);
+    expect(parseClaim(finalizeEvent(t, sk)).ok).toBe(false);
+  }
+});

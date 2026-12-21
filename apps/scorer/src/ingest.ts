@@ -1,5 +1,5 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
+  buildClaimTemplate, buildPointsTemplate, FACILITIES, PLEDGE_FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
   type ChargePoints, type Charger, type ChargerId, type Facilities, type Facility, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
@@ -264,11 +264,17 @@ export class Scorer {
   }
 
   /** Sats waiting at each station: open pledges, and what lists with automatic rewards offer now */
-  pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number; autoSats: number }> {
-    const pots = new Map([...this.pledges.pots(now)].map(([id, pot]) => [id, { ...pot, autoSats: 0 }]));
+  pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number; autoSats: number; truckSats: number }> {
+    const pots = new Map([...this.pledges.pots(now)].map(([id, pot]) => [id, { ...pot, autoSats: 0, truckSats: 0 }]));
+    const empty = { sats: 0, verifiedSats: 0, count: 0, autoSats: 0, truckSats: 0 };
     for (const [id, autoSats] of this.bounties.offeredEverywhere(now, (station) => this.lastPrice(station)?.at ?? null)) {
       if (this.#isGone(id)) continue;
-      pots.set(id, { ...(pots.get(id) ?? { sats: 0, verifiedSats: 0, count: 0 }), autoSats });
+      pots.set(id, { ...(pots.get(id) ?? empty), autoSats });
+    }
+    // Pledges for whoever settles whether semis can fill up. Kept apart: no price wins them.
+    for (const [id, { sats }] of this.pledges.settlePots('trucks', now)) {
+      if (this.#isGone(id)) continue;
+      pots.set(id, { ...(pots.get(id) ?? empty), truckSats: sats });
     }
     return pots;
   }
@@ -399,7 +405,7 @@ export class Scorer {
     }
     if (event.kind === KIND_STATION_NAME) return badClock ? { outcome: 'dropped_clock' } : this.#name(event);
     if (event.kind === KIND_CHARGE_REPORT) return badClock ? { outcome: 'dropped_clock' } : this.#charge(event);
-    if (event.kind === KIND_FACILITIES) return { outcome: badClock ? 'dropped_clock' : this.#keepFacilities(event) ? 'processed' : 'invalid' };
+    if (event.kind === KIND_FACILITIES) return badClock ? { outcome: 'dropped_clock' } : this.#keepFacilities(event);
     const parsed = parseReport(event);
     if (!parsed.ok || this.#isGone(parsed.value.stationId)) return { outcome: 'invalid' };
     if (badClock) return { outcome: 'dropped_clock' };
@@ -428,16 +434,28 @@ export class Scorer {
     return { outcome: 'processed', createdAt: named.createdAt, awards };
   }
 
-  /** Take in what someone says a station has. False when it cannot be used. */
-  #keepFacilities(event: Event): boolean {
+  /**
+   * Take in what someone says a station has. An answer that settles a question that pledges are for, by being the second
+   * to agree, wins them.
+   */
+  #keepFacilities(event: Event): Ingested {
     const parsed = parseFacilities(event);
-    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey || this.#isGone(parsed.value.stationId)) return false;
+    if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey || this.#isGone(parsed.value.stationId)) return { outcome: 'invalid' };
     const report = this.#here(parsed.value);
-    if (!this.#deps.ctx.stations.has(report.stationId)) return false;
+    if (!this.#deps.ctx.stations.has(report.stationId)) return { outcome: 'invalid' };
+    const before = stationFacilities(this.#state, report.stationId).confirmed;
     const state = applyFacilities(this.#state, report);
-    this.facilityReports.add({ ...report, pubkey: this.currentKey(report.pubkey) }, event);
+    const after = stationFacilities(state, report.stationId).confirmed;
+    const answer = { ...report, pubkey: this.currentKey(report.pubkey) };
+    const claims = this.#deps.db.transaction(() => {
+      this.facilityReports.add(answer, event);
+      return PLEDGE_FACILITIES.flatMap((facility) => {
+        const has = after[facility];
+        return before[facility] === undefined && has !== undefined && report.facilities[facility] === has ? this.pledges.claimSettled(answer, facility, has) : [];
+      });
+    })();
     this.#state = state;
-    return true;
+    return { outcome: 'processed', createdAt: report.createdAt, claims };
   }
 
   /** Take in what charging costs at a charger. */

@@ -170,6 +170,11 @@ export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
   return request(`/v1/reporters/${pubkey}`);
 }
 
+/** Stations in a box that may be truck stops and still need a driver to say whether semis can fill up, most likely first */
+export function getTruckQuestions(bbox: Bbox): Promise<Cached<StationView[]>> {
+  return request(`/v1/truck-questions?bbox=${widen(bbox)}`);
+}
+
 /** Every station with sats waiting, wherever it is, verified sats first. */
 export function getBounties(): Promise<Cached<StationView[]>> {
   return request('/v1/bounties');

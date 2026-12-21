@@ -222,6 +222,8 @@ in
           MESSAGE_TO_PATH = "${state}/openfumes-access-requests/message-to.jsonl";
           CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
           CHAIN_STOPS_PATH = "${cfg.package}/data/chain-stops.ndjson";
+          # Stations that may be truck stops, to ask drivers about (docs/truck-stops.md)
+          TRUCK_QUESTIONS_PATH = "${cfg.package}/data/truck-questions.ndjson";
           HOST = "127.0.0.1";
           PORT = "4180";
           # Used only until ORS_API_KEY is there. Nothing answers, so routes fail and everything else works.

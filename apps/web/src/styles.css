@@ -267,6 +267,11 @@ input[type='checkbox'] { width: 1.25rem; height: 1.25rem; margin: 0; accent-colo
 .unconfirmed-label { font-weight: 600; color: var(--aging); }
 .facts .line { display: block; }
 .facts-editor fieldset { display: grid; gap: 0.5rem; }
+.truck-question { display: grid; gap: 0.75rem; justify-items: start; padding: 1rem; border: 2px solid var(--best); border-radius: 12px; }
+.truck-question h3 { font-size: 1.0625rem; }
+.truck-question .actions { justify-self: stretch; }
+.truck-questions { display: grid; gap: 0.25rem; padding: 0; list-style: none; }
+.truck-questions button { color: inherit; font-weight: 700; text-decoration: underline; }
 .facts-editor legend { margin-bottom: 0.5rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
 .tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 0.375rem; min-height: 5.25rem; padding: 0.5rem 0.25rem; text-align: center; color: var(--quiet); background: var(--ground); border: 2px solid var(--line); border-radius: 10px; }

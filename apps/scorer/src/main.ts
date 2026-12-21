@@ -19,6 +19,7 @@ import { makePublisher } from './publish.js';
 import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
 import { orsRouter, osrmRouter, rememberRoutes } from './router.js';
 import { loadChargers, loadStations, moveStations, renamesOf, withChainStops } from './stations.js';
+import { loadTruckQuestions } from './truckQuestions.js';
 import { subscribe } from './subscribe.js';
 
 const REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -37,6 +38,7 @@ const db = openDb(config.dbPath);
 saveSeedIfEmpty(db);
 const renamed = renamesOf(stations);
 moveStations(db, renamed);
+const truckQuestions = loadTruckQuestions(config.truckQuestionsPath, renamed);
 
 async function refreshReferences(apiKey: string): Promise<void> {
   try {
@@ -111,9 +113,9 @@ const diskFree = () => {
   return bavail / blocks;
 };
 const access = new Access({ approvedPath: config.approvedPath, requestsPath: config.accessRequestsPath, now });
-const api = buildApi({ scorer, db, mirror, stations, chargers, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }), access, messageTo: new MessageTo({ path: config.messageToPath, now }) });
+const api = buildApi({ scorer, db, mirror, stations, chargers, truckQuestions, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }), access, messageTo: new MessageTo({ path: config.messageToPath, now }) });
 const address = await api.listen({ host: config.host, port: config.port });
-console.log(`Scorer ${scorerPubkey} with ${stations.size} stations and ${chargers.size} chargers on ${address}`);
+console.log(`Scorer ${scorerPubkey} with ${stations.size} stations, ${chargers.size} chargers and ${truckQuestions.size} possible truck stops on ${address}`);
 
 function chunks<T>(list: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));

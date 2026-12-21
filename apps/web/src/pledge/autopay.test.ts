@@ -1,4 +1,4 @@
-import { bountyListAddress, buildBountyListTemplate, buildPledgeTemplate, buildReportTemplate } from '@openfumes/protocol';
+import { bountyListAddress, buildBountyListTemplate, buildFacilitiesTemplate, buildPledgeTemplate, buildReportTemplate } from '@openfumes/protocol';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { clear } from 'idb-keyval';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
@@ -65,7 +65,7 @@ test.each<[string, () => [ClaimView, ReturnType<typeof deps>]]>([
   ['names another pledge than the relay gives', () => { const o = owed(); return [{ ...o.claim, pledgeId: 'b'.repeat(64) }, deps(o)]; }],
   ['names a pledge nobody has', () => { const o = owed(); return [o.claim, deps(o, { findEvents: async () => [o.report] })]; }],
   ['pays someone other than who reported', () => { const o = owed(); return [{ ...o.claim, reporter: 'd'.repeat(64) }, deps(o)]; }],
-  ['gives another price than was reported', () => { const o = owed(); return [{ ...o.claim, price: { ...o.claim.price, mills: 2999 } }, deps(o)]; }],
+  ['gives another price than was reported', () => { const o = owed(); return [{ ...o.claim, price: { ...o.claim.price!, mills: 2999 } }, deps(o)]; }],
   ['names a report nobody has', () => { const o = owed(); return [o.claim, deps(o, { findEvents: async () => [o.pledge] })]; }],
   ['comes while the relay is down', () => { const o = owed(); return [o.claim, deps(o, { findEvents: async () => { throw new Error('down'); } })]; }],
 ])('asks the person when a claim %s', async (_name, make) => {
@@ -131,4 +131,31 @@ test("this browser keeps to the list's monthly cap by its own count", async () =
   expect(await autoPay(b.claim, DEFAULT_RULE, b.deps)).toBe('paid');
   expect(await autoPay(c.claim, DEFAULT_RULE, c.deps)).toBeNull();
   expect(c.deps.pay).not.toHaveBeenCalled();
+});
+
+function owedAnswer(has = true, answerHas = has) {
+  const pledge = finalizeEvent(buildPledgeTemplate({
+    stationId: 'osm:node/1', lat: 38.5, lon: -89.8, scorer: 'f'.repeat(64), fuel: null, facility: 'trucks', sats: 300, createdAt: NOW - 100 - Math.floor(Math.random() * 1e6), expiresAt: NOW + 1000,
+  }), me);
+  const answer = finalizeEvent(buildFacilitiesTemplate({ stationId: 'osm:node/1', lat: 38.5, lon: -89.8, facilities: { trucks: answerHas }, forOsm: true, createdAt: NOW }), reporter);
+  const claim: ClaimView = {
+    id: 'a'.repeat(64), createdAt: NOW, pledgeId: pledge.id, reportId: answer.id, pledger: getPublicKey(me), reporter: getPublicKey(reporter),
+    stationId: 'osm:node/1', sats: 300, stationName: 'Marathon', settled: { facility: 'trucks', has }, confirmed: true,
+    confirmedByEstablished: true, reporterPoints: 0, reporterEstablished: true, status: 'unpaid', paidAt: null,
+  };
+  return { pledge, report: answer, claim };
+}
+
+test('pays a pledge for an answer when the signed answer says what the claim settled', async () => {
+  const o = owedAnswer();
+  const d = deps(o);
+  expect(await autoPay(o.claim, ALLOW, d)).toBe('paid');
+  const wrong = owedAnswer(true, false); // the claim says yes, the answer says no
+  const dw = deps(wrong);
+  expect(await autoPay(wrong.claim, ALLOW, dw)).toBeNull();
+  expect(dw.pay).not.toHaveBeenCalled();
+  // A price report cannot stand in for the answer
+  const price = owed();
+  const dp = deps({ ...o, report: price.report });
+  expect(await autoPay({ ...o.claim, pledgeId: o.pledge.id, reportId: price.report.id }, ALLOW, dp)).toBeNull();
 });

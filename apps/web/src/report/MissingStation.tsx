@@ -10,7 +10,17 @@ export function noteUrl(at: LonLat | null): string {
   return at ? `https://www.openstreetmap.org/note/new#map=19/${at[1].toFixed(5)}/${at[0].toFixed(5)}` : 'https://www.openstreetmap.org/note/new';
 }
 
+/** What a note about a missing truck stop should say, for the driver to fill in and paste */
+export const TRUCK_NOTE = [
+  'Truck stop not on the map. Name on the sign: [name].',
+  'Semi trucks can fill up here (diesel lanes for trucks).',
+  'Also here, if any: truck parking, showers, CAT scale, DEF at the pump.',
+  'Sent from OpenFumes (#OpenFumes).',
+].join(' ');
+
 interface Props {
+  /** For a truck stop: the note asks what truck drivers need, and the stations nearby open to be answered about */
+  trucks?: boolean;
   /** The station turned out to be one the map has */
   onPick: (station: StationView) => void;
   onClose: () => void;
@@ -22,8 +32,9 @@ type Step = { step: 'locating' } | { step: 'nearby'; at: LonLat; stations: { sta
  * A station the map does not have. The stations come from OpenStreetMap, so that is where it is added: the driver leaves a
  * note there, a local mapper checks it, and the nightly update brings it here. First the ones it could be are offered.
  */
-export function MissingStation({ onPick, onClose }: Props) {
+export function MissingStation({ trucks = false, onPick, onClose }: Props) {
   const [state, setState] = useState<Step>({ step: 'locating' });
+  const [copied, setCopied] = useState<boolean | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -41,7 +52,7 @@ export function MissingStation({ onPick, onClose }: Props) {
   if (state.step === 'nearby') {
     return (
       <div className="stack">
-        <p>The map has these right around you. Is it one of them?</p>
+        <p>{trucks ? 'The map has these right around you. If it is one of them, open it and say whether semis can fill up there.' : 'The map has these right around you. Is it one of them?'}</p>
         <ul className="picker">
           {state.stations.map(({ station, awayM }) => (
             <li key={station.id}>
@@ -53,6 +64,32 @@ export function MissingStation({ onPick, onClose }: Props) {
           ))}
         </ul>
         <button type="button" className="button secondary" onClick={() => setState({ step: 'tell', at: state.at })}>No, it is not on the list</button>
+      </div>
+    );
+  }
+  if (trucks) {
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(TRUCK_NOTE);
+        setCopied(true);
+      } catch {
+        setCopied(false);
+      }
+    };
+    return (
+      <div className="stack">
+        <p>
+          The stations here come from OpenStreetMap, the free map that anyone can edit. To add a truck stop, leave a note
+          there: put the pin on the truck pumps and say what the sign says and what is there for trucks. A local mapper checks
+          it and adds it, and it shows up here the day after. You do not need an account.
+        </p>
+        <p>You can start from this, and change the parts in brackets:</p>
+        <blockquote className="muted">{TRUCK_NOTE}</blockquote>
+        <button type="button" className="button secondary" onClick={() => void copy()}>Copy this text</button>
+        {copied !== null && <p role="status">{copied ? 'Copied. Paste it into the note.' : 'This browser would not copy it. Select the text above and copy it by hand.'}</p>}
+        <a className="button" href={noteUrl(state.at)} target="_blank" rel="noopener noreferrer">Leave a note on OpenStreetMap</a>
+        <p className="muted">{state.at ? 'The map opens where you are now.' : 'Your location is not available, so find the truck stop on the map there.'}</p>
+        <button type="button" className="button secondary" onClick={onClose}>Close</button>
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import { monthStart, parseBountyList, parsePledge, parseReport } from '@openfumes/protocol';
+import { monthStart, parseBountyList, parseFacilities, parsePledge, parseReport } from '@openfumes/protocol';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { AUTOPAY_DAILY_SATS } from '@openfumes/scoring';
 import { get, set } from 'idb-keyval';
@@ -77,7 +77,7 @@ export async function autoPay(claim: ClaimView, rule: AutoPayRule, deps: AutoPay
 }
 
 /**
- * Whether a claim is what this person promised, to someone who reported that price, going by the pledge and the report
+ * Whether a claim is what this person promised, to someone who reported that price or gave that answer, going by the pledge and the report
  * as they were signed and not by the server's word. Someone who has since moved to another key is left to the person.
  */
 async function isOwed(claim: ClaimView, deps: AutoPayDeps): Promise<boolean> {
@@ -86,10 +86,22 @@ async function isOwed(claim: ClaimView, deps: AutoPayDeps): Promise<boolean> {
     const signed = (id: string) => events.find((e) => e.id === id);
     const [pledgeEvent, reportEvent] = [signed(claim.pledgeId), signed(claim.reportId)];
     if (!pledgeEvent || !reportEvent) return false;
-    const [pledge, report] = [parsePledge(pledgeEvent), parseReport(reportEvent)]; // these also check the signatures
-    if (!pledge.ok || !report.ok) return false;
-    const { pubkey, sats, stationId, fuel, createdAt, expiresAt } = pledge.value;
+    const pledge = parsePledge(pledgeEvent); // this also checks the signature
+    if (!pledge.ok) return false;
+    const { pubkey, sats, stationId, fuel, facility, createdAt, expiresAt } = pledge.value;
+    if (!(await deps.ownKeys()).has(pubkey) || sats !== claim.sats || stationId !== claim.stationId) return false;
+    if (facility !== undefined || claim.settled) {
+      // Won by settling a question: the answer is the reporter's, at this station, in the pledge's lifetime, and says what
+      // the claim says it settled.
+      const answer = parseFacilities(reportEvent);
+      const { settled } = claim;
+      if (!answer.ok || facility === undefined || settled?.facility !== facility) return false;
+      return answer.value.pubkey === claim.reporter && answer.value.stationId === stationId &&
+        answer.value.createdAt > createdAt && answer.value.createdAt < expiresAt && answer.value.facilities[facility] === settled.has;
+    }
+    const report = parseReport(reportEvent);
     const { price } = claim;
+    if (!report.ok || !price) return false;
     return (await deps.ownKeys()).has(pubkey) && sats === claim.sats && stationId === claim.stationId && (fuel === null || fuel === price.fuel) &&
       report.value.pubkey === claim.reporter && report.value.stationId === stationId &&
       report.value.observedAt > createdAt && report.value.createdAt < expiresAt &&
@@ -156,6 +168,7 @@ async function rewardCap(claim: ClaimView, deps: AutoPayDeps): Promise<number | 
     if (!list.ok || !report.ok) return null;
     const keys = await deps.ownKeys();
     const { price } = claim;
+    if (!price) return null;
     const owed = keys.has(list.value.pubkey) && !keys.has(claim.reporter) && list.value.stations.includes(claim.stationId) &&
       claim.sats <= list.value.maxSats && report.value.pubkey === claim.reporter && report.value.stationId === claim.stationId &&
       report.value.prices.some((p) => p.fuel === price.fuel && p.payment === price.payment && p.mills === price.mills);

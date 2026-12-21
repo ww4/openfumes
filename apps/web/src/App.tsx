@@ -1,8 +1,8 @@
-import { FUELS, type Facilities, type Fuel, type NameEvidence } from '@openfumes/protocol';
+import { FUELS, type Facilities, type Fuel, type NameEvidence, type PledgeFacility } from '@openfumes/protocol';
 import { stockUp } from './anonymous/passes.js';
 import type { ActivityView, ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { answerWith, ApiError, getActivity, getBounties, getChargers, getReporter, getStations, type Cached } from './api/client.js';
+import { answerWith, ApiError, getActivity, getBounties, getChargers, getReporter, getStations, getTruckQuestions, type Cached } from './api/client.js';
 import { findAddress } from './api/geocode.js';
 import { config } from './config.js';
 import { checkLogin, onLoginEnded, signInAgain } from './api/session.js';
@@ -23,6 +23,7 @@ import { ActivityNote } from './map/ActivityNote.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
 import { StationSheet } from './map/StationSheet.js';
+import { TruckQuestion } from './map/TruckQuestion.js';
 import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
 import { publish } from './outbox/publish.js';
 import { ClaimPrompt } from './pledge/ClaimPrompt.js';
@@ -76,9 +77,10 @@ const BOUNTY_NEAR_M = 80_000;
 
 /** What the panel shows on top of the current tab */
 type Open =
-  | { kind: 'station' | 'pledge' | 'watch'; station: StationView }
+  | { kind: 'station' | 'watch'; station: StationView }
+  | { kind: 'pledge'; station: StationView; forTrucks?: boolean }
   | { kind: 'report'; station: StationView; scanned?: Scanned | null; found?: Found }
-  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing' } | { kind: 'join' } | { kind: 'welcome' } | null;
+  | { kind: 'charger' | 'charge'; charger: ChargerView } | { kind: 'pick'; manual?: true } | { kind: 'missing'; trucks?: boolean } | { kind: 'join' } | { kind: 'welcome' } | null;
 
 /**
  * The app. As a `preview`, on the splash page for people without an account: the map and the list, with truck and
@@ -285,7 +287,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     return identity ? send(identity) : { left: 1 };
   }
 
-  async function pledge(station: StationView, terms: { fuel: Fuel | null; sats: number; days: number }) {
+  async function pledge(station: StationView, terms: { fuel: Fuel | null; facility: PledgeFacility | null; sats: number; days: number }) {
     if (!identity) throw new Error('No key yet');
     await publishPledge(identity, { stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon, ...terms }, unixNow);
     setTimeout(() => {
@@ -410,7 +412,14 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
           </select>
         </label>
       </header>
-        {trucks && !electric && <TruckBanner onOff={() => chooseTrucks(false)} />}
+        {trucks && !electric && (
+          <TruckBanner
+            onOff={() => chooseTrucks(false)}
+            findQuestions={async () => (view.current ? (await getTruckQuestions(view.current)).data : [])}
+            onOpen={showStation}
+            onMissing={() => setOpen({ kind: 'missing', trucks: true })}
+          />
+        )}
         {showBounties && <BountyBanner onOff={() => chooseBounties(false)} />}
       </div>
 
@@ -490,6 +499,15 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onClose={() => setOpen(null)}
             facts={mine === null || held !== null ? undefined : (done, confirm) => <FacilitiesForm key={open.station.id} station={refreshed(open.station)} mine={mine} trucks={trucks || confirm} confirmTrucks={confirm} onSend={(answers) => reportFacilities(open.station, answers)} onDone={done} />}
           >
+            {held === null && mine !== null && (refreshed(open.station).truckQuestion || refreshed(open.station).truckSats !== undefined) && (
+              <TruckQuestion
+                key={open.station.id}
+                station={refreshed(open.station)}
+                answered={(refreshed(open.station).facilitySuggestions ?? []).some((s) => s.facility === 'trucks' && mine.has(s.by))}
+                onAnswer={(has) => reportFacilities(open.station, { trucks: has })}
+                onPledge={() => setOpen({ kind: 'pledge', station: open.station, forTrucks: true })}
+              />
+            )}
             {held === null && askName(refreshed(open.station))}
           </StationSheet>
         )}
@@ -528,7 +546,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <PledgeForm fuel={fuel} onSubmit={(terms) => pledge(open.station, terms)} onClose={() => showStation(open.station)} />
+            <PledgeForm fuel={fuel} forTrucks={open.forTrucks ?? false} onSubmit={(terms) => pledge(open.station, terms)} onClose={() => showStation(open.station)} />
           </section>
         )}
         {open?.kind === 'watch' && (
@@ -556,10 +574,10 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         {open?.kind === 'missing' && (
           <section className="stack">
             <header className="sheet-header">
-              <h2>A station not on the map</h2>
+              <h2>{open.trucks ? 'A truck stop not on the map' : 'A station not on the map'}</h2>
               <button type="button" className="link" onClick={() => setOpen(null)}>Cancel</button>
             </header>
-            <MissingStation onPick={(station) => setOpen({ kind: 'report', station })} onClose={() => setOpen(null)} />
+            <MissingStation trucks={open.trucks ?? false} onPick={(station) => setOpen(open.trucks ? { kind: 'station', station } : { kind: 'report', station })} onClose={() => setOpen(null)} />
           </section>
         )}
 

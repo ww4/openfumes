@@ -45,3 +45,10 @@ test('when the outcome is unknown it asks, and never offers to simply pay again'
   await user.click(screen.getByRole('button', { name: 'It was paid' }));
   expect(onResolve).toHaveBeenCalledExactlyOnceWith(true);
 });
+
+test('a claim won by an answer says what the driver settled, not a price', () => {
+  const { price: _, ...rest } = claim;
+  render(<ClaimPrompt claim={{ ...rest, settled: { facility: 'trucks', has: true }, confirmed: true }} outcome={null} walletConnected onPay={async () => {}} onResolve={async () => {}} onConnect={() => {}} />);
+  expect(document.body.textContent).toMatch(/second driver to say that semi trucks can fill up at Marathon, which\s+settled it/);
+  expect(document.body.textContent).not.toMatch(/\$/);
+});

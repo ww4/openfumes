@@ -43,10 +43,17 @@ export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve,
     <section className="claim" aria-label={`Claim for ${sats}`}>
       <p><strong>Pay {sats} to <Person pubkey={claim.reporter} /></strong></p>
       {claim.list && <p className="muted">A reward from one of your watch lists.</p>}
-      <p>
-        They reported {fuelWord(claim.price.fuel)} at <Price mills={claim.price.mills} /> at {claim.stationName}.{' '}
-        {claim.confirmed ? 'A second person reported the same price.' : 'Nobody else has confirmed it yet.'}
-      </p>
+      {claim.price ? (
+        <p>
+          They reported {fuelWord(claim.price.fuel)} at <Price mills={claim.price.mills} /> at {claim.stationName}.{' '}
+          {claim.confirmed ? 'A second person reported the same price.' : 'Nobody else has confirmed it yet.'}
+        </p>
+      ) : claim.settled && (
+        <p>
+          They were the second driver to say that semi trucks {claim.settled.has ? 'can' : 'cannot'} fill up at {claim.stationName}, which
+          settled it.
+        </p>
+      )}
       {claim.status === 'lapsed' && <p className="muted">This is more than 14 days old and counts as unpaid on your record until you pay it.</p>}
 
       {outcome === 'check_wallet' || outcome === 'other_device' ? (

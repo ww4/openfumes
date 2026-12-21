@@ -74,3 +74,23 @@ test('a deletion lists the events it names', () => {
   const event = finalizeEvent({ kind: 5, created_at: 1, content: '', tags: [['e', ids[0]!], ['k', '3662'], ['e', ids[1]!], ['e', 'junk']] }, sk);
   expect(parseDeletion(event)).toEqual({ ok: true, value: { pubkey: getPublicKey(sk), ids } });
 });
+
+test('a pledge for settling whether semis can fill up carries a for tag and no fuel', () => {
+  const template = buildPledgeTemplate({ ...input, fuel: null, facility: 'trucks', stationName: 'Corner Market' });
+  expect(template.tags).toContainEqual(['for', 'trucks']);
+  expect(template.tags.some((t) => t[0] === 'fuel')).toBe(false);
+  expect(template.tags.at(-1)).toEqual(['alt', '500 sats for the driver who settles whether semi trucks can fill up at Corner Market']);
+  expect(parsePledge(finalizeEvent(template, sk))).toMatchObject({ ok: true, value: { fuel: null, facility: 'trucks' } });
+  expect(parsePledge(finalizeEvent(buildPledgeTemplate(input), sk))).toMatchObject({ ok: true, value: { fuel: 'diesel' } });
+  expect('facility' in (parsePledge(finalizeEvent(buildPledgeTemplate(input), sk)) as { value: object }).value).toBe(false);
+  expect(() => buildPledgeTemplate({ ...input, facility: 'trucks' })).toThrow();
+});
+
+test.each<[string, string[][]]>([
+  ['an unknown thing to settle', [['for', 'showers']]],
+  ['both a fuel and a thing to settle', [['fuel', 'diesel'], ['for', 'trucks']]],
+])('rejects a pledge with %s', (_name, extra) => {
+  const t = buildPledgeTemplate({ ...input, fuel: null });
+  t.tags.push(...extra);
+  expect(parsePledge(finalizeEvent(t, sk)).ok).toBe(false);
+});

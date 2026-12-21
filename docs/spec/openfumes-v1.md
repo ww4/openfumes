@@ -263,7 +263,7 @@ Signed by the pledger. `content` may hold a short note.
 }
 ```
 
-`fuel` is optional; without it any fuel wins, but not DEF, kerosene or propane. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
+`fuel` is optional; without it any fuel wins, but not DEF, kerosene or propane. In place of `fuel`, a pledge may carry `["for", "trucks"]`: it is then for the driver who settles whether semi trucks can fill up at the station, and no price wins it. Facility answers (kind 3667) settle it once two drivers agree, as they settle anything else there; the answer that makes it settled, by the second driver to agree, wins, whether it says yes or no. The pledger's own answer wins nothing. A pledge with both `fuel` and `for` is malformed. `amount` is whole sats. The one `p` tag is required. It names the scorer that may say who won, whose key `GET /v1/scorer` gives. Reports are shared between servers, and without this each server that saw the pledge would pick a winner of its own. A relay refuses a pledge that names another scorer than its own.
 
 ### Kind 3663: claim
 
@@ -286,7 +286,7 @@ Signed by the scorer, one per pledge won.
 }
 ```
 
-`created_at` is that of the winning report, so publishing a claim again produces the same event id. Reports signed by the scorer key win nothing.
+`created_at` is that of the winning report, so publishing a claim again produces the same event id. A claim won by settling a question has `["for", "trucks", "yes" | "no"]`, and its `report` tag names the facility answer (kind 3667) that settled it. Before paying such a claim by itself, the pledger's app checks that the signed answer is the reporter's, at that station, in the pledge's lifetime, and says what the `for` tag says. Reports signed by the scorer key win nothing.
 
 The zap request for a claim carries `["e", "<claim event id>"]`, `["p", "<reporter pubkey>"]`, `["k", "3663"]` and `["q", "<pledge event id>"]`, and its amount equals the claim's. A claim is paid when the scorer sees a valid zap receipt (kind 9735) that references it. The pledger's app passes the receipt on to the project's relay, because the reporter's wallet service may not be able to reach it.
 

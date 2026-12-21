@@ -1,4 +1,4 @@
-import type { BountyList, Claim, Pledge, PriceLine, Report } from '@openfumes/protocol';
+import type { BountyList, Claim, FacilityReport, Pledge, PledgeFacility, PriceLine, Report } from '@openfumes/protocol';
 import { BOUNTY_LIST_MAX_STATIONS, BOUNTY_MAX_AFTER_S, BOUNTY_MAX_CAP_SATS, BOUNTY_MAX_SATS, BOUNTY_MIN_AFTER_S, PLEDGE_MAX_SATS, PLEDGE_MAX_TTL_S, PLEDGE_MIN_SATS } from './constants.js';
 import type { ScoringContext } from './types.js';
 
@@ -27,6 +27,8 @@ export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine
   return open
     .filter(
       (p) =>
+        // A pledge for settling a question is won by an answer, never by a price.
+        p.facility === undefined &&
         p.stationId === report.stationId &&
         p.pubkey !== report.pubkey &&
         report.observedAt > p.createdAt &&
@@ -37,6 +39,21 @@ export function matchPledges(open: Pledge[], report: Report, accepted: PriceLine
     )
     .map((p) => ({
       pledgeId: p.id, reportId: report.id, pledger: p.pubkey, reporter: report.pubkey, stationId: p.stationId, sats: p.sats,
+    }));
+}
+
+/**
+ * A claim for each open pledge for a question about a station that an answer (kind 3667) has just settled. The answer
+ * that tips it is the second driver to agree, and that driver wins, whichever way it was settled: a "no" is worth as much
+ * as a "yes", and paying for either gives nobody a reason to say one over the other. The pledger cannot win their own
+ * pledge, and the answer must come in the pledge's lifetime.
+ */
+export function matchSettled(open: Pledge[], answer: FacilityReport, facility: PledgeFacility, has: boolean): Claim[] {
+  return open
+    .filter((p) => p.facility === facility && p.stationId === answer.stationId && p.pubkey !== answer.pubkey && answer.createdAt > p.createdAt && answer.createdAt < p.expiresAt)
+    .map((p) => ({
+      pledgeId: p.id, reportId: answer.id, pledger: p.pubkey, reporter: answer.pubkey, stationId: p.stationId, sats: p.sats,
+      settled: { facility, has },
     }));
 }
 

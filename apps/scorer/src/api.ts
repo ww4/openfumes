@@ -1,7 +1,7 @@
 import { MessageTo, MessageToRefused } from './messageTo.js';
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
-import { FACILITIES, FUELS, isFacility, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
+import { FACILITIES, FUELS, isFacility, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
 import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -16,6 +16,7 @@ import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
 import { Access, AccessRefused, type AccessAsk } from './access.js';
+import type { TruckQuestion } from './truckQuestions.js';
 import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
@@ -45,6 +46,8 @@ export interface ApiDeps {
   messageTo?: MessageTo;
   /** Who may send, while the server is in beta. Left out, anyone may. */
   access?: Access;
+  /** Stations that may be truck stops, to ask drivers about */
+  truckQuestions?: ReadonlyMap<StationId, TruckQuestion>;
 }
 
 const lonLat = {
@@ -55,6 +58,9 @@ const lonLat = {
 };
 
 /** The HTTP API. Apart from handing out passes, it only reads. */
+/** Enough to fill the list under the truck mode banner */
+const MAX_TRUCK_QUESTIONS = 20;
+
 export function buildApi(deps: ApiDeps): FastifyInstance {
   const { scorer, db, reference, now } = deps;
   // A station that is gone stays in the list, for what was said about it, but is not shown.
@@ -121,7 +127,21 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       ...(trucksFrom && { trucksFrom }), ...(chain && { chain: { name: chain.chain, ...(chain.url && { url: chain.url }) } }),
       ...(id.startsWith('atp:') && trucksFrom !== 'drivers' && { unconfirmed: true as const }),
     };
-    return { id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate, potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}) };
+    const question = truckQuestionAt(station, facilities);
+    return {
+      id, name: name ?? station.name, nameSource: source, nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate,
+      potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}),
+      ...(question && { truckQuestion: { sources: question.sources } }), ...(pot?.truckSats ? { truckSats: pot.truckSats } : {}),
+    };
+  }
+
+  /**
+   * Whether to ask drivers if semis can fill up at a station: when a sign says it may be a truck stop, or someone pledged
+   * sats for an answer, and nobody has said yet, neither OpenStreetMap nor two drivers who agree.
+   */
+  function truckQuestionAt(station: Station, facilities: Facilities): TruckQuestion | null {
+    if (facilities.trucks !== undefined || station.gone !== undefined) return null;
+    return deps.truckQuestions?.get(station.id) ?? null;
   }
 
   /**
@@ -191,6 +211,18 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       found.sort((a, b) => rank.get(a)! - rank.get(b)!);
     }
     return reply.send(found.slice(0, MAX_STATIONS).map((s) => view(s, pots)));
+  });
+
+  // Stations in a box that may be truck stops and still need a driver's answer, most likely first.
+  api.get<{ Querystring: { bbox?: string } }>('/v1/truck-questions', (req, reply) => {
+    const box = parseBbox(req.query.bbox);
+    if (typeof box === 'string') return reply.code(400).send({ message: box });
+    const pots = scorer.pots(now());
+    const asked = index.within(box).flatMap((s) => {
+      const question = truckQuestionAt(s, scorer.facilities(s.id).facilities);
+      return question ? [{ s, rank: question.priority + Math.min(10, (pots.get(s.id)?.truckSats ?? 0) / 100) }] : [];
+    });
+    return reply.send(asked.sort((a, b) => b.rank - a.rank).slice(0, MAX_TRUCK_QUESTIONS).map(({ s }) => view(s, pots)));
   });
 
   // The stations on a watch list, wherever they are. Ids that are not known, or no longer, are left out.

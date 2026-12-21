@@ -9,6 +9,7 @@ vi.mock('../api/client.js', () => ({
     data: [
       { id: 'p1', sats: 21, fuel: 'regular', expiresAt: 1_800_000_000, station },
       { id: 'p2', sats: 50, fuel: null, expiresAt: 1_800_000_000, station: null },
+      { id: 'p3', sats: 300, fuel: null, facility: 'trucks', expiresAt: 1_800_000_000, station: { ...station, id: 'osm:node/2', name: 'Exit 12 Plaza' } },
     ],
   }),
 }));
@@ -19,4 +20,5 @@ test('each pledge names its station, and opens it', async () => {
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Shell on Main' }));
   expect(onShowStation).toHaveBeenCalledWith(station);
   expect(screen.getByText(/no longer on the map/)).toBeTruthy();
+  expect(document.body.textContent).toMatch(/300 sats for an answer on whether semis can fill up at/);
 });

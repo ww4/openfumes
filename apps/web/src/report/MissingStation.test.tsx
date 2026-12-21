@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MissingStation, noteUrl } from './MissingStation.js';
+import { MissingStation, noteUrl, TRUCK_NOTE } from './MissingStation.js';
 
 const station = (n: number, lat: number) => ({ id: `osm:node/${n}`, name: `Stop ${n}`, brand: null, lat, lon: -89.8, prices: [], estimate: {} });
 const here = (lat: number) => vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: (ok: PositionCallback) => ok({ coords: { latitude: lat, longitude: -89.8 } } as GeolocationPosition) } });
@@ -39,4 +39,18 @@ test('with nothing near, or no location, goes straight to OpenStreetMap', async 
   render(<MissingStation onPick={() => {}} onClose={() => {}} />);
   await screen.findByText(/find the station on the map there/);
   expect(link()).toBe('https://www.openstreetmap.org/note/new');
+});
+
+test('for a truck stop, offers a note to start from and a way to copy it', async () => {
+  vi.stubGlobal('fetch', async () => Response.json([]));
+  here(38.5);
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  render(<MissingStation trucks onPick={() => {}} onClose={() => {}} />);
+  await screen.findByRole('link', { name: 'Leave a note on OpenStreetMap' });
+  expect(screen.getByText(/put the pin on the truck pumps/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Copy this text' }));
+  expect(writeText).toHaveBeenCalledWith(TRUCK_NOTE);
+  expect(TRUCK_NOTE).toMatch(/Semi trucks can fill up here/);
+  expect(screen.getByRole('status').textContent).toMatch(/Copied/);
 });

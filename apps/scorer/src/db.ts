@@ -100,24 +100,7 @@ export function openDb(path: string): Db {
     );
     CREATE INDEX IF NOT EXISTS pledges_by_station ON pledges (status, station_id);
     CREATE INDEX IF NOT EXISTS pledges_by_pubkey ON pledges (pubkey);
-    CREATE TABLE IF NOT EXISTS claims (
-      seq INTEGER PRIMARY KEY AUTOINCREMENT,
-      id TEXT NOT NULL UNIQUE,
-      pledge_id TEXT NOT NULL UNIQUE REFERENCES pledges (id),
-      report_id TEXT NOT NULL REFERENCES reports (id),
-      pledger TEXT NOT NULL,
-      reporter TEXT NOT NULL,
-      station_id TEXT NOT NULL,
-      sats INTEGER NOT NULL,
-      created_at INTEGER NOT NULL,
-      -- The reported price that won, and whether a second key had already reported the same
-      fuel TEXT NOT NULL,
-      payment TEXT NOT NULL,
-      mills INTEGER NOT NULL,
-      confirmed INTEGER NOT NULL,
-      paid_at INTEGER,
-      receipt_id TEXT
-    );
+    CREATE TABLE IF NOT EXISTS claims (${CLAIMS_COLUMNS});
     CREATE INDEX IF NOT EXISTS claims_by_pledger ON claims (pledger);
     CREATE INDEX IF NOT EXISTS claims_by_reporter ON claims (reporter);
     -- Halves of account moves, waiting for or matched with the other half
@@ -191,5 +174,58 @@ export function openDb(path: string): Db {
   // A row for each automatic reward that was won, standing in for a pledge, names the list it came from.
   const pledgeColumns = db.pragma('table_info(pledges)') as { name: string }[];
   if (!pledgeColumns.some((c) => c.name === 'list')) db.exec('ALTER TABLE pledges ADD COLUMN list TEXT');
+  const pledgeColumnsNow = db.pragma('table_info(pledges)') as { name: string }[];
+  if (!pledgeColumnsNow.some((c) => c.name === 'facility')) db.exec('ALTER TABLE pledges ADD COLUMN facility TEXT');
+  claimsWithoutPriceOnly(db);
   return db;
+}
+
+/**
+ * Claims are won by a price report, or by an answer (kind 3667) that settles a question a pledge was for. An answer is
+ * not in the reports table and has no price, so report_id has no foreign key and the price columns may be empty.
+ */
+const CLAIMS_COLUMNS = `
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      pledge_id TEXT NOT NULL UNIQUE REFERENCES pledges (id),
+      -- A price report (reports.id), or the answer that settled a facility (facility_reports.id)
+      report_id TEXT NOT NULL,
+      pledger TEXT NOT NULL,
+      reporter TEXT NOT NULL,
+      station_id TEXT NOT NULL,
+      sats INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      -- The reported price that won, and whether a second key had already reported the same. Empty for a facility.
+      fuel TEXT,
+      payment TEXT,
+      mills INTEGER,
+      confirmed INTEGER NOT NULL,
+      paid_at INTEGER,
+      receipt_id TEXT,
+      -- For a pledge with a facility: which one was settled, and whether the station has it (1) or not (0)
+      settled TEXT,
+      settled_has INTEGER
+    `;
+
+/** Rebuild a claims table from before claims could be won by an answer, keeping every row and its seq. */
+function claimsWithoutPriceOnly(db: Db): void {
+  const columns = db.pragma('table_info(claims)') as { name: string }[];
+  if (columns.some((c) => c.name === 'settled')) return;
+  // The way SQLite's documentation gives for changing a table's constraints: foreign keys off, outside a transaction.
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`CREATE TABLE claims_new (${CLAIMS_COLUMNS})`);
+      db.exec(`INSERT INTO claims_new (seq, id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, fuel, payment, mills, confirmed, paid_at, receipt_id)
+        SELECT seq, id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, fuel, payment, mills, confirmed, paid_at, receipt_id FROM claims`);
+      db.exec('DROP TABLE claims');
+      db.exec('ALTER TABLE claims_new RENAME TO claims');
+      db.exec('CREATE INDEX IF NOT EXISTS claims_by_pledger ON claims (pledger)');
+      db.exec('CREATE INDEX IF NOT EXISTS claims_by_reporter ON claims (reporter)');
+      const broken = db.pragma('foreign_key_check') as unknown[];
+      if (broken.length > 0) throw new Error(`Rebuilding claims broke ${broken.length} references`);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
 }

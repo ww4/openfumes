@@ -1,5 +1,5 @@
-import { buildClaimTemplate, type Claim, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
-import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, isForEngines, judgePledge, matchPledges, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
+import { buildClaimTemplate, type Claim, type FacilityReport, isPledgeFacility, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type PledgeFacility, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
+import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, isForEngines, judgePledge, matchPledges, matchSettled, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
 import { getEventHash, type Event } from 'nostr-tools/pure';
 import type { BountyOffer } from './bountyLists.js';
 import type { Db } from './db.js';
@@ -12,6 +12,8 @@ const MAX_AWAITED = 200;
 const BLOCKED = '(SELECT id FROM blocked)';
 const COUNTS = `id NOT IN ${BLOCKED} AND pubkey NOT IN ${BLOCKED}`;
 const CLAIM_COUNTS = `reporter NOT IN ${BLOCKED} AND report_id NOT IN ${BLOCKED} AND pledge_id NOT IN ${BLOCKED}`;
+/** SQL for pledges for a price, which is every pledge without a facility */
+const FOR_PRICE = 'facility IS NULL';
 
 interface PledgeRow {
   id: string;
@@ -22,6 +24,7 @@ interface PledgeRow {
   created_at: number;
   expires_at: number;
   json: string;
+  facility: string | null;
 }
 
 interface ClaimRow {
@@ -33,10 +36,13 @@ interface ClaimRow {
   station_id: string;
   sats: number;
   created_at: number;
-  fuel: Fuel;
-  payment: Payment;
-  mills: number;
+  /** Null for a claim won by settling a facility */
+  fuel: Fuel | null;
+  payment: Payment | null;
+  mills: number | null;
   confirmed: number;
+  settled: string | null;
+  settled_has: number | null;
   paid_at: number | null;
   /** From pledges.list: the list with automatic rewards it came from, if it did */
   list: string | null;
@@ -75,8 +81,8 @@ export class PledgeBook {
     const p = { ...parsed.value, stationId: this.#renamed.get(parsed.value.stationId) ?? parsed.value.stationId };
     if (judgePledge(p, this.#ctx) || this.#ctx.stations.get(p.stationId)?.gone !== undefined) return false;
     this.#db
-      .prepare('INSERT INTO pledges (id, pubkey, station_id, fuel, sats, created_at, expires_at, status, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(p.id, pubkey, p.stationId, p.fuel, p.sats, p.createdAt, p.expiresAt, 'open', JSON.stringify(event));
+      .prepare('INSERT INTO pledges (id, pubkey, station_id, fuel, sats, created_at, expires_at, status, json, facility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(p.id, pubkey, p.stationId, p.fuel, p.sats, p.createdAt, p.expiresAt, 'open', JSON.stringify(event), p.facility ?? null);
     return true;
   }
 
@@ -94,7 +100,7 @@ export class PledgeBook {
    */
   claim(report: Report, accepted: PriceLine[], station: StationState | null, offers: BountyOffer[] = []): PublishedClaim[] {
     if (accepted.length === 0 || report.pubkey === this.#ctx.scorerPubkey) return [];
-    const open = this.#db.prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND ${COUNTS} ORDER BY seq`).all(report.stationId) as PledgeRow[];
+    const open = this.#db.prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND ${FOR_PRICE} AND ${COUNTS} ORDER BY seq`).all(report.stationId) as PledgeRow[];
     // Each reward won is stored as a pledge that was claimed at once, so that it is paid, counted and shown like one.
     const won = isForEngines(accepted) ? offers.filter((o) => o.owner !== report.pubkey) : [];
     const addWon = this.#db.prepare(
@@ -127,6 +133,28 @@ export class PledgeBook {
         id, claim.pledgeId, claim.reportId, claim.pledger, claim.reporter, claim.stationId, claim.sats, createdAt,
         line.fuel, line.payment, line.mills, confirmed ? 1 : 0,
       );
+      close.run(claim.pledgeId);
+      return { ...claim, id, createdAt };
+    });
+  }
+
+  /**
+   * Record the claims an answer wins by settling a question that open pledges are for. Call it in the transaction that
+   * stores the answer, when the answer has just made the facility confirmed one way or the other.
+   */
+  claimSettled(answer: FacilityReport, facility: PledgeFacility, has: boolean): PublishedClaim[] {
+    if (answer.pubkey === this.#ctx.scorerPubkey) return [];
+    const open = this.#db
+      .prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND facility = ? AND ${COUNTS} ORDER BY seq`)
+      .all(answer.stationId, facility) as PledgeRow[];
+    const insert = this.#db.prepare(
+      'INSERT INTO claims (id, pledge_id, report_id, pledger, reporter, station_id, sats, created_at, confirmed, settled, settled_has) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+    );
+    const close = this.#db.prepare("UPDATE pledges SET status = 'claimed' WHERE id = ?");
+    return matchSettled(open.map(toPledge), answer, facility, has).map((claim) => {
+      const createdAt = answer.createdAt;
+      const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, RULES_VERSION), pubkey: this.#ctx.scorerPubkey });
+      insert.run(id, claim.pledgeId, claim.reportId, claim.pledger, claim.reporter, claim.stationId, claim.sats, createdAt, facility, has ? 1 : 0);
       close.run(claim.pledgeId);
       return { ...claim, id, createdAt };
     });
@@ -171,8 +199,18 @@ export class PledgeBook {
     return this.#db.prepare(`SELECT ${isEstablishedSql('?')}`).pluck().get(pubkey) === 1;
   }
 
-  /** Whether someone established, other than the reporter, reported the price that won a claim. */
+  /** Whether someone established, other than the reporter, reported the price that won a claim, or gave the same answer. */
   #confirmedByEstablished(claim: ClaimRow): boolean {
+    if (claim.settled !== null) {
+      const agreed = this.#db
+        .prepare(`
+          SELECT DISTINCT pubkey, json FROM facility_reports
+          WHERE station_id = ? AND pubkey <> ? AND id <> ? AND id NOT IN ${BLOCKED} AND pubkey NOT IN ${BLOCKED}`)
+        .all(claim.station_id, claim.reporter, claim.report_id) as { pubkey: string; json: string }[];
+      const answer = claim.settled_has === 1 ? 'yes' : 'no';
+      return agreed.some(({ pubkey, json }) =>
+        (JSON.parse(json) as Event).tags.some((t) => t[0] === 'facility' && t[1] === claim.settled && t[2] === answer) && this.isEstablished(pubkey));
+    }
     const others = this.#db
       .prepare(`
         SELECT DISTINCT r.pubkey, r.json FROM awards a JOIN reports r ON r.id = a.report_id
@@ -182,7 +220,7 @@ export class PledgeBook {
     return others.some(({ pubkey, json }) => {
       const report = parseReport(JSON.parse(json) as Event);
       const line = report.ok ? report.value.prices.find((l) => l.fuel === claim.fuel && l.payment === claim.payment) : undefined;
-      return line !== undefined && sameMills(line.mills, claim.mills) && this.isEstablished(pubkey);
+      return line !== undefined && claim.mills !== null && sameMills(line.mills, claim.mills) && this.isEstablished(pubkey);
     });
   }
 
@@ -204,7 +242,7 @@ export class PledgeBook {
   pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number }> {
     const verified = this.verified(now);
     const rows = this.#db
-      .prepare(`SELECT station_id, pubkey, sats FROM pledges WHERE status = 'open' AND expires_at > ? AND ${COUNTS}`)
+      .prepare(`SELECT station_id, pubkey, sats FROM pledges WHERE status = 'open' AND expires_at > ? AND ${FOR_PRICE} AND ${COUNTS}`)
       .all(now) as { station_id: string; pubkey: string; sats: number }[];
     const pots = new Map<StationId, { sats: number; verifiedSats: number; count: number }>();
     for (const { station_id, pubkey, sats } of rows) {
@@ -217,6 +255,14 @@ export class PledgeBook {
     return pots;
   }
 
+  /** Sats in open pledges for settling a facility, by station. */
+  settlePots(facility: PledgeFacility, now: number): Map<StationId, { sats: number; count: number }> {
+    const rows = this.#db
+      .prepare(`SELECT station_id, coalesce(sum(sats), 0) AS sats, count(*) AS count FROM pledges WHERE status = 'open' AND expires_at > ? AND facility = ? AND ${COUNTS} GROUP BY station_id`)
+      .all(now, facility) as { station_id: string; sats: number; count: number }[];
+    return new Map(rows.map((r) => [r.station_id, { sats: r.sats, count: r.count }]));
+  }
+
   /** One person's open pledges, newest first. */
   openBy(pubkey: string, now: number): Pledge[] {
     const rows = this.#db
@@ -227,7 +273,7 @@ export class PledgeBook {
 
   openAt(stationId: StationId, now: number): Pledge[] {
     const rows = this.#db
-      .prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND expires_at > ? AND ${COUNTS} ORDER BY sats DESC, seq`)
+      .prepare(`SELECT * FROM pledges WHERE station_id = ? AND status = 'open' AND expires_at > ? AND ${FOR_PRICE} AND ${COUNTS} ORDER BY sats DESC, seq`)
       .all(stationId, now) as PledgeRow[];
     return rows.map(toPledge);
   }
@@ -254,7 +300,7 @@ export class PledgeBook {
     return rows.map((row) => ({
       ...toClaim(row),
       stationName: nameOf(row.station_id),
-      price: { fuel: row.fuel, payment: row.payment, mills: row.mills },
+      ...(row.fuel !== null && row.payment !== null && row.mills !== null ? { price: { fuel: row.fuel, payment: row.payment, mills: row.mills } } : {}),
       confirmed: row.confirmed === 1,
       confirmedByEstablished: row.paid_at === null && row.confirmed === 1 && this.#confirmedByEstablished(row),
       reporterPoints: points(row.reporter),
@@ -272,6 +318,7 @@ function toPledge(row: PledgeRow): Pledge {
   return {
     id: row.id, pubkey: row.pubkey, createdAt: row.created_at, stationId: row.station_id, fuel: row.fuel, sats: row.sats,
     expiresAt: row.expires_at, geohash: event.tags.find((t) => t[0] === 'g' && t[1]?.length === 6)?.[1] ?? '', scorer: tag('p'), note: event.content,
+    ...(isPledgeFacility(row.facility ?? undefined) ? { facility: row.facility as PledgeFacility } : {}),
   };
 }
 
@@ -279,6 +326,7 @@ function toClaim(row: ClaimRow): PublishedClaim {
   return {
     id: row.id, createdAt: row.created_at, pledgeId: row.pledge_id, reportId: row.report_id, pledger: row.pledger,
     reporter: row.reporter, stationId: row.station_id, sats: row.sats, ...(row.list ? { list: row.list } : {}),
+    ...(isPledgeFacility(row.settled ?? undefined) ? { settled: { facility: row.settled as PledgeFacility, has: row.settled_has === 1 } } : {}),
   };
 }
 

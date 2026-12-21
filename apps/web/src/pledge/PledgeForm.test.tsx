@@ -44,7 +44,7 @@ test('defaults to 7 days and the fuel chosen in the app', async () => {
   const { onSubmit, user } = setup();
   await user.type(screen.getByLabelText('Sats'), '500');
   await user.click(screen.getByRole('button', { name: 'Pledge' }));
-  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ fuel: 'diesel', sats: 500, days: 7 });
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ fuel: 'diesel', facility: null, sats: 500, days: 7 });
   expect(await screen.findByText(/^Pledged\./)).toBeTruthy();
 });
 
@@ -79,4 +79,21 @@ test('publishes one pledge event with the scorer, amount, fuel and expiry', asyn
 test('cancelling names the pledge', async () => {
   await cancelPledge(identity, 'a'.repeat(64), () => 5);
   expect(sent.events[0]).toMatchObject({ kind: 5, tags: [['e', 'a'.repeat(64)], ['k', '3662']] });
+});
+
+test('can pledge for whoever settles whether semis can fill up, and says what happens next', async () => {
+  const onSubmit = vi.fn(async () => {});
+  render(<PledgeForm fuel="diesel" forTrucks onSubmit={onSubmit} onClose={() => {}} />);
+  const user = userEvent.setup();
+  expect(screen.getByText(/the second one to agree, yes or no/)).toBeTruthy();
+  await user.type(screen.getByLabelText('Sats'), '300');
+  await user.click(screen.getByRole('button', { name: 'Pledge' }));
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ fuel: null, facility: 'trucks', sats: 300, days: 7 });
+  expect(await screen.findByText(/second driver agrees with the first/)).toBeTruthy();
+});
+
+test('a pledge for an answer goes out with a for tag and no fuel', async () => {
+  await publishPledge(identity, { ...station, fuel: null, facility: 'trucks', sats: 300, days: 7 }, () => 1000);
+  expect(sent.events[0]!.tags).toContainEqual(['for', 'trucks']);
+  expect(sent.events[0]!.tags.some((t) => t[0] === 'fuel')).toBe(false);
 });

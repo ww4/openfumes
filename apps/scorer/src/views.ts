@@ -82,6 +82,13 @@ export interface StationView {
   pledgeCount: number;
   /** Sats that lists with automatic rewards offer now for a price here. Left out when none do. */
   autoSats?: number;
+  /**
+   * When signs on the map say this may be a truck stop but neither OpenStreetMap nor drivers have said whether semis can
+   * fill up here: what the signs are, for asking drivers nearby. Left out otherwise.
+   */
+  truckQuestion?: { sources: string[] };
+  /** Sats in open pledges for whoever settles whether semis can fill up here. Left out when there are none. */
+  truckSats?: number;
 }
 
 export interface RouteStation extends StationView {
@@ -182,8 +189,8 @@ export type ClaimStatus = 'unpaid' | 'paid' | 'lapsed';
 /** A claim with what its pledger needs to decide whether to pay. */
 export interface ClaimView extends PublishedClaim {
   stationName: string;
-  /** The reported price that won it */
-  price: { fuel: Fuel; payment: Payment; mills: number };
+  /** The reported price that won it. Left out when an answer won it by settling a question (see `settled`). */
+  price?: { fuel: Fuel; payment: Payment; mills: number };
   /** Whether a second person has reported the same price */
   confirmed: boolean;
   /** Whether one who did is established: had reports accepted on several days, over a week or more. False once it is paid. */

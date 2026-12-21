@@ -1,4 +1,4 @@
-import { FUELS, type Fuel } from '@openfumes/protocol';
+import { FUELS, type Fuel, type PledgeFacility } from '@openfumes/protocol';
 import { PLEDGE_MAX_SATS, PLEDGE_MIN_SATS } from '@openfumes/scoring';
 import { useId, useState, type FormEvent } from 'react';
 import { formatSats, FUEL_NAMES } from '../format.js';
@@ -8,13 +8,17 @@ const DAYS = [1, 3, 7, 14, 30];
 
 interface Props {
   fuel: Fuel;
-  onSubmit: (pledge: { fuel: Fuel | null; sats: number; days: number }) => Promise<void>;
+  /** Start with the pledge for whoever settles whether semis can fill up, rather than for a price */
+  forTrucks?: boolean;
+  onSubmit: (pledge: { fuel: Fuel | null; facility: PledgeFacility | null; sats: number; days: number }) => Promise<void>;
   onClose: () => void;
 }
 
-export function PledgeForm({ fuel: selectedFuel, onSubmit, onClose }: Props) {
+type For = Fuel | 'any' | 'trucks';
+
+export function PledgeForm({ fuel: selectedFuel, forTrucks = false, onSubmit, onClose }: Props) {
   const [amount, setAmount] = useState('');
-  const [fuel, setFuel] = useState<Fuel | 'any'>(selectedFuel);
+  const [fuel, setFuel] = useState<For>(forTrucks ? 'trucks' : selectedFuel);
   const [days, setDays] = useState(7);
   const [error, setError] = useState<string | null>(null);
   /** Why the pledge did not go through. Shown by the button, since on a phone the field above is off the screen. */
@@ -31,7 +35,7 @@ export function PledgeForm({ fuel: selectedFuel, onSubmit, onClose }: Props) {
     setFailure(null);
     setStep('busy');
     try {
-      await onSubmit({ fuel: fuel === 'any' ? null : fuel, sats, days });
+      await onSubmit({ fuel: fuel === 'any' || fuel === 'trucks' ? null : fuel, facility: fuel === 'trucks' ? 'trucks' : null, sats, days });
       setStep('done');
     } catch (problem) {
       setStep('form');
@@ -44,14 +48,22 @@ export function PledgeForm({ fuel: selectedFuel, onSubmit, onClose }: Props) {
   if (step === 'done') {
     return (
       <div className="stack">
-        <p role="status" className="result">Pledged. You will be asked to pay when someone reports the price.</p>
+        <p role="status" className="result">
+          {fuel === 'trucks'
+            ? 'Pledged. You will be asked to pay when a second driver agrees with the first on whether semis can fill up here.'
+            : 'Pledged. You will be asked to pay when someone reports the price.'}
+        </p>
         <button type="button" className="button" onClick={onClose}>Done</button>
       </div>
     );
   }
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p className="muted">Promise sats to the first person who reports a price here. You pay them from your own wallet afterwards.</p>
+      <p className="muted">
+        {fuel === 'trucks'
+          ? 'Promise sats to the driver who settles whether semi trucks can fill up here: the second one to agree, yes or no. You pay them from your own wallet afterwards.'
+          : 'Promise sats to the first person who reports a price here. You pay them from your own wallet afterwards.'}
+      </p>
       <div className="field">
         <label htmlFor={`${id}-sats`}>Sats</label>
         <input
@@ -65,10 +77,15 @@ export function PledgeForm({ fuel: selectedFuel, onSubmit, onClose }: Props) {
         />
       </div>
       <div className="field">
-        <label htmlFor={`${id}-fuel`}>For a price of</label>
-        <select id={`${id}-fuel`} value={fuel} onChange={(e) => setFuel(e.target.value as Fuel | 'any')}>
-          <option value="any">Any fuel</option>
-          {FUELS.map((f) => <option key={f} value={f}>{FUEL_NAMES[f]}</option>)}
+        <label htmlFor={`${id}-fuel`}>For</label>
+        <select id={`${id}-fuel`} value={fuel} onChange={(e) => setFuel(e.target.value as For)}>
+          <optgroup label="A price">
+            <option value="any">Any fuel</option>
+            {FUELS.map((f) => <option key={f} value={f}>{FUEL_NAMES[f]}</option>)}
+          </optgroup>
+          <optgroup label="An answer">
+            <option value="trucks">Whether semis can fill up here</option>
+          </optgroup>
         </select>
       </div>
       <div className="field">

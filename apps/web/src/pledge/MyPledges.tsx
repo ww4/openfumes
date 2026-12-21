@@ -34,7 +34,7 @@ export function MyPledges({ identity, onShowStation }: { identity: Identity; onS
         {open.map((p) => (
           <li key={p.id}>
             <span>
-              <strong>{formatSats(p.sats)}</strong> for {p.fuel ? fuelWord(p.fuel) : 'any fuel'} at{' '}
+              <strong>{formatSats(p.sats)}</strong> for {p.facility === 'trucks' ? 'an answer on whether semis can fill up' : p.fuel ? fuelWord(p.fuel) : 'any fuel'} at{' '}
               {p.station ? (
                 <button type="button" className="link" onClick={() => onShowStation(p.station!)}>{p.station.name}</button>
               ) : (
