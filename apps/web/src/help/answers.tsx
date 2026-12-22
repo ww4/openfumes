@@ -231,7 +231,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
           <>
             <p>OpenFumes asks your wallet to pay over the internet, and some wallets only answer while their app is running on your phone. Open the wallet app, leave it open and try again.</p>
             <p><strong>In Primal on Android,</strong> opening the app is not enough. Go to Settings, then Wallet, turn off <strong>Auto start wallet service</strong> and tap <strong>Start wallet service</strong>. Then try again within 15 minutes, because Primal stops the service when nothing uses it. With auto start on, Primal should wake up by itself, but that doesn't work on every phone.</p>
-            <p>If your wallet still doesn't answer, disconnect it under <a href="#you/payment">Payment</a> and connect it again.</p>
+            <p><strong>Check my wallet</strong> under <a href="#you/payment">Payment</a> shows where it goes wrong, without paying anything. If your wallet still doesn't answer, disconnect it there and connect it again.</p>
           </>
         ),
       },

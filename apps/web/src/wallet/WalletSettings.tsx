@@ -1,7 +1,7 @@
 import { AUTOPAY_MIN_POINTS, ESTABLISHED_MIN_DAYS } from '@openfumes/scoring';
 import { useEffect, useState } from 'react';
 import { loadRule, saveRule } from '../pledge/autopay.js';
-import { clearConnection, readBudget, saveConnection, type Budget } from './nwc.js';
+import { checkWallet, clearConnection, readBudget, saveConnection, type Budget, type WalletCheck } from './nwc.js';
 
 interface Props {
   connected: boolean;
@@ -66,6 +66,7 @@ export function WalletSettings({ connected, onChange }: Props) {
         <>
           <p>A wallet is connected for paying your pledges. The connection stays in this browser.</p>
           <BudgetNote budget={budget} />
+          <CheckWallet />
           <h4>When someone wins one of your pledges</h4>
           <p>
             OpenFumes asks you before it pays, so you can look at the price first. You can let it pay on its own when the
@@ -134,6 +135,48 @@ export function WalletSettings({ connected, onChange }: Props) {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Tries the connection, and says which part of the way to the wallet does not work. */
+function CheckWallet() {
+  const [result, setResult] = useState<WalletCheck | 'checking' | 'failed' | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="button secondary"
+        disabled={result === 'checking'}
+        onClick={() => {
+          setResult('checking');
+          checkWallet().then(setResult, () => setResult('failed'));
+        }}
+      >
+        {result === 'checking' ? 'Checking your wallet…' : 'Check my wallet'}
+      </button>
+      <div role="status">{result !== null && result !== 'checking' && <CheckResult result={result} />}</div>
+    </>
+  );
+}
+
+function CheckResult({ result }: { result: WalletCheck | 'failed' }) {
+  if (result === 'failed') return <p className="error">The check did not finish. Reload the page and try again.</p>;
+  if (result.kind === 'ready') return <p>Your wallet answered, so it can be asked to pay. Nothing was paid.</p>;
+  if (result.kind === 'cannot_pay') return <p className="error">Your wallet answered, but this connection isn't allowed to pay. Disconnect it and make one that can.</p>;
+  const relays = result.relays.join(' or ');
+  if (result.kind === 'relay_silent') {
+    return <p className="error">We can't reach {relays}, which carries messages to your wallet. Check your internet connection. If you use a VPN, try it without.</p>;
+  }
+  return (
+    <div className="stack">
+      <p className="error">Your wallet doesn't answer. The way there works: {relays} answered.</p>
+      <p>
+        {result.lastSeen === null
+          ? 'Your wallet has never announced itself there, so this connection may have been removed in the wallet.'
+          : `Your wallet last announced itself there on ${new Date(result.lastSeen * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Many wallets do that each time they start.`}
+      </p>
+      <p><a href="#faq/wallet-silent">Why doesn't my wallet answer?</a></p>
     </div>
   );
 }

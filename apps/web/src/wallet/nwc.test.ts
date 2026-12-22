@@ -1,6 +1,8 @@
-import { clearConnection, hasConnection, payInvoice, PaymentRefused, readBudget, saveConnection, walletAnswers } from './nwc.js';
+import { checkWallet, clearConnection, hasConnection, payInvoice, PaymentRefused, readBudget, saveConnection, walletAnswers } from './nwc.js';
 
 const answer = vi.hoisted(() => ({ value: undefined as unknown, closed: 0, info: [] as unknown[], pay: async (): Promise<unknown> => ({ preimage: 'p' }) }));
+const relay = vi.hoisted(() => ({ answers: [] as { url: string; events: { created_at: number }[] }[] }));
+vi.mock('../relay/profile.js', () => ({ ask: async () => relay.answers }));
 vi.mock('@getalby/sdk/nwc', async (original) => {
   const real = await original<typeof import('@getalby/sdk/nwc')>();
   class NWCClient extends real.NWCClient {
@@ -91,6 +93,24 @@ test('a wallet library that never finishes counts as no answer, not as a refusal
     expect(error).not.toBeInstanceOf(PaymentRefused);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+test('the check says which part of the way to the wallet does not work', async () => {
+  const { Nip47ReplyTimeoutError } = await import('@getalby/sdk/nwc');
+  const silence = new Nip47ReplyTimeoutError('reply timeout', 'INTERNAL');
+  const url = 'wss://relay.example';
+  await saveConnection(uri);
+  for (const [answers, info, expected] of [
+    [[], undefined, { kind: 'relay_silent', relays: ['relay.example'] }],
+    [[{ url, events: [] }], silence, { kind: 'wallet_silent', relays: ['relay.example'], lastSeen: null }],
+    [[{ url, events: [{ created_at: 5 }] }], silence, { kind: 'wallet_silent', relays: ['relay.example'], lastSeen: 5 }],
+    [[{ url, events: [] }], { methods: ['get_info'] }, { kind: 'cannot_pay' }],
+    [[{ url, events: [] }], { methods: ['pay_invoice'] }, { kind: 'ready' }],
+  ] as const) {
+    relay.answers = answers as unknown as typeof relay.answers;
+    answer.info = [info];
+    expect(await checkWallet()).toEqual(expected);
   }
 });
 

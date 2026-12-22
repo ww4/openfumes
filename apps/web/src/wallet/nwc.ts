@@ -1,4 +1,5 @@
 import { del, get, set } from 'idb-keyval';
+import { ask } from '../relay/profile.js';
 
 const KEY = 'wallet-connection';
 
@@ -88,6 +89,39 @@ export async function walletAnswers(): Promise<boolean> {
       }
     }
     return false;
+  } finally {
+    client.close();
+  }
+}
+
+/** Where a request to the wallet gets lost, if it does */
+export type WalletCheck =
+  | { kind: 'ready' }
+  /** It answers, but this connection may not pay */
+  | { kind: 'cannot_pay' }
+  /** No relay that carries messages to the wallet can be reached from here */
+  | { kind: 'relay_silent'; relays: string[] }
+  /** The relay works and the wallet does not answer. `lastSeen` is when it last announced itself there, in seconds */
+  | { kind: 'wallet_silent'; relays: string[]; lastSeen: number | null };
+
+/** Try the connection without paying anything. Never throws while there is a connection. */
+export async function checkWallet(): Promise<WalletCheck> {
+  const uri = await get<string>(KEY);
+  if (!uri) throw new Error('No wallet is connected');
+  const { NWCClient, Nip47WalletError } = await import('@getalby/sdk/nwc');
+  const { relayUrls, walletPubkey } = NWCClient.parseWalletConnectUrl(uri, true);
+  const relays = relayUrls.map((url) => new URL(url).host);
+  // A wallet announces itself on the relay (kind 13194), and many do so each time they start.
+  const answers = await ask(relayUrls, { kinds: [13194], authors: [walletPubkey] });
+  if (answers.length === 0) return { kind: 'relay_silent', relays };
+  const client = new NWCClient({ nostrWalletConnectUrl: uri });
+  try {
+    const { methods } = await within(INFO_TIMEOUT_MS, client.getInfo());
+    return { kind: methods.includes('pay_invoice') ? 'ready' : 'cannot_pay' };
+  } catch (error) {
+    if (error instanceof Nip47WalletError) return { kind: 'ready' }; // it only will not say what it can do
+    const seen = answers.flatMap((a) => a.events.map((e) => e.created_at));
+    return { kind: 'wallet_silent', relays, lastSeen: seen.length > 0 ? Math.max(...seen) : null };
   } finally {
     client.close();
   }
