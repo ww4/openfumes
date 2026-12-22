@@ -2,8 +2,26 @@ import { del, get, set } from 'idb-keyval';
 
 const KEY = 'wallet-connection';
 
-/** The wallet answered that it will not or could not make the payment. Any other error leaves the outcome unknown. */
-export class PaymentRefused extends Error {}
+/** The wallet answered with an error. Any other error leaves the outcome unknown. */
+export class PaymentRefused extends Error {
+  /** `certain`: it never began to pay. A payment that failed or timed out for the wallet can still go through. */
+  constructor(message: string, readonly certain = true) {
+    super(message);
+  }
+}
+
+/** Errors (NIP-47) that say the wallet did not begin */
+const NOT_BEGUN = new Set(['RATE_LIMITED', 'NOT_IMPLEMENTED', 'INSUFFICIENT_BALANCE', 'QUOTA_EXCEEDED', 'RESTRICTED', 'UNAUTHORIZED', 'UNSUPPORTED_ENCRYPTION']);
+
+/** Longer than the wallet library waits by itself for a connection and an answer */
+const INFO_TIMEOUT_MS = 30_000;
+const PAY_TIMEOUT_MS = 100_000;
+
+/** Give up on the wallet library, which never finishes when it cannot read the wallet's answer. That is no refusal. */
+function within<T>(ms: number, answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([answer, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('timeout')), ms); })]).finally(() => clearTimeout(timer));
+}
 
 /** Keep a Nostr Wallet Connect link in this browser. It can spend from the wallet, so it is never sent anywhere. */
 export async function saveConnection(uri: string): Promise<void> {
@@ -36,7 +54,7 @@ export async function readBudget(): Promise<Budget> {
   const { NWCClient } = await import('@getalby/sdk/nwc');
   const client = new NWCClient({ nostrWalletConnectUrl: uri });
   try {
-    const answer = await Promise.race([client.getBudget(), new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 15_000))]);
+    const answer = await within(15_000, client.getBudget());
     if (!('total_budget' in answer)) return { kind: 'unlimited' };
     // NIP-47 gives millisats.
     return {
@@ -63,7 +81,7 @@ export async function walletAnswers(): Promise<boolean> {
     // The first question can wake a wallet that then misses it.
     for (let tries = 0; tries < 2; tries++) {
       try {
-        await client.getInfo();
+        await within(INFO_TIMEOUT_MS, client.getInfo());
         return true;
       } catch (error) {
         if (error instanceof Nip47WalletError) return true; // it will not say, but it is there
@@ -82,10 +100,10 @@ export async function payInvoice(bolt11: string): Promise<{ preimage: string }> 
   const { NWCClient, Nip47WalletError } = await import('@getalby/sdk/nwc');
   const client = new NWCClient({ nostrWalletConnectUrl: uri });
   try {
-    const { preimage } = await client.payInvoice({ invoice: bolt11 });
+    const { preimage } = await within(PAY_TIMEOUT_MS, client.payInvoice({ invoice: bolt11 }));
     return { preimage };
   } catch (error) {
-    if (error instanceof Nip47WalletError) throw new PaymentRefused(error.message);
+    if (error instanceof Nip47WalletError) throw new PaymentRefused(error.message, NOT_BEGUN.has(error.code));
     throw error;
   } finally {
     client.close();

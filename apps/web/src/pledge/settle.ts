@@ -78,11 +78,20 @@ export async function paymentState(claim: Claimed): Promise<'sent' | 'refused' |
   return state === 'ready' || state === 'cleared' ? null : state === 'unsure' ? 'sent' : state;
 }
 
+/**
+ * Whether an expired invoice may have been paid after all, so that no new one may be asked for. What the person said while
+ * it could still be paid does not settle that: a sleeping wallet can wake later and pay it. Records without `unanswered`
+ * are from before it was kept.
+ */
+function inDoubt(payment: Payment, now: number): boolean {
+  return payment.state === 'refused' && payment.unanswered !== false && now >= payment.expiresAt;
+}
+
 /** What is still open about a payment that was begun, also after a reload, and when it can be tried again. */
 export async function openPayment(claim: Claimed, now: number): Promise<{ outcome: SettleOutcome; retryAt?: number } | null> {
   const payment = await load(claim);
   if (payment?.state === 'elsewhere') return { outcome: 'other_device' };
-  if (payment?.state === 'unsure') return { outcome: 'check_wallet' };
+  if (payment && (payment.state === 'unsure' || inDoubt(payment, now))) return { outcome: 'check_wallet' };
   if (payment?.state !== 'sent') return null;
   const retryAt = payment.at + RETRY_AFTER_S;
   return now >= retryAt && now >= payment.expiresAt ? { outcome: 'check_wallet' } : { outcome: 'already_in_progress', retryAt };
@@ -92,7 +101,7 @@ export async function openPayment(claim: Claimed, now: number): Promise<{ outcom
 export async function forgetPayment(claim: Claimed, now: number): Promise<void> {
   const before = await load(claim);
   if (before?.bolt11 && now < before.expiresAt) {
-    await set(key(claim.pledgeId), { ...before, state: 'refused' } satisfies Payment);
+    await set(key(claim.pledgeId), { ...before, state: 'refused', unanswered: true } satisfies Payment);
     return;
   }
   await set(key(claim.pledgeId), { state: 'cleared', bolt11: '', expiresAt: 0, at: 0, known: before?.known ?? [] } satisfies Payment);
@@ -129,7 +138,7 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
   const now = deps.now();
   if (before?.state === 'paid') return 'paid';
   if (before?.state === 'elsewhere') return 'other_device';
-  if (before?.state === 'unsure') return 'check_wallet';
+  if (before && (before.state === 'unsure' || inDoubt(before, now))) return 'check_wallet';
   if (before?.state === 'sent') {
     if (now - before.at < RETRY_AFTER_S) return 'already_in_progress';
     if (now >= before.expiresAt) return 'check_wallet';
@@ -139,7 +148,7 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
   if (!(await deps.walletAnswers())) return before?.state === 'sent' ? 'already_in_progress' : 'wallet_silent';
 
   /** Stop if another device has begun to pay. */
-  const others = async (known: string[]): Promise<SettleOutcome | null> => {
+  const others = async (known: string[], own: Payment | undefined): Promise<SettleOutcome | null> => {
     let found: string[];
     try {
       found = (await deps.findRequests(claim.pledgeId)).map((r) => r.id).filter((id) => !known.includes(id));
@@ -148,7 +157,7 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
       return 'server_unreachable';
     }
     if (found.length === 0) return null;
-    await set(key(claim.pledgeId), { state: 'elsewhere', bolt11: '', expiresAt: 0, at: now, known: [...known, ...found] } satisfies Payment);
+    await set(key(claim.pledgeId), { bolt11: '', expiresAt: 0, at: now, ...own, state: 'elsewhere', known: [...known, ...found] } satisfies Payment);
     return 'other_device';
   };
 
@@ -157,11 +166,11 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
     payment = before; // the same invoice, which the other devices know of
   } else {
     const known = before?.known ?? [];
-    const stop = await others(known);
+    const stop = await others(known, before);
     if (stop) return stop;
     const invoice = await requestInvoice(claim, deps);
     if (typeof invoice === 'string') return invoice;
-    payment = { state: 'ready', bolt11: invoice.bolt11, expiresAt: invoice.expiresAt, at: now, known: [...known, invoice.request.id] };
+    payment = { state: 'ready', bolt11: invoice.bolt11, expiresAt: invoice.expiresAt, at: now, unanswered: false, known: [...known, invoice.request.id] };
     await set(key(claim.pledgeId), payment);
     try {
       await deps.announce(invoice.request);
@@ -170,9 +179,9 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
       return 'server_unreachable';
     }
   }
-  const stop = await others(payment.known);
+  const stop = await others(payment.known, payment);
   if (stop) return stop;
-  const unanswered = before?.state === 'sent' || payment.unanswered === true;
+  const unanswered = before?.state === 'sent' || payment.unanswered !== false;
   payment = { ...payment, state: 'sent', at: deps.now(), unanswered };
   await set(key(claim.pledgeId), payment);
   try {
@@ -183,8 +192,9 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
       await set(key(claim.pledgeId), { ...payment, unanswered: true });
       return 'already_in_progress';
     }
-    await set(key(claim.pledgeId), { ...payment, state: unanswered ? 'unsure' : 'refused' });
-    return unanswered ? 'check_wallet' : 'pay_failed';
+    const unsure = unanswered || !error.certain;
+    await set(key(claim.pledgeId), { ...payment, state: unsure ? 'unsure' : 'refused', unanswered: unsure });
+    return unsure ? 'check_wallet' : 'pay_failed';
   }
   await set(key(claim.pledgeId), { ...payment, state: 'paid' });
   return 'paid';

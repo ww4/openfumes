@@ -1,3 +1,4 @@
+import { set } from 'idb-keyval';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type EventTemplate } from 'nostr-tools/pure';
 import { PaymentRefused } from '../wallet/nwc.js';
@@ -258,5 +259,44 @@ describe('a wallet that takes no small payments', () => {
     expect(await settleClaim({ ...claim, pledgeId: '2'.repeat(64), sats: 21 }, s.deps)).toBe('below_minimum');
     expect(await settleClaim({ ...claim, pledgeId: '3'.repeat(64), sats: 21, list: `33669:${'f'.repeat(64)}:x`, listMaxSats: 50 }, s.deps)).toBe('below_minimum');
     expect(s.pay).not.toHaveBeenCalled();
+  });
+});
+
+describe('paths that could pay twice', () => {
+  const timeout = () => Promise.reject(new Error('timeout'));
+  const hour = { decodeInvoice: () => ({ satoshi: 500, expiresAt: NOW + 3600 }) };
+  const invoices = (s: ReturnType<typeof setup>) => new Set(s.pay.mock.calls.flat()).size;
+  test('A late wake: said not paid while the invoice lives, new invoice after it', async () => {
+    const s = setup(hour);
+    s.pay.mockImplementationOnce(timeout).mockRejectedValueOnce(new PaymentRefused('no route'));
+    await s.settle(); s.setTime(NOW + 600);
+    expect(await s.settle()).toBe('check_wallet');
+    await forgetPayment(claim, NOW + 700); // true at this moment; the sleeping wallet pays invoice 1 at NOW+1000
+    s.setTime(NOW + 3700);
+    const out = await s.settle();
+    expect([out, invoices(s)]).toEqual(['check_wallet', 1]);
+  });
+  test('B first answer is an error although the payment is still under way', async () => {
+    const s = setup(hour);
+    s.pay.mockRejectedValueOnce(new PaymentRefused('PAYMENT_FAILED: timeout', false));
+    await s.settle(); s.setTime(NOW + 3700);
+    const out = await s.settle();
+    expect([out, invoices(s)]).toEqual(['check_wallet', 1]);
+  });
+  test('C record "refused" written by the version that is live now', async () => {
+    const s = setup(hour);
+    await set(`pledge payment ${claim.pledgeId}`, { state: 'refused', bolt11: 'old', expiresAt: NOW - 1, at: NOW - 4000, known: [] });
+    const out = await s.settle();
+    expect([out, invoices(s)]).toEqual(['check_wallet', 0]);
+  });
+  test('D other device seen after own unanswered try, then "not paid"', async () => {
+    const s = setup(hour);
+    s.pay.mockImplementationOnce(timeout);
+    await s.settle(); s.setTime(NOW + 600);
+    onRelay.push(finalizeEvent({ kind: 9734, created_at: 5, content: '', tags: [['q', claim.pledgeId]] }, pledger));
+    expect(await s.settle()).toBe('other_device');
+    await forgetPayment(claim, NOW + 700);
+    await s.settle();
+    expect(invoices(s)).toBe(1); // invoice 1 can still be paid
   });
 });

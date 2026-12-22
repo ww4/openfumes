@@ -1,6 +1,6 @@
 import { clearConnection, hasConnection, payInvoice, PaymentRefused, readBudget, saveConnection, walletAnswers } from './nwc.js';
 
-const answer = vi.hoisted(() => ({ value: undefined as unknown, closed: 0, info: [] as unknown[] }));
+const answer = vi.hoisted(() => ({ value: undefined as unknown, closed: 0, info: [] as unknown[], pay: async (): Promise<unknown> => ({ preimage: 'p' }) }));
 vi.mock('@getalby/sdk/nwc', async (original) => {
   const real = await original<typeof import('@getalby/sdk/nwc')>();
   class NWCClient extends real.NWCClient {
@@ -13,6 +13,7 @@ vi.mock('@getalby/sdk/nwc', async (original) => {
       if (next instanceof Error) throw next;
       return next as never;
     }
+    override async payInvoice() { return answer.pay() as never; }
     override close() { answer.closed++; }
   }
   return { ...real, NWCClient };
@@ -59,6 +60,37 @@ test('knows a wallet that is there, even if it says no or needs a moment to wake
   ] as const) {
     answer.info = [...info];
     expect(await walletAnswers()).toBe(expected);
+  }
+});
+
+test.each([
+  ['INSUFFICIENT_BALANCE', true],
+  ['QUOTA_EXCEEDED', true],
+  ['PAYMENT_FAILED', false],
+  ['INTERNAL', false],
+  ['SOMETHING_NEW', false],
+])('an error %s proves that nothing was paid: %s', async (code, certain) => {
+  const { Nip47WalletError } = await import('@getalby/sdk/nwc');
+  await saveConnection(uri);
+  answer.pay = async () => { throw new Nip47WalletError('no', code); };
+  await expect(payInvoice('lnbc1')).rejects.toMatchObject({ constructor: PaymentRefused, certain });
+});
+
+test('a wallet library that never finishes counts as no answer, not as a refusal', async () => {
+  await saveConnection(uri);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let begun = () => {};
+    const started = new Promise<void>((resolve) => { begun = resolve; });
+    answer.pay = () => { begun(); return new Promise(() => {}); };
+    const result = payInvoice('lnbc1').catch((error: unknown) => error);
+    await started;
+    await vi.advanceTimersByTimeAsync(100_000);
+    const error = await result;
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(PaymentRefused);
+  } finally {
+    vi.useRealTimers();
   }
 });
 
