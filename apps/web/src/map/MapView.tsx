@@ -1,10 +1,11 @@
 import type { ActivityCell, ActivityView, LonLat } from '@openfumes/scorer/views';
 import type { FeatureCollection } from 'geojson';
-import { GeolocateControl, Map as MapLibre, Marker, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
+import { Map as MapLibre, Marker, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
 import type { Mark } from './marks.js';
+import { Follower, locationPermission } from './follow.js';
 import { useDark } from '../theme.js';
 import { AUTO_COIN, COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS, type CoinLook } from '../ui/coin.js';
 
@@ -26,6 +27,14 @@ interface Props {
   onBounties?: (on: boolean) => void;
   /** Places to bring into view: one is shown up close, more are fitted in. A new array moves the map again. */
   focus?: LonLat[] | null;
+  /** False while the person looks at something the map should not be pulled away from: a station, a search result, a route */
+  mayFollow?: boolean;
+  /** Changes each time the person asks to go to where they are, as by tapping the Map tab again */
+  locate?: number;
+  /** The location button was tapped */
+  onLocate?: () => void;
+  /** Each fresh position of the device. It stays on the device. */
+  onPosition?: (at: LonLat) => void;
   /** A place someone searched for, marked with a pin until another is picked, or null for none */
   pin?: { at: LonLat; label: string } | null;
   /** Areas where stations have recent prices, shaded while the map is too wide for stations, or null to show none */
@@ -127,7 +136,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false }: Props) {
+export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false, mayFollow = true, locate = 0, onLocate, onPosition }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -137,6 +146,58 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   // What the map shows and calls, readable from event handlers set up once.
   const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity });
   latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity };
+  const following = useRef({ mayFollow, onPosition, onLocate });
+  following.current = { mayFollow, onPosition, onLocate };
+  const locateButton = useRef<HTMLButtonElement | null>(null);
+  const dot = useRef<{ at: LonLat; marker: Marker | null }>({ at: [0, 0], marker: null });
+  const follower = useRef<Follower | null>(null);
+
+  /** The blue dot where the device is, on whichever map is showing */
+  function drawDot(at: LonLat) {
+    dot.current.at = at;
+    const m = map.current;
+    if (!m) return;
+    if (!dot.current.marker) {
+      const element = document.createElement('div');
+      element.className = 'maplibregl-user-location-dot';
+      element.setAttribute('aria-label', 'You are here');
+      element.setAttribute('role', 'img');
+      dot.current.marker = new Marker({ element }).setLngLat(at).addTo(m);
+    } else dot.current.marker.setLngLat(at);
+  }
+
+  /** The location button shows whether the map is following */
+  function showLocate(state: { following: boolean; watching: boolean }) {
+    const button = locateButton.current;
+    if (!button) return;
+    button.classList.toggle('maplibregl-ctrl-geolocate-active', state.watching && state.following);
+    button.classList.toggle('maplibregl-ctrl-geolocate-background', state.watching && !state.following);
+    button.setAttribute('aria-pressed', String(state.watching && state.following));
+  }
+
+  useEffect(() => {
+    const f = new Follower({
+      geolocation: navigator.geolocation,
+      permission: locationPermission,
+      page: document,
+      now: () => Date.now(),
+      onFix: (at) => { drawDot(at); following.current.onPosition?.(at); },
+      moveTo: (at, closer) => {
+        const m = map.current;
+        if (!m) return;
+        if (closer) m.flyTo({ center: at, zoom: Math.max(m.getZoom(), 13), duration: 600 });
+        else m.easeTo({ center: at, duration: 400 });
+      },
+      mayMove: () => following.current.mayFollow,
+      onState: showLocate,
+    });
+    follower.current = f;
+    void f.start();
+    return () => { f.dispose(); follower.current = null; };
+  }, []);
+
+  // The Map tab tapped again
+  useEffect(() => { if (locate > 0) follower.current?.locate(); }, [locate]);
   const truckButton = useRef<HTMLButtonElement | null>(null);
   const bountyButton = useRef<HTMLButtonElement | null>(null);
 
@@ -194,7 +255,15 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       showBounties();
     }), 'top-right');
     // Last, nearest the thumb. Added in the order they stand, so a keyboard or screen reader meets them that way too.
-    m.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 13 } }), 'top-right');
+    m.addControl(locateControl((button) => {
+      locateButton.current = button;
+      button.addEventListener('click', () => { following.current.onLocate?.(); follower.current?.locate(); });
+    }), 'top-right');
+    // The dot is kept when the map is made again for the other theme.
+    dot.current.marker = null;
+    if (follower.current && dot.current.at[0] !== 0) drawDot(dot.current.at);
+    // Moving the map by hand stops following. Moves the app makes have no event from a finger or mouse.
+    m.on('movestart', (e) => { if ((e as { originalEvent?: Event }).originalEvent) follower.current?.stopFollowing(); });
 
     // MapLibre opens the map credits at first and folds them only after the first drag. Start them folded: the i
     // button still opens them.
@@ -327,6 +396,8 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
 
   useEffect(() => {
     if (!focus || focus.length === 0) return;
+    // The app is showing something else, such as a station or a place found by search.
+    follower.current?.stopFollowing();
     if (focus.length === 1) {
       map.current?.jumpTo({ center: focus[0]!, zoom: Math.max(map.current.getZoom(), 13) });
       return;
@@ -342,6 +413,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
 
   useEffect(() => {
     if (!pin || !map.current) return;
+    follower.current?.stopFollowing();
     const element = document.createElement('div');
     element.className = 'place-pin';
     element.setAttribute('role', 'img');
@@ -355,6 +427,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
 
   useEffect(() => {
     if (!line || line.length === 0) return;
+    follower.current?.stopFollowing(); // a route is shown
     const lons = line.map((p) => p[0]);
     const lats = line.map((p) => p[1]);
     const min = (n: number[]) => n.reduce((a, b) => Math.min(a, b));
@@ -414,6 +487,21 @@ function coinIcon(): string {
   const middle = COIN_BOX / 2;
   const rings = COIN_RINGS.map(({ r, part }) => `<circle cx="${middle}" cy="${middle}" r="${r}" fill="${look[part]}"/>`).join('');
   return `<svg viewBox="0 0 ${COIN_BOX} ${COIN_BOX}" width="22" height="22" aria-hidden="true">${rings}<polygon points="${COIN_BOLT.join(' ')}" fill="${look.bolt}"/></svg>`;
+}
+
+/** The button that goes to where the device is, looking like MapLibre's own */
+function locateControl(onAdd: (button: HTMLButtonElement) => void): IControl {
+  const group = document.createElement('div');
+  group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'maplibregl-ctrl-geolocate';
+  button.title = 'Find my location';
+  button.setAttribute('aria-label', 'Find my location');
+  button.setAttribute('aria-pressed', 'false');
+  button.innerHTML = '<span class="maplibregl-ctrl-icon" aria-hidden="true"></span>';
+  group.append(button);
+  return { onAdd: () => { onAdd(button); return group; }, onRemove: () => group.remove() };
 }
 
 /** A button that turns a mode on and off, stacked with the map's own buttons so it looks and moves like them. */

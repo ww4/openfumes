@@ -109,6 +109,10 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   useEffect(() => { if (identity) void ownKeys().then(setMine); }, [identity]);
   const [waiting, setWaiting] = useState(0);
   const [start, setStart] = useState<LonLat | null>(null);
+  /** Where the device is now, while the map follows it. Never sent anywhere. */
+  const [device, setDevice] = useState<LonLat | null>(null);
+  /** Counts the times the person asked the map to go to where they are */
+  const [locate, setLocate] = useState(0);
   const [nearby, setNearby] = useState<StationView[]>([]);
   const [mapNote, setMapNote] = useState<string | null>(null);
   /** Whether the map shows too much of the country to load stations */
@@ -384,8 +388,9 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     if (nearest) setOpen((now) => now ?? { kind: 'station', station: nearest.station });
   }, [listing, electric, loadStations]);
   const pull = usePull(root, !preview && tab === 'map' && open === null, refresh);
-  const isDevice = start !== null && (middle === null || distanceM(start, middle) < NEAR_DEVICE_M);
-  const here = isDevice ? start : middle;
+  const located = device ?? start;
+  const isDevice = located !== null && (middle === null || distanceM(located, middle) < NEAR_DEVICE_M);
+  const here = isDevice ? located : middle;
 
   return (
     <div ref={root} className={`app ${preview ? 'preview' : ''} ${panelOpen ? 'panel-open' : listing ? 'list-open' : ''}`}>
@@ -441,6 +446,10 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onBounties={chooseBounties}
             focus={focus}
             pin={pin}
+            mayFollow={!preview && tab === 'map' && open === null && !listing && pin === null}
+            locate={locate}
+            onLocate={() => setPin(null)}
+            onPosition={setDevice}
             activity={shownActivity}
             cooperative={preview && window.top !== window.self}
           />
