@@ -112,7 +112,7 @@ a { color: var(--link); }
 @media (max-height: 30rem) {
   .map-area .maplibregl-ctrl-top-right { bottom: 2.75rem; display: flex; flex-flow: column wrap-reverse; align-content: flex-start; }
 }
-/* Truck mode, under the map's own buttons. Yellow when it is on, so that nobody wonders where the other stations went. */
+/* Truck mode, under the zoom buttons. Yellow when it is on, so that nobody wonders where the other stations went. */
 /* An inline icon sits on the text baseline, which left it 6 px above the middle of the button. */
 .map-area .trucks-control button { display: grid; place-items: center; color: #17212b; }
 .map-area .trucks-control:has([aria-pressed='true']) { background: var(--best); box-shadow: 0 0 0 2px #17212b, var(--lift); }

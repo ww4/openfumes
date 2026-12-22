@@ -183,7 +183,6 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
     map.current = m;
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    m.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 13 } }), 'top-right');
     m.addControl(toggleControl(TRUCK, 'Truck mode', (button) => {
       truckButton.current = button;
       button.addEventListener('click', () => latest.current.onTrucks?.(latest.current.trucks !== true));
@@ -194,6 +193,8 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       button.addEventListener('click', () => latest.current.onBounties?.(latest.current.bounties !== true));
       showBounties();
     }), 'top-right');
+    // Last, nearest the thumb. Added in the order they stand, so a keyboard or screen reader meets them that way too.
+    m.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 13 } }), 'top-right');
 
     // MapLibre opens the map credits at first and folds them only after the first drag. Start them folded: the i
     // button still opens them.
