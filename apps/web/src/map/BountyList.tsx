@@ -1,6 +1,8 @@
 import type { Fuel } from '@openfumes/protocol';
-import type { LonLat, StationView } from '@openfumes/scorer/views';
-import { formatMiles } from '../format.js';
+import type { LonLat, PaidRewardsView, StationView } from '@openfumes/scorer/views';
+import { useEffect, useState } from 'react';
+import { getPaidRewards } from '../api/client.js';
+import { formatAge, formatMiles, formatSats, unixNow } from '../format.js';
 import { direction, distanceM } from '../position.js';
 import { StationRow } from '../ui/StationRow.js';
 
@@ -50,6 +52,38 @@ export function BountyList({ bounties, here, isDevice, fuel, onSelect, onReport 
           />
         ))}
       </ol>
+      <PaidRewards />
+    </section>
+  );
+}
+
+/** The last few rewards that were paid, so people can see that they are. Nothing until there is one. */
+function PaidRewards() {
+  const [paid, setPaid] = useState<PaidRewardsView | null>(null);
+  useEffect(() => {
+    let current = true;
+    getPaidRewards().then(({ data }) => { if (current) setPaid(data); }, () => {});
+    return () => { current = false; };
+  }, []);
+  if (!paid || paid.count === 0) return null;
+  const now = unixNow();
+  return (
+    <section className="stack" aria-label="Rewards paid">
+      <h3>Rewards paid</h3>
+      <p className="muted">
+        {paid.count === 1 ? 'One reward' : `${paid.count.toLocaleString('en-US')} rewards`} paid so far, {formatSats(paid.sats)} in all. <a href="#faq/pledges">How rewards work</a>
+      </p>
+      <ul className="ledger">
+        {paid.recent.map((r) => (
+          <li key={r.id}>
+            <span>
+              <strong>{formatSats(r.sats)}</strong> at {r.stationName}
+              {r.address && <><br /><span className="row-detail">{r.address}</span></>}
+            </span>
+            <span className="muted">{formatAge(r.paidAt, now)}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

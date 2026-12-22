@@ -286,6 +286,16 @@ export class PledgeBook {
     return { open: open as number, ...claims, verified: this.verified(now).has(pubkey) };
   }
 
+  /** How many rewards have been paid and with how much, and the `limit` paid last. The same ones count as in `claims`. */
+  paid(limit: number): { count: number; sats: number; recent: { id: string; stationId: StationId; sats: number; paidAt: number }[] } {
+    const from = `FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE c.paid_at IS NOT NULL AND c.reporter <> c.pledger AND ${CLAIM_COUNTS}`;
+    const { count, sats } = this.#db.prepare(`SELECT count(*) AS count, coalesce(sum(c.sats), 0) AS sats ${from}`).get() as { count: number; sats: number };
+    const recent = this.#db
+      .prepare(`SELECT c.id, c.station_id AS stationId, c.sats, c.paid_at AS paidAt ${from} ORDER BY c.paid_at DESC, c.seq DESC LIMIT ?`)
+      .all(limit) as { id: string; stationId: StationId; sats: number; paidAt: number }[];
+    return { count, sats, recent };
+  }
+
   /** Newest first, without those a person ended up owing themselves by moving keys or owes someone who was blocked. `points` gives a reporter's total and `nameOf` a station's name. */
   claims(side: 'pledger' | 'reporter', pubkey: string, now: number, points: (pubkey: string) => number, nameOf: (station: StationId) => string): ClaimView[] {
     // A reporter is paid the bonus when a second person later confirms the price they reported first.

@@ -251,6 +251,16 @@ describe('payment', () => {
     log.mockRestore();
   });
 
+  test('a paid reward is listed without who paid whom, and an unpaid one is not', async () => {
+    const s = await won();
+    expect(await s.get('/v1/rewards-paid')).toEqual({ count: 0, sats: 0, recent: [] });
+    await s.scorer.handleEvent(zapReceipt(provider, keys.a, s.claim));
+    const paid = await s.get('/v1/rewards-paid');
+    expect(paid).toMatchObject({ count: 1, sats: 500, recent: [{ sats: 500 }] });
+    expect(paid.recent[0].paidAt).toBeGreaterThan(0);
+    expect(JSON.stringify(paid)).not.toMatch(new RegExp(`${A}|${B}`));
+  });
+
   test('a receipt is also collected from other relays, while the claim is unpaid', async () => {
     const s = await won();
     const asked: string[][] = [];

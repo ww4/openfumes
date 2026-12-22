@@ -18,10 +18,11 @@ import { StationIndex, type Bbox } from './stationIndex.js';
 import { StationSearch } from './search.js';
 import { Access, AccessRefused, type AccessAsk } from './access.js';
 import type { TruckQuestion } from './truckQuestions.js';
-import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
+import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PaidRewardsView, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
+const MAX_PAID_REWARDS = 5;
 const ACTIVITY_CACHE_S = 300;
 const MIN_DISK_FREE = 0.15;
 const CORRIDOR_M = 2000;
@@ -381,6 +382,17 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       .map((s) => view(s, pots))
       .sort((a, b) => b.verifiedSats - a.verifiedSats || b.potSats - a.potSats || (b.autoSats ?? 0) - (a.autoSats ?? 0))
       .slice(0, MAX_STATIONS);
+  });
+
+  api.get('/v1/rewards-paid', (): PaidRewardsView => {
+    const { recent, ...totals } = scorer.pledges.paid(MAX_PAID_REWARDS);
+    return {
+      ...totals,
+      recent: recent.map(({ stationId, ...r }) => {
+        const station = deps.stations.get(stationId);
+        return { ...r, stationName: scorer.naming(stationId).name ?? station?.name ?? UNNAMED, address: station?.address ?? null };
+      }),
+    };
   });
 
   api.get<{ Querystring: { pledger?: string; reporter?: string } }>(

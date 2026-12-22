@@ -1,5 +1,5 @@
 import type { Facility, Fuel, Plug } from '@openfumes/protocol';
-import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
+import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PaidRewardsView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
 import { readCache, writeCache } from './cache.js';
@@ -179,6 +179,11 @@ export function searchStations(q: string, near: LonLat | null): Promise<Cached<S
 /** Stations in a box that may be truck stops and still need a driver to say whether semis can fill up, most likely first */
 export function getTruckQuestions(bbox: Bbox): Promise<Cached<StationView[]>> {
   return request(`/v1/truck-questions?bbox=${widen(bbox)}`);
+}
+
+/** Rewards that were paid: how many, how much, and the last few. */
+export function getPaidRewards(): Promise<Cached<PaidRewardsView>> {
+  return request('/v1/rewards-paid');
 }
 
 /** Every station with sats waiting, wherever it is, verified sats first. */
