@@ -116,7 +116,11 @@ export async function checkWallet(): Promise<WalletCheck> {
   if (answers.length === 0) return { kind: 'relay_silent', relays };
   const client = new NWCClient({ nostrWalletConnectUrl: uri });
   try {
-    const { methods } = await within(INFO_TIMEOUT_MS, client.getInfo());
+    // The first question can wake a wallet that then misses it.
+    const { methods } = await within(INFO_TIMEOUT_MS, client.getInfo()).catch((error: unknown) => {
+      if (error instanceof Nip47WalletError) throw error;
+      return within(INFO_TIMEOUT_MS, client.getInfo());
+    });
     return { kind: methods.includes('pay_invoice') ? 'ready' : 'cannot_pay' };
   } catch (error) {
     if (error instanceof Nip47WalletError) return { kind: 'ready' }; // it only will not say what it can do

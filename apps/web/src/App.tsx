@@ -27,7 +27,7 @@ import { TruckQuestion } from './map/TruckQuestion.js';
 import { MapSearch } from './map/MapSearch.js';
 import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
 import { publish } from './outbox/publish.js';
-import { ClaimPrompt } from './pledge/ClaimPrompt.js';
+import { Claims } from './pledge/Claims.js';
 import { PledgeForm } from './pledge/PledgeForm.js';
 import { publishPledge } from './pledge/pledges.js';
 import { useOwedClaims } from './pledge/useOwedClaims.js';
@@ -625,18 +625,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             routeStations={route && 'stations' in route ? route.stations : []}
             onReport={(station) => { closeYouPage(); setTab('map'); report(station); }}
           >
-            {owed.map(({ claim, outcome, retryAt }) => (
-              <ClaimPrompt
-                key={claim.id}
-                claim={claim}
-                outcome={outcome}
-                retryAt={retryAt}
-                walletConnected={walletConnected}
-                onPay={() => pay(claim)}
-                onResolve={(wasPaid) => resolve(claim, wasPaid)}
-                onConnect={() => { location.hash = '#you/payment'; }}
-              />
-            ))}
+            <Claims owed={owed} walletConnected={walletConnected} onPay={pay} onResolve={resolve} onConnect={() => { location.hash = '#you/payment'; }} />
           </Profile>
         )}
         {tab === 'map' && !open && here && electric && (

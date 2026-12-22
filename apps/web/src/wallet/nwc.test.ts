@@ -109,7 +109,7 @@ test('the check says which part of the way to the wallet does not work', async (
     [[{ url, events: [] }], { methods: ['pay_invoice'] }, { kind: 'ready' }],
   ] as const) {
     relay.answers = answers as unknown as typeof relay.answers;
-    answer.info = [info];
+    answer.info = [info, info];
     expect(await checkWallet()).toEqual(expected);
   }
 });

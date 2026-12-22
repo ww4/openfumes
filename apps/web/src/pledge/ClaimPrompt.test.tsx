@@ -12,7 +12,7 @@ const claim: ClaimView = {
 beforeEach(() => vi.stubGlobal('fetch', async () => Response.json({ name: null })));
 function setup(outcome: SettleOutcome | null = null, walletConnected = true) {
   const on = { onPay: vi.fn(async () => {}), onResolve: vi.fn(async () => {}), onConnect: vi.fn() };
-  render(<ClaimPrompt claim={claim} outcome={outcome} walletConnected={walletConnected} {...on} />);
+  render(<ClaimPrompt claim={claim} outcome={outcome} walletConnected={walletConnected} wallet="ready" {...on} />);
   return { ...on, user: userEvent.setup() };
 }
 
@@ -54,7 +54,7 @@ test('a wallet that slept can simply be tried again', async () => {
 });
 
 test('an unanswered payment says when it can be tried again, and can be marked as paid at once', async () => {
-  const props = { claim, walletConnected: true, onPay: vi.fn(async () => {}), onResolve: vi.fn(async () => {}), onConnect: () => {} };
+  const props = { claim, walletConnected: true, wallet: 'ready' as const, onPay: vi.fn(async () => {}), onResolve: vi.fn(async () => {}), onConnect: () => {} };
   const soon = Math.floor(Date.now() / 1000) + 300;
   const { rerender } = render(<ClaimPrompt {...props} outcome="already_in_progress" retryAt={soon} />);
   const retry = () => screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement;
@@ -69,7 +69,7 @@ test('an unanswered payment says when it can be tried again, and can be marked a
 
 test('a claim won by an answer says what the driver settled, not a price', () => {
   const { price: _, ...rest } = claim;
-  render(<ClaimPrompt claim={{ ...rest, settled: { facility: 'trucks', has: true }, confirmed: true }} outcome={null} walletConnected onPay={async () => {}} onResolve={async () => {}} onConnect={() => {}} />);
+  render(<ClaimPrompt claim={{ ...rest, settled: { facility: 'trucks', has: true }, confirmed: true }} outcome={null} walletConnected wallet="ready" onPay={async () => {}} onResolve={async () => {}} onConnect={() => {}} />);
   expect(document.body.textContent).toMatch(/second driver to say that semi trucks can fill up at Marathon, which\s+settled it/);
   expect(document.body.textContent).not.toMatch(/\$/);
 });
