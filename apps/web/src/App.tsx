@@ -304,6 +304,12 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   }
 
   const choose = (next: Tab) => {
+    // The Map tab again, with nothing open over the map: go to where the device is, as the location button does.
+    if (next === 'map' && tab === 'map' && open === null && !listing) {
+      setPin(null);
+      setLocate((n) => n + 1);
+      return;
+    }
     closeYouPage();
     setTab(next);
     setOpen(null);
