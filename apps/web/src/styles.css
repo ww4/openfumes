@@ -100,8 +100,18 @@ a { color: var(--link); }
 /* The longer selector outranks MapLibre's own stylesheet, which loads later. */
 .map-area .map { position: absolute; inset: 0; }
 .map-area .maplibregl-ctrl-group { border-radius: 10px; box-shadow: var(--lift); }
-/* MapLibre's buttons are 29 px, small for a finger in a car, so all of them are as big as the truck button. */
-.map-area .maplibregl-ctrl-group button { width: 36px; height: 36px; }
+/*
+ * MapLibre's buttons are 29 px, small for a finger in a car. All of them are 48 px, the size Android asks for (Apple asks
+ * for 44 pt), with MapLibre's 10 px between the groups. Icons grow with them.
+ */
+.map-area .maplibregl-ctrl-group button { width: 48px; height: 48px; }
+.map-area .maplibregl-ctrl-group .maplibregl-ctrl-icon { background-size: 38px 38px; }
+.map-area .trucks-control svg { width: 29px; height: 29px; }
+.map-area .trucks-control svg[viewBox="0 0 32 24"] { width: 34px; height: 26px; }
+/* On a short screen, a phone on its side, the buttons wrap into a second column rather than run into the map credits. */
+@media (max-height: 30rem) {
+  .map-area .maplibregl-ctrl-top-right { bottom: 2.75rem; display: flex; flex-flow: column wrap-reverse; align-content: flex-start; }
+}
 /* Truck mode, under the map's own buttons. Yellow when it is on, so that nobody wonders where the other stations went. */
 /* An inline icon sits on the text baseline, which left it 6 px above the middle of the button. */
 .map-area .trucks-control button { display: grid; place-items: center; color: #17212b; }
@@ -121,7 +131,7 @@ a { color: var(--link); }
   width: max-content; max-width: calc(100% - 7rem); padding: 0.375rem 0.75rem; text-align: center;
   background: var(--ground); border: 1px solid var(--line); border-radius: 6px;
 }
-.map-search { position: absolute; top: 0.75rem; left: 0.75rem; right: 4rem; max-width: 26rem; z-index: 3; }
+.map-search { position: absolute; top: 0.75rem; left: 0.75rem; right: 4.75rem; max-width: 26rem; z-index: 3; }
 .map-search input { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.875rem; font: inherit; color: var(--ink); background: var(--ground); border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--lift); }
 .map-search-results { top: calc(100% + 0.25rem); max-height: 60vh; overflow-y: auto; box-shadow: var(--lift); }
 .map-search-results small { display: block; font-size: 0.875rem; color: var(--quiet); }
