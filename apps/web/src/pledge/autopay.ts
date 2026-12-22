@@ -64,7 +64,7 @@ const SPENT = 'paid without asking';
 interface Spent { pledgeId: string; sats: number; at: number }
 
 /** After these the wallet has certainly paid nothing. */
-const NOT_PAID: ReadonlySet<SettleOutcome> = new Set(['no_address', 'address_unreachable', 'invoice_mismatch', 'below_minimum', 'pay_failed', 'other_device', 'server_unreachable']);
+const NOT_PAID: ReadonlySet<SettleOutcome> = new Set(['no_address', 'address_unreachable', 'invoice_mismatch', 'below_minimum', 'pay_failed', 'other_device', 'server_unreachable', 'wallet_silent']);
 
 /** Pay a claim if the rule allows it without asking. Null when it is for the person to decide. */
 export async function autoPay(claim: ClaimView, rule: AutoPayRule, deps: AutoPayDeps): Promise<SettleOutcome | null> {

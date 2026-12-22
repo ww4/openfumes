@@ -50,6 +50,31 @@ export async function readBudget(): Promise<Budget> {
   }
 }
 
+/**
+ * Whether the wallet is there to be asked. Some wallets run on a phone and sleep. Asked before a payment, because a
+ * payment request that nobody answers leaves it unknown whether it was paid, and this does not. Never throws.
+ */
+export async function walletAnswers(): Promise<boolean> {
+  const uri = await get<string>(KEY);
+  if (!uri) return true; // payInvoice says what is wrong
+  const { NWCClient, Nip47WalletError } = await import('@getalby/sdk/nwc');
+  const client = new NWCClient({ nostrWalletConnectUrl: uri });
+  try {
+    // The first question can wake a wallet that then misses it.
+    for (let tries = 0; tries < 2; tries++) {
+      try {
+        await client.getInfo();
+        return true;
+      } catch (error) {
+        if (error instanceof Nip47WalletError) return true; // it will not say, but it is there
+      }
+    }
+    return false;
+  } finally {
+    client.close();
+  }
+}
+
 /** Pay an invoice from the connected wallet. */
 export async function payInvoice(bolt11: string): Promise<{ preimage: string }> {
   const uri = await get<string>(KEY);

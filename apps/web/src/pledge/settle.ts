@@ -12,8 +12,14 @@ export type SettleOutcome =
   /** The reporter's wallet takes no payment this small */
   | 'below_minimum'
   | 'pay_failed'
+  /** The wallet did not answer when asked if it is there, so it was not asked to pay */
+  | 'wallet_silent'
+  /** The wallet was asked to pay and has not answered. The same invoice can be tried again after a while */
   | 'already_in_progress'
-  /** The wallet never answered and the invoice has expired: only the person can tell whether it was paid */
+  /**
+   * Only the person can tell whether it was paid: the wallet never answered and the invoice has expired, or it refused a
+   * second try, which it also does when the first one went through
+   */
   | 'check_wallet'
   /** Another device or browser of this person began to pay it. Only the person can tell what came of that */
   | 'other_device'
@@ -29,6 +35,8 @@ export interface SettleDeps {
   findRequests: (pledgeId: string) => Promise<Event[]>;
   /** Show a payment request to this person's other devices. Throws when the relay does not take it. */
   announce: (request: Event) => Promise<void>;
+  /** Whether the wallet is there. Asking has no effect on any payment */
+  walletAnswers: () => Promise<boolean>;
   payInvoice: (bolt11: string) => Promise<{ preimage: string }>;
   /** Where the reporter's wallet service should publish its receipt */
   relays: string[];
@@ -39,12 +47,15 @@ export interface SettleDeps {
 interface Payment {
   /**
    * `ready`: there is an invoice, and the wallet was not asked. `sent`: it was asked and has not answered. `refused`: it
-   * said no. `elsewhere`: another device began to pay. `cleared`: the person has looked and it was not paid.
+   * said no. `unsure`: it said no after an earlier try that it never answered. `elsewhere`: another device began to pay.
+   * `cleared`: the person has looked and it was not paid.
    */
-  state: 'ready' | 'sent' | 'refused' | 'paid' | 'elsewhere' | 'cleared';
+  state: 'ready' | 'sent' | 'refused' | 'unsure' | 'paid' | 'elsewhere' | 'cleared';
   bolt11: string;
   expiresAt: number;
   at: number;
+  /** Whether the wallet once did not answer about this invoice, so that a refusal does not prove it was not paid */
+  unanswered?: boolean;
   /** Payment requests that are no reason to stop: this browser's own, and those the person has looked into */
   known: string[];
 }
@@ -64,12 +75,26 @@ async function load({ id, pledgeId }: Claimed): Promise<Payment | undefined> {
 /** What came of trying to pay, or null when this browser has not asked its wallet and knows of no other that did. */
 export async function paymentState(claim: Claimed): Promise<'sent' | 'refused' | 'paid' | 'elsewhere' | null> {
   const state = (await load(claim))?.state ?? null;
-  return state === 'ready' || state === 'cleared' ? null : state;
+  return state === 'ready' || state === 'cleared' ? null : state === 'unsure' ? 'sent' : state;
 }
 
-/** Start over after the person has checked that their wallet did not pay. */
-export async function forgetPayment(claim: Claimed): Promise<void> {
+/** What is still open about a payment that was begun, also after a reload, and when it can be tried again. */
+export async function openPayment(claim: Claimed, now: number): Promise<{ outcome: SettleOutcome; retryAt?: number } | null> {
+  const payment = await load(claim);
+  if (payment?.state === 'elsewhere') return { outcome: 'other_device' };
+  if (payment?.state === 'unsure') return { outcome: 'check_wallet' };
+  if (payment?.state !== 'sent') return null;
+  const retryAt = payment.at + RETRY_AFTER_S;
+  return now >= retryAt && now >= payment.expiresAt ? { outcome: 'check_wallet' } : { outcome: 'already_in_progress', retryAt };
+}
+
+/** Go on after the person has checked that their wallet did not pay. An invoice that can still be paid stays the only one. */
+export async function forgetPayment(claim: Claimed, now: number): Promise<void> {
   const before = await load(claim);
+  if (before?.bolt11 && now < before.expiresAt) {
+    await set(key(claim.pledgeId), { ...before, state: 'refused' } satisfies Payment);
+    return;
+  }
   await set(key(claim.pledgeId), { state: 'cleared', bolt11: '', expiresAt: 0, at: 0, known: before?.known ?? [] } satisfies Payment);
 }
 
@@ -86,7 +111,8 @@ let last: Promise<unknown> = Promise.resolve();
  *
  * A pledge must never be paid twice. In one browser, three things see to that: payments run one at a time, across tabs
  * where the browser supports it; each is recorded before the wallet is asked; and while the outcome is unknown, only the
- * same invoice is tried again, because an invoice can be paid once. Between a person's devices, each shows the others its
+ * same invoice is tried again, because an invoice can be paid once. A refusal ends that only if the wallet has answered
+ * every time, since it also refuses an invoice that it has paid. Between a person's devices, each shows the others its
  * payment request on the relay and then looks for theirs, before it asks the wallet. When two do so at once, at least
  * one of them sees the other and leaves it to the person. The server's word that a claim is unpaid is not enough, since
  * it learns of a payment only from a receipt that may come late or never.
@@ -103,10 +129,14 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
   const now = deps.now();
   if (before?.state === 'paid') return 'paid';
   if (before?.state === 'elsewhere') return 'other_device';
+  if (before?.state === 'unsure') return 'check_wallet';
   if (before?.state === 'sent') {
     if (now - before.at < RETRY_AFTER_S) return 'already_in_progress';
     if (now >= before.expiresAt) return 'check_wallet';
   }
+
+  // Before anything is recorded, so that a wallet that sleeps leaves nothing in doubt.
+  if (!(await deps.walletAnswers())) return before?.state === 'sent' ? 'already_in_progress' : 'wallet_silent';
 
   /** Stop if another device has begun to pay. */
   const others = async (known: string[]): Promise<SettleOutcome | null> => {
@@ -142,17 +172,19 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
   }
   const stop = await others(payment.known);
   if (stop) return stop;
-  payment = { ...payment, state: 'sent', at: now };
+  const unanswered = before?.state === 'sent' || payment.unanswered === true;
+  payment = { ...payment, state: 'sent', at: deps.now(), unanswered };
   await set(key(claim.pledgeId), payment);
   try {
     await deps.payInvoice(payment.bolt11);
   } catch (error) {
     if (!(error instanceof PaymentRefused)) {
       console.warn('The wallet did not say whether it paid:', error);
+      await set(key(claim.pledgeId), { ...payment, unanswered: true });
       return 'already_in_progress';
     }
-    await set(key(claim.pledgeId), { ...payment, state: 'refused' });
-    return 'pay_failed';
+    await set(key(claim.pledgeId), { ...payment, state: unanswered ? 'unsure' : 'refused' });
+    return unanswered ? 'check_wallet' : 'pay_failed';
   }
   await set(key(claim.pledgeId), { ...payment, state: 'paid' });
   return 'paid';

@@ -225,6 +225,17 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         ),
       },
       {
+        id: 'wallet-silent',
+        question: 'Why doesn\'t my wallet answer?',
+        answer: (
+          <>
+            <p>OpenFumes asks your wallet to pay over the internet, and some wallets only answer while their app is running on your phone. Open the wallet app, leave it open and try again.</p>
+            <p><strong>In Primal on Android,</strong> go to Settings, then Wallet, and turn on <strong>Auto start wallet service</strong>. Without it, Primal stops answering other apps after a while.</p>
+            <p>If your wallet still doesn't answer, disconnect it under <a href="#you/payment">Payment</a> and connect it again.</p>
+          </>
+        ),
+      },
+      {
         id: 'wallet',
         question: 'Which wallet do I need to pledge a reward?',
         answer: (

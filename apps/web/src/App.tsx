@@ -625,11 +625,12 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             routeStations={route && 'stations' in route ? route.stations : []}
             onReport={(station) => { closeYouPage(); setTab('map'); report(station); }}
           >
-            {owed.map(({ claim, outcome }) => (
+            {owed.map(({ claim, outcome, retryAt }) => (
               <ClaimPrompt
                 key={claim.id}
                 claim={claim}
                 outcome={outcome}
+                retryAt={retryAt}
                 walletConnected={walletConnected}
                 onPay={() => pay(claim)}
                 onResolve={(wasPaid) => resolve(claim, wasPaid)}

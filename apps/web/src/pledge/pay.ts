@@ -6,7 +6,7 @@ import { unixNow } from '../format.js';
 import { publish } from '../outbox/publish.js';
 import { getLightningAddress } from '../profile/lightning.js';
 import { allRelays, ask } from '../relay/profile.js';
-import { payInvoice } from '../wallet/nwc.js';
+import { payInvoice, walletAnswers } from '../wallet/nwc.js';
 import { forwardReceipt } from './receipt.js';
 import { autoPay, type AutoPayRule } from './autopay.js';
 import { settleClaim, type SettleOutcome } from './settle.js';
@@ -37,6 +37,7 @@ export async function payClaim(identity: Identity, claim: ClaimView): Promise<Se
     announce: async (request) => {
       if (!(await publish(request))) throw new Error('No relay took the payment request');
     },
+    walletAnswers,
     payInvoice,
     relays: allRelays(),
     now: unixNow,

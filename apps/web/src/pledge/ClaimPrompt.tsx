@@ -1,6 +1,6 @@
 import type { ClaimView } from '@openfumes/scorer/views';
-import { useState } from 'react';
-import { formatSats, fuelWord } from '../format.js';
+import { useEffect, useState } from 'react';
+import { formatSats, fuelWord, unixNow } from '../format.js';
 import { Person } from '../ui/Person.js';
 import { Price } from '../ui/Price.js';
 import type { SettleOutcome } from './settle.js';
@@ -11,13 +11,15 @@ const MESSAGES: Partial<Record<SettleOutcome, string>> = {
   invoice_mismatch: 'Their wallet service asked for a different amount, so nothing was paid.',
   below_minimum: 'Their wallet takes no payment this small, so nothing was paid. The claim stays open.',
   pay_failed: 'Your wallet did not make the payment. Check its balance and spending limit, then try again.',
+  wallet_silent: 'Your wallet did not answer, so nothing was paid. Open your wallet app, then try again.',
   server_unreachable: 'The server did not answer, so nothing was paid. Another device of yours might be paying this. Try again later.',
-  already_in_progress: 'Waiting for your wallet to answer. Do not pay this another way.',
 };
 
 interface Props {
   claim: ClaimView;
   outcome: SettleOutcome | null;
+  /** When a payment that the wallet did not answer can be tried again, in seconds */
+  retryAt?: number | undefined;
   walletConnected: boolean;
   onPay: () => Promise<void>;
   onResolve: (wasPaid: boolean) => Promise<void>;
@@ -25,9 +27,18 @@ interface Props {
 }
 
 /** One claim the person has to decide on. */
-export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve, onConnect }: Props) {
+export function ClaimPrompt({ claim, outcome, retryAt = 0, walletConnected, onPay, onResolve, onConnect }: Props) {
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [now, setNow] = useState(unixNow);
+  const wait = outcome === 'already_in_progress' && now < retryAt;
+  useEffect(() => {
+    setNow(unixNow());
+    const left = retryAt - unixNow();
+    if (left <= 0) return;
+    const timer = setTimeout(() => setNow(unixNow()), left * 1000 + 500);
+    return () => clearTimeout(timer);
+  }, [retryAt]);
   if (hidden) return null;
 
   const run = async (work: () => Promise<void>) => {
@@ -56,9 +67,21 @@ export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve,
       )}
       {claim.status === 'lapsed' && <p className="muted">This is more than 14 days old and counts as unpaid on your record until you pay it.</p>}
 
-      {outcome === 'check_wallet' || outcome === 'other_device' ? (
+      {outcome === 'already_in_progress' && !busy ? (
         <>
-          <p className="error" role="status">{outcome === 'check_wallet' ? 'Your wallet never answered.' : 'Another device or browser of yours began to pay this.'} Look in your wallet for a payment of {sats}.</p>
+          <p className="error" role="status">Your wallet has not answered, so we can't tell if this was paid.</p>
+          <p>Look in your wallet for a payment of {sats}. If it isn't there, open your wallet app and try again here. That can't pay twice, but sending the sats yourself could.</p>
+          {wait && <p>You can try again at {new Date(retryAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, in case your wallet is still paying.</p>}
+          <p><a href="#faq/wallet-silent">Why doesn't my wallet answer?</a></p>
+          <div className="actions">
+            <button type="button" className="button" disabled={wait || !walletConnected} onClick={() => void run(onPay)}>Try again</button>
+            <button type="button" className="button secondary" onClick={() => void run(() => onResolve(true))}>It was paid</button>
+          </div>
+          {!walletConnected && <button type="button" className="link" onClick={onConnect}>Connect a wallet to try again</button>}
+        </>
+      ) : outcome === 'check_wallet' || outcome === 'other_device' ? (
+        <>
+          <p className="error" role="status">{outcome === 'check_wallet' ? "We can't tell if your wallet paid this." : 'Another device or browser of yours began to pay this.'} Look in your wallet for a payment of {sats}.</p>
           <div className="actions">
             <button type="button" className="button" disabled={busy} onClick={() => void run(() => onResolve(true))}>It was paid</button>
             <button type="button" className="button secondary" disabled={busy} onClick={() => void run(() => onResolve(false))}>It was not paid</button>
@@ -66,10 +89,11 @@ export function ClaimPrompt({ claim, outcome, walletConnected, onPay, onResolve,
         </>
       ) : (
         <>
-          {outcome && MESSAGES[outcome] && <p className="error" role="status">{MESSAGES[outcome]}</p>}
+          {outcome && MESSAGES[outcome] && !busy && <p className="error" role="status">{MESSAGES[outcome]}</p>}
+          {outcome === 'wallet_silent' && !busy && <p><a href="#faq/wallet-silent">Why doesn't my wallet answer?</a></p>}
           {walletConnected ? (
             <div className="actions">
-              <button type="button" className="button" disabled={busy} onClick={() => void run(onPay)}>{busy ? 'Paying…' : 'Pay'}</button>
+              <button type="button" className="button" disabled={busy} onClick={() => void run(onPay)}>{busy ? 'Paying…' : outcome === 'wallet_silent' ? 'Try again' : 'Pay'}</button>
               <button type="button" className="button secondary" disabled={busy} onClick={() => setHidden(true)}>Not now</button>
             </div>
           ) : (

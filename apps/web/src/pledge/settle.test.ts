@@ -1,7 +1,7 @@
 import type { ClaimView } from '@openfumes/scorer/views';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type EventTemplate } from 'nostr-tools/pure';
 import { PaymentRefused } from '../wallet/nwc.js';
-import { forgetPayment, paymentState, settleClaim, type SettleDeps } from './settle.js';
+import { forgetPayment, openPayment, paymentState, settleClaim, type SettleDeps } from './settle.js';
 
 const NOW = 1796850000;
 const pledger = generateSecretKey();
@@ -33,6 +33,7 @@ function setup(over: Partial<SettleDeps> = {}) {
     sign: async (t: EventTemplate) => finalizeEvent(t, pledger),
     findRequests: async () => [...onRelay],
     announce: async (request) => void onRelay.push(request),
+    walletAnswers: async () => true,
     payInvoice: vi.fn(async () => ({ preimage: 'p' })),
     relays: ['wss://relay.example'],
     now: () => time,
@@ -118,9 +119,64 @@ describe('when the wallet does not answer', () => {
     s.setTime(NOW + 3600);
     expect(await s.settle()).toBe('check_wallet');
     expect(s.pay).toHaveBeenCalledOnce();
-    await forgetPayment(claim); // "It was not paid"
+    await forgetPayment(claim, NOW + 3600); // "It was not paid"
     expect(await s.settle()).toBe('paid');
     expect(s.pay).toHaveBeenCalledTimes(2);
+  });
+
+  test('a refusal of the second try does not prove that the first one failed', async () => {
+    const s = setup({ decodeInvoice: () => ({ satoshi: 500, expiresAt: NOW + 3600 }) });
+    s.pay.mockImplementationOnce(timeout).mockRejectedValue(new PaymentRefused('invoice already paid'));
+    await s.settle();
+    s.setTime(NOW + 600);
+    expect(await s.settle()).toBe('check_wallet');
+    s.setTime(NOW + 7200); // the invoice has expired, and a new one could be paid as well
+    expect(await s.settle()).toBe('check_wallet');
+    expect(s.requests).toHaveLength(1);
+    expect(s.pay).toHaveBeenCalledTimes(2);
+  });
+
+  test('"It was not paid" keeps to the same invoice while that can still be paid, and to its doubt', async () => {
+    const s = setup({ decodeInvoice: () => ({ satoshi: 500, expiresAt: NOW + 3600 }) });
+    s.pay.mockImplementationOnce(timeout).mockRejectedValue(new PaymentRefused('no'));
+    await s.settle();
+    s.setTime(NOW + 600);
+    await s.settle();
+    await forgetPayment(claim, NOW + 700);
+    expect(await s.settle()).toBe('check_wallet');
+    expect(new Set(s.pay.mock.calls.flat())).toEqual(new Set(['invoice-1-500000']));
+  });
+
+  test('says when it can be tried again, also after a reload', async () => {
+    const s = setup({ decodeInvoice: () => ({ satoshi: 500, expiresAt: NOW + 3600 }) });
+    expect(await openPayment(claim, NOW)).toBeNull();
+    s.pay.mockImplementationOnce(timeout);
+    await s.settle();
+    expect(await openPayment(claim, NOW + 1)).toEqual({ outcome: 'already_in_progress', retryAt: NOW + 600 });
+    expect(await openPayment(claim, NOW + 3600)).toEqual({ outcome: 'check_wallet' });
+  });
+
+  test('a wallet that sleeps is not asked to pay, and nothing is left in doubt', async () => {
+    let awake = false;
+    const s = setup({ walletAnswers: async () => awake });
+    expect(await s.settle()).toBe('wallet_silent');
+    expect(await paymentState(claim)).toBeNull();
+    expect([s.pay.mock.calls.length, s.requests.length, onRelay.length]).toEqual([0, 0, 0]);
+    awake = true;
+    expect(await s.settle()).toBe('paid');
+  });
+
+  test('a wallet that sleeps after an unanswered payment does not make that one unpaid', async () => {
+    let awake = true;
+    const s = setup({ walletAnswers: async () => awake, decodeInvoice: () => ({ satoshi: 500, expiresAt: NOW + 3600 }) });
+    s.pay.mockImplementationOnce(timeout);
+    await s.settle();
+    awake = false;
+    s.setTime(NOW + 600);
+    expect(await s.settle()).toBe('already_in_progress');
+    expect(await paymentState(claim)).toBe('sent');
+    awake = true;
+    expect(await s.settle()).toBe('paid'); // without another wait
   });
 });
 
@@ -135,7 +191,7 @@ describe('with a second device of the same person', () => {
     expect(await s.settle()).toBe('other_device');
     expect(s.requests).toEqual([]);
     expect(s.pay).not.toHaveBeenCalled();
-    await forgetPayment(claim); // "It was not paid"
+    await forgetPayment(claim, NOW); // "It was not paid"
     expect(await s.settle()).toBe('paid');
     expect(s.pay).toHaveBeenCalledOnce();
   });

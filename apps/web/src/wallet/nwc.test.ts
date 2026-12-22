@@ -1,12 +1,17 @@
-import { clearConnection, hasConnection, payInvoice, PaymentRefused, readBudget, saveConnection } from './nwc.js';
+import { clearConnection, hasConnection, payInvoice, PaymentRefused, readBudget, saveConnection, walletAnswers } from './nwc.js';
 
-const answer = vi.hoisted(() => ({ value: undefined as unknown, closed: 0 }));
+const answer = vi.hoisted(() => ({ value: undefined as unknown, closed: 0, info: [] as unknown[] }));
 vi.mock('@getalby/sdk/nwc', async (original) => {
   const real = await original<typeof import('@getalby/sdk/nwc')>();
   class NWCClient extends real.NWCClient {
     override async getBudget() {
       if (answer.value instanceof Error) throw answer.value;
       return answer.value as never;
+    }
+    override async getInfo() {
+      const next = answer.info.shift();
+      if (next instanceof Error) throw next;
+      return next as never;
     }
     override close() { answer.closed++; }
   }
@@ -40,6 +45,21 @@ test('the connection is never put in a web request', async () => {
 
 test('paying without a wallet is a refusal, so nothing can be in flight', async () => {
   await expect(payInvoice('lnbc1')).rejects.toThrow(PaymentRefused);
+});
+
+test('knows a wallet that is there, even if it says no or needs a moment to wake, from one that is silent', async () => {
+  const { Nip47ReplyTimeoutError, Nip47WalletError } = await import('@getalby/sdk/nwc');
+  const silence = () => new Nip47ReplyTimeoutError('reply timeout', 'INTERNAL');
+  await saveConnection(uri);
+  for (const [info, expected] of [
+    [[{ methods: ['pay_invoice'] }], true],
+    [[new Nip47WalletError('no', 'RESTRICTED')], true],
+    [[silence(), { methods: ['pay_invoice'] }], true],
+    [[silence(), silence()], false],
+  ] as const) {
+    answer.info = [...info];
+    expect(await walletAnswers()).toBe(expected);
+  }
 });
 
 describe('the spending limit', () => {

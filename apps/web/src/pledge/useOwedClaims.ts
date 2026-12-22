@@ -6,7 +6,7 @@ import type { Identity } from '../identity/identity.js';
 import { hasConnection } from '../wallet/nwc.js';
 import { loadRule } from './autopay.js';
 import { payClaim, payIfAllowed } from './pay.js';
-import { forgetPayment, markPaid, paymentState, type SettleOutcome } from './settle.js';
+import { forgetPayment, markPaid, openPayment, paymentState, type SettleOutcome } from './settle.js';
 
 const CHECK_MS = 5 * 60_000;
 
@@ -14,6 +14,8 @@ export interface OwedClaim {
   claim: ClaimView;
   /** What came of the last attempt to pay it, if there was one */
   outcome: SettleOutcome | null;
+  /** When a payment that the wallet did not answer can be tried again, in seconds */
+  retryAt?: number | undefined;
 }
 
 /** The claims a person still has to pay. Pays those their rule allows, and leaves the rest for them to decide. */
@@ -37,7 +39,9 @@ export function useOwedClaims(identity: Identity | null) {
           const outcome = await payIfAllowed(identity, claim, rule);
           if (outcome) outcomes.current.set(claim.id, outcome);
         }
-        if ((await paymentState(claim)) !== 'paid') left.push({ claim, outcome: outcomes.current.get(claim.id) ?? null });
+        if ((await paymentState(claim)) === 'paid') continue;
+        const begun = await openPayment(claim, unixNow());
+        left.push({ claim, outcome: begun?.outcome ?? outcomes.current.get(claim.id) ?? null, retryAt: begun?.retryAt });
       }
       setOwed(left);
     } catch (error) {
@@ -64,7 +68,7 @@ export function useOwedClaims(identity: Identity | null) {
     /** The person's answer after checking their wallet */
     resolve: async (claim: ClaimView, wasPaid: boolean) => {
       outcomes.current.delete(claim.id);
-      await (wasPaid ? markPaid(claim, unixNow()) : forgetPayment(claim));
+      await (wasPaid ? markPaid(claim, unixNow()) : forgetPayment(claim, unixNow()));
       await refresh();
     },
   };

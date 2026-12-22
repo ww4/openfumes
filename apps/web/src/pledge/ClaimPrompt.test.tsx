@@ -46,6 +46,27 @@ test('when the outcome is unknown it asks, and never offers to simply pay again'
   expect(onResolve).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+test('a wallet that slept can simply be tried again', async () => {
+  const { user, onPay } = setup('wallet_silent');
+  expect(document.body.textContent).toContain('nothing was paid');
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(onPay).toHaveBeenCalledOnce();
+});
+
+test('an unanswered payment says when it can be tried again, and can be marked as paid at once', async () => {
+  const props = { claim, walletConnected: true, onPay: vi.fn(async () => {}), onResolve: vi.fn(async () => {}), onConnect: () => {} };
+  const soon = Math.floor(Date.now() / 1000) + 300;
+  const { rerender } = render(<ClaimPrompt {...props} outcome="already_in_progress" retryAt={soon} />);
+  const retry = () => screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement;
+  expect(retry().disabled).toBe(true);
+  expect(document.body.textContent).toMatch(/You can try again at \d+:\d\d/);
+  rerender(<ClaimPrompt {...props} outcome="already_in_progress" retryAt={soon - 600} />);
+  expect(retry().disabled).toBe(false);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'It was paid' }));
+  expect(props.onResolve).toHaveBeenCalledExactlyOnceWith(true);
+  expect(props.onPay).not.toHaveBeenCalled();
+});
+
 test('a claim won by an answer says what the driver settled, not a price', () => {
   const { price: _, ...rest } = claim;
   render(<ClaimPrompt claim={{ ...rest, settled: { facility: 'trucks', has: true }, confirmed: true }} outcome={null} walletConnected onPay={async () => {}} onResolve={async () => {}} onConnect={() => {}} />);
