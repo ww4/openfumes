@@ -129,7 +129,10 @@ async function mapFile({ requestId, request }) {
   }
   const type = { '.pbf': 'application/x-protobuf', '.png': 'image/png' }[extname(path)] ?? 'application/json';
   await send('Fetch.fulfillRequest', { requestId, responseCode: 200, body: body.toString('base64'),
-    responseHeaders: [{ name: 'content-type', value: type }, { name: 'access-control-allow-origin', value: '*' }] });
+    responseHeaders: [{ name: 'content-type', value: type }, { name: 'access-control-allow-origin', value: '*' }] }).catch((e) => {
+    // The page went on before its answer came, as when the next screen opens. The file is here, so no picture has a hole.
+    if (!/Invalid InterceptionId/.test(e.message)) throw e;
+  });
 }
 
 /** Run code in the page. `until` waits for something to be there, and `button` finds one by how its text starts. */
