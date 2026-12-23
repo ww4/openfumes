@@ -19,6 +19,8 @@ test('reads required values and fills in defaults', () => {
     router: { osrmUrl: 'https://router.example' },
     eiaApiKey: null,
     eiaUrl: 'https://api.eia.gov/v2',
+    ontarioPricesUrl: 'https://www.ontario.ca/v1/files/fuel-prices/fueltypesall.csv',
+    exchangeUrl: 'https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1',
     dbPath: '../../data/scorer.sqlite',
     stationsPath: '../../data/stations.ndjson',
     chargersPath: '../../data/chargers.ndjson',

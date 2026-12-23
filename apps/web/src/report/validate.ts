@@ -4,12 +4,13 @@ import { priceBand } from '@openfumes/scoring';
 /**
  * What the price field shows for what was typed: dollars and cents, with the decimal point filled in. People do not
  * type the last 9 of a pump price, and a fourth digit is ignored if they do. In Canada it is cents, and all the digits on the
- * sign are typed: a price that starts with 1 to 3 has three before the point, such as 159.9, and any other has two.
+ * sign are typed: a price that starts with 1 to 4 has three before the point, such as 159.9. Any other has two, such as 89.9, until a
+ * fourth digit says that it is a higher one.
  */
 export function formatPriceInput(typed: string, country: Country): string {
   if (!COUNTRIES[country].finalNine) {
     const digits = typed.replace(/\D/g, '').replace(/^0+/, '');
-    const cents = /^[1-3]/.test(digits) ? 3 : 2;
+    const cents = /^[1-4]/.test(digits) || digits.length > 3 ? 3 : 2;
     return digits.length > cents ? `${digits.slice(0, cents)}.${digits[cents]}` : digits;
   }
   const digits = typed.replace(/\D/g, '').slice(0, 3);

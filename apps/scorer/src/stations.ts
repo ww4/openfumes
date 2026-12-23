@@ -21,23 +21,26 @@ export function loadChargers(path: string): Map<ChargerId, Charger> {
   return new Map(existsSync(path) ? readLines<Charger>(path).map((c) => [c.id, c]) : []);
 }
 
+/** The store lists are of stores in the US, so none of them is a station across the border, however near. */
+const inUs = (stations: ReadonlyMap<StationId, Station>): Map<StationId, Station> => new Map([...stations].filter(([, s]) => countryOf(s) === 'US'));
+
 /**
  * Add the truck stops from the chains' store lists (`tools/import-stations`, `pnpm chain`). Without the file, the
  * stations stay as they are.
  */
 export function withChainStops(stations: Map<StationId, Station>, path: string): Map<StationId, Station> {
   if (!existsSync(path)) return stations;
-  const { stations: all, attached, added } = addChainStops(stations, readLines<ChainStop>(path));
+  const { stations: all, attached, added } = addChainStops(inUs(stations), readLines<ChainStop>(path));
   console.log(`Chain store lists: ${attached} stations marked as truck stops, ${added} truck stops added that OpenStreetMap does not have`);
-  return all;
+  return new Map([...all, ...stations].map(([id, s]) => [id, all.get(id) ?? s]));
 }
 
 /** Link stations to where their owner posts their prices, from `price-pages.ndjson`. Without the file, only truck stops have such links. */
 export function withPricePages(stations: Map<StationId, Station>, path: string): Map<StationId, Station> {
   if (!existsSync(path)) return stations;
-  const { stations: all, linked } = addPricePages(stations, readLines<PricedStore>(path));
+  const { stations: all, linked } = addPricePages(inUs(stations), readLines<PricedStore>(path));
   console.log(`Price pages: ${linked} more stations link to their chain's own prices`);
-  return all;
+  return new Map([...all, ...stations].map(([id, s]) => [id, all.get(id) ?? s]));
 }
 
 /** The id each station had before it was redrawn, to the id it has now. */

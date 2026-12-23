@@ -1,5 +1,5 @@
 import { COUNTRIES, type Facility, type Fuel, type Plug } from '@openfumes/protocol';
-import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PaidRewardsView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
+import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, ExchangeRateView, LeaderView, LonLat, PaidRewardsView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
 import { readCache, writeCache } from './cache.js';
@@ -136,6 +136,11 @@ export function getChargerRoute(from: LonLat, to: LonLat, { plug, fast }: Charge
 
 export function getRoute(from: LonLat, to: LonLat, fuel: Fuel, has: readonly Facility[] = []): Promise<Cached<RouteView>> {
   return request(`/v1/route?${countries}`, { from, to, fuel, ...(has.length > 0 && { has }) });
+}
+
+/** The rate for comparing prices across the border. Use `useRate`, which asks only when it is needed. */
+export function getExchangeRate(): Promise<Cached<ExchangeRateView>> {
+  return request('/v1/exchange-rate');
 }
 
 /** The key of this server's scorer, which a pledge has to name. */

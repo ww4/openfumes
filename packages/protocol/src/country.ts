@@ -49,3 +49,23 @@ export function readUnits(event: Event): PriceUnits {
   const country = countryPricedIn({ currency, unit }) ?? fail(`no prices are in ${currency} per ${unit}`);
   return unitsIn(country);
 }
+
+/** What a US dollar was in Canadian dollars on a day */
+export interface ExchangeRate {
+  usdCad: number;
+  /** `2026-12-22` */
+  date: string;
+}
+
+/** A rate older than this is not used. Banks publish none on weekends and holidays, which are never this long together. */
+export const MAX_RATE_AGE_S = 10 * 86_400;
+const LITRES_PER_GALLON = 3.785411784;
+
+/**
+ * An amount in one country's units in another's: 1599 thousandths of a Canadian dollar a litre is about 4219 thousandths of a
+ * US dollar a gallon. For putting prices in order and for saying about what they are. Never for scoring.
+ */
+export function convertMills(mills: number, from: Country, to: Country, { usdCad }: ExchangeRate): number {
+  if (from === to) return mills;
+  return from === 'CA' ? (mills / usdCad) * LITRES_PER_GALLON : (mills * usdCad) / LITRES_PER_GALLON;
+}

@@ -4,6 +4,7 @@ import { AttributionControl, Map as MapLibre, Marker, NavigationControl, type IC
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
+import { openingBox } from '../where.js';
 import type { Mark } from './marks.js';
 import { Follower, locationPermission } from './follow.js';
 import type { Look } from './comeBack.js';
@@ -58,7 +59,6 @@ const TRUCK_STOP_CREDIT = 'Truck stops from <a href="https://www.alltheplaces.xy
 
 /** The layers that can be tapped to choose a station */
 const LAYERS = ['stations', 'blanks', 'names', 'prices'];
-const COUNTRY: Bbox = [-125, 24, -66, 50];
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 /** Price tags are small highway signs. Their colour says how old the price is, and yellow is the cheapest on a route. */
@@ -240,7 +240,7 @@ export default function MapView({ marks, line, selectedId, start, resume = null,
     const m = new MapLibre({
       container: container.current!,
       style: dark ? config.mapStyleDarkUrl : config.mapStyleUrl,
-      ...(view.current ?? { bounds: COUNTRY }),
+      ...(view.current ?? { bounds: openingBox() }),
       // The credits go bottom left, away from the column of buttons on the right.
       attributionControl: false,
       dragRotate: false,

@@ -5,6 +5,7 @@ import { nearestStations, type NearbyStation } from '../api/nearest.js';
 import { formatDistance } from '../format.js';
 import { whereAt } from '../position.js';
 import type { Scanned } from '../scan/understand.js';
+import { deviceCountry } from '../where.js';
 import { findStation } from './findStation.js';
 import { ScanPhoto } from './ScanPhoto.js';
 import { StationPicker } from './StationPicker.js';
@@ -47,7 +48,8 @@ export function ScanSign({ onPick, scan, auto = false }: Props) {
 
   return (
     <>
-      <ScanPhoto hint="Passing a station? A photo of its price sign is enough. The app reads the prices and finds the station. Photos are read on this device, and sent only if you choose to." driving={driving} onScanned={takeIn} scan={scan} />
+      {/* Photos are read as American signs show prices. ReportForm drops one that turns out to be of a station elsewhere. */}
+      {deviceCountry() === 'US' && <ScanPhoto hint="Passing a station? A photo of its price sign is enough. The app reads the prices and finds the station. Photos are read on this device, and sent only if you choose to." driving={driving} onScanned={takeIn} scan={scan} />}
       {choices ? (
         <>
           <ul className="picker">

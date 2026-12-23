@@ -1,4 +1,4 @@
-import { FUELS, type Facilities, type Fuel, type NameEvidence, type PledgeFacility } from '@openfumes/protocol';
+import { countryOf, FUELS, type Facilities, type Fuel, type NameEvidence, type PledgeFacility } from '@openfumes/protocol';
 import { stockUp } from './anonymous/passes.js';
 import type { ActivityView, ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import { loadChargerFilter } from './charge/ChargerFilters.js';
 import { ChargerList } from './charge/ChargerList.js';
 import { ChargeReportForm, type ChargeAnswer } from './charge/ChargeReportForm.js';
 import { ChargerSheet } from './charge/ChargerSheet.js';
+import { useRate } from './exchange.js';
 import { formatAge, FUEL_NAMES, unixNow } from './format.js';
 import { hasAccount, loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
 import type { Bbox } from './map/MapView.js';
@@ -396,9 +397,11 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const shownActivity = wide && !electric && !onRoute && !showBounties && activity && activity.cells.length > 0 ? activity : null;
   const shownStations = onRoute ? ('stations' in route ? route.stations : []) : showBounties ? (Array.isArray(bountyStations) ? bountyStations : []) : nearby;
   const shownChargers = onRoute ? ('chargers' in route ? route.chargers : []) : chargers;
+  const bothCountries = useMemo(() => new Set(shownStations.map((s) => countryOf(s))).size > 1, [shownStations]);
+  const rate = useRate(bothCountries);
   const marks = useMemo(
-    () => (electric ? shownChargers.map(chargerMark) : stationMarks(shownStations, fuel)),
-    [electric, shownStations, shownChargers, fuel],
+    () => (electric ? shownChargers.map(chargerMark) : stationMarks(shownStations, fuel, rate)),
+    [electric, shownStations, shownChargers, fuel, rate],
   );
   const refreshedCharger = (charger: ChargerView) => shownChargers.find((c) => c.id === charger.id) ?? charger;
   const showCharger = (charger: ChargerView) => setOpen({ kind: 'charger', charger });
@@ -557,6 +560,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         {open?.kind === 'station' && (
           <StationSheet
             station={refreshed(open.station)}
+            rate={rate}
             trucks={trucks}
             now={unixNow}
             onReport={() => report(refreshed(open.station))}

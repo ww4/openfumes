@@ -1,13 +1,15 @@
-import { countryOf, type Fuel } from '@openfumes/protocol';
+import { convertMills, COUNTRIES, countryOf, type Country, type ExchangeRate, type Fuel } from '@openfumes/protocol';
 import type { LonLat, StationView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { nearestStations, type NearbyStation } from '../api/nearest.js';
 import { formatAge, formatDistance, FUEL_NAMES, unixNow } from '../format.js';
+import { rateNote, useRate } from '../exchange.js';
 import { direction } from '../position.js';
 import { bestPrice } from '../prices.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { StationRow } from '../ui/StationRow.js';
 import { hasOf } from '../truckMode.js';
+import { reach } from '../where.js';
 
 const MAX_ROWS = 50;
 type Sort = 'distance' | 'price';
@@ -43,9 +45,14 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
     return () => { current = false; };
   }, [lon, lat, trucks, version]);
 
+  const stations = found === null || found === 'failed' ? [] : found.stations;
+  const pricedIn = new Set(stations.flatMap(({ station }): Country[] => (bestPrice(station, fuel) ? [countryOf(station)] : [])));
+  const rate = useRate(pricedIn.size > 1);
+
   if (found === null) return <p role="status">Finding stations…</p>;
   if (found === 'failed') return <p>The server did not answer, and no stations here are saved on this device.</p>;
-  const rows = sortStations(found.stations, sort, fuel).slice(0, MAX_ROWS);
+  const rows = sortStations(stations, sort, fuel, rate).slice(0, MAX_ROWS);
+  const home = countryOf(stations[0]?.station);
   return (
     <section className="stack" aria-label="Nearby stations">
       <header className="sheet-header">
@@ -68,10 +75,10 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
         <button type="button" className="truck-link" onClick={onTrucks}>Show truck stops only</button>
       )}
       {found.fromCache && <p className="notice">Showing saved prices from {formatAge(found.fetchedAt, unixNow())}.</p>}
-      {sort === 'price' && new Set(found.stations.flatMap(({ station }) => (bestPrice(station, fuel) ? [countryOf(station)] : []))).size > 1 && (
-        <p className="muted">Prices in the United States and Canada are not compared. Those in the country of the nearest station come first.</p>
-      )}
-      {rows.length === 0 && <p>{trucks ? 'No truck stops found within about 25 miles.' : 'No stations within about 25 miles.'}</p>}
+      {pricedIn.size > 1 && (rate ? <p className="muted">{rateNote(rate)}</p> : sort === 'price' && (
+        <p className="muted">There is no recent exchange rate, so prices in {COUNTRIES[home].name} come first, and then those across the border.</p>
+      ))}
+      {rows.length === 0 && <p>{trucks ? 'No truck stops found' : 'No stations'} within about {reach().around}.</p>}
       <ol className="rows">
         {rows.map(({ station, awayM }) => (
           <StationRow
@@ -79,6 +86,8 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
             station={station}
             fuel={fuel}
             place={`${formatDistance(awayM, countryOf(station))} ${direction(here, [station.lon, station.lat])}`}
+            home={home}
+            rate={rate}
             onSelect={onSelect}
             onReport={onReport}
           />
@@ -89,14 +98,17 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
 }
 
 /**
- * By distance as given. By price, stations without one go last, still by distance. Amounts in different units cannot be
- * compared, so the prices in the nearest station's country come first, and then those in the other.
+ * By distance as given. By price, stations without one go last, still by distance. Across the border, prices are compared by
+ * the exchange rate. Without one, those in the nearest station's country come first, and then those in the other.
  */
-function sortStations(stations: NearbyStation[], sort: Sort, fuel: Fuel): NearbyStation[] {
+function sortStations(stations: NearbyStation[], sort: Sort, fuel: Fuel, rate: ExchangeRate | null): NearbyStation[] {
   if (sort === 'distance') return stations;
-  const mills = ({ station }: NearbyStation) => bestPrice(station, fuel)?.mills ?? Infinity;
   const home = countryOf(stations[0]?.station);
-  const abroad = (s: NearbyStation) => Number(mills(s) !== Infinity && countryOf(s.station) !== home);
+  const mills = ({ station }: NearbyStation) => {
+    const price = bestPrice(station, fuel)?.mills ?? Infinity;
+    return rate ? convertMills(price, countryOf(station), home, rate) : price;
+  };
+  const abroad = (s: NearbyStation) => Number(!rate && mills(s) !== Infinity && countryOf(s.station) !== home);
   const unpriced = (s: NearbyStation) => Number(mills(s) === Infinity);
   return [...stations].sort((a, b) => {
     const [x, y] = [mills(a), mills(b)];

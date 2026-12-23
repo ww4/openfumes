@@ -1,11 +1,12 @@
 import { MessageTo, MessageToRefused } from './messageTo.js';
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
-import { COUNTRIES, countryOf, countryPricedIn, FACILITIES, FUELS, isCountry, isFacility, unitsIn, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Country, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
+import { convertMills, COUNTRIES, countryOf, countryPricedIn, FACILITIES, FUELS, isCountry, isFacility, unitsIn, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Country, type ExchangeRate, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
 import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { Db } from './db.js';
+import type { RateBook } from './exchange.js';
 import { pastReports } from './history.js';
 import type { Scorer } from './ingest.js';
 import type { Mirror } from './mirror.js';
@@ -18,7 +19,7 @@ import { StationIndex, type Bbox } from './stationIndex.js';
 import { StationSearch } from './search.js';
 import { Access, AccessRefused, type AccessAsk } from './access.js';
 import type { TruckQuestion } from './truckQuestions.js';
-import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PaidRewardsView, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
+import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, ExchangeRateView, LeaderView, LonLat, PaidRewardsView, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
@@ -36,6 +37,8 @@ export interface ApiDeps {
   chargers?: ReadonlyMap<ChargerId, Charger>;
   reference: ReferenceLookup;
   router: Router;
+  /** For comparing prices across the border. Without it, each country has its own cheapest. */
+  rates?: RateBook;
   /** Copies what people sent to public relays */
   mirror?: Mirror;
   /** The share of the disk that is free, from 0 to 1 */
@@ -289,10 +292,13 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       const stations: RouteStation[] = stationsAlongRoute(route.line, nearby, CORRIDOR_M).map(
         ({ station, alongM, offsetM }) => ({ ...view(station, pots), alongM, offsetM, cheapest: false }),
       );
-      for (const cheapest of findCheapest(stations, fuel)) cheapest.cheapest = true;
+      for (const cheapest of findCheapest(stations, fuel, deps.rates?.current() ?? null)) cheapest.cheapest = true;
       return { ...route, credit: deps.router.credit, stations };
     },
   );
+
+  // For apps that show stations on both sides of the border. Null when there is no recent rate.
+  api.get('/v1/exchange-rate', (): ExchangeRateView => ({ rate: deps.rates?.current() ?? null }));
 
   function chargerView(charger: Charger): ChargerView {
     const time = now();
@@ -548,10 +554,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   );
 
   function withPlace<T extends { stationId: StationId }>(entry: T) {
-    const { lat, lon, name, address, chain } = deps.stations.get(entry.stationId)!;
+    const { lat, lon, name, address, chain, country } = deps.stations.get(entry.stationId)!;
     // A truck stop from a chain's list is not in OpenStreetMap, so the admin page has nowhere else to read it from.
     const listed = entry.stationId.startsWith('atp:') ? { name, ...(address && { address }), ...(chain && { chain: chain.chain, ...(chain.url && { url: chain.url }) }) } : {};
-    return { ...entry, lat, lon, ...listed };
+    return { ...entry, lat, lon, ...(country && { country }), ...listed };
   }
   const listed = <T extends { stationId: StationId }>(req: FastifyRequest, entries: T[]) => {
     const { shows } = countriesAsked(req);
@@ -660,8 +666,8 @@ function parseBbox(text: string | undefined): Bbox | string {
   return east - west > MAX_BBOX_DEGREES || north - south > MAX_BBOX_DEGREES ? 'Zoom in' : [west, south, east, north];
 }
 
-/** The cheapest station in each country. Amounts in different units cannot be compared. */
-function findCheapest(stations: RouteStation[], fuel: Fuel): RouteStation[] {
+/** The cheapest station, going by the exchange rate where the route crosses the border. Without a rate, the cheapest in each country. */
+function findCheapest(stations: RouteStation[], fuel: Fuel, rate: ExchangeRate | null): RouteStation[] {
   const cheapest = new Map<Country, { station: RouteStation; mills: number }>();
   for (const station of stations) {
     const country = countryOf(station);
@@ -671,7 +677,9 @@ function findCheapest(stations: RouteStation[], fuel: Fuel): RouteStation[] {
       if (p.mills < (cheapest.get(country)?.mills ?? Infinity)) cheapest.set(country, { station, mills: p.mills });
     }
   }
-  return [...cheapest.values()].map((best) => best.station);
+  const best = [...cheapest].map(([country, { station, mills }]) => ({ station, cost: rate ? convertMills(mills, country, 'US', rate) : mills }));
+  if (rate) best.sort((a, b) => a.cost - b.cost).splice(1);
+  return best.map(({ station }) => station);
 }
 
 /** A station as the public map gets it: without the keys of the drivers who suggested its name or what it has. */

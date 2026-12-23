@@ -231,3 +231,10 @@ test('says how to find the prices on the page, when they are not in sight at onc
     cleanup();
   }
 });
+
+test('near the border a price is also said in the units of the other side, and who set the rate', () => {
+  render(<StationSheet station={{ ...base, country: 'CA', prices: [{ fuel: 'regular', payment: 'credit', mills: 3599, observedAt: NOW - 3600, status: 'reported', freshness: 'fresh', evidence: null }] }} rate={{ usdCad: 1.4347, date: '2026-12-22' }} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+  expect(screen.getByText('359.9 cents a litre')).toBeTruthy();
+  expect(screen.getByText('about US $9.50 a gallon')).toBeTruthy();
+  expect(screen.getByText(/Bank of Canada's exchange rate of December 22/)).toBeTruthy();
+});

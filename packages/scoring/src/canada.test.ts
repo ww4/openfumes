@@ -48,9 +48,9 @@ test('a report in the units of the other country is rejected on both sides, what
   expect(play(report(A, T, { mills: 1599 }, 'osm:node/3'))[0]!.rejected).toMatchObject([{ reason: 'unknown_station' }]);
 });
 
-test.each([[499, false], [500, true], [3500, true], [3501, false]])('without a reference price, %i a litre is accepted: %s', (mills, accepted) => {
+test.each([[499, false], [500, true], [3500, true], [5000, true], [5001, false]])('without a reference price, %i a litre is accepted: %s', (mills, accepted) => {
   expect(play(report(A, T, { mills }))[0]!.accepted).toHaveLength(accepted ? 1 : 0);
-  expect(priceBand(null, 'CA')).toEqual([500, 3500]);
+  expect(priceBand(null, 'CA')).toEqual([500, 5000]);
 });
 
 test('two tenths of a cent is the same price per litre, and a cent is not', () => {

@@ -2,7 +2,7 @@ export * from './bountyList.js';
 export * from './charger.js';
 export * from './chargeReport.js';
 export * from './claim.js';
-export { COUNTRIES, countryOf, countryPricedIn, isCountry, unitsIn, type Country, type Currency, type FuelUnit, type PriceUnits } from './country.js';
+export { convertMills, COUNTRIES, countryOf, countryPricedIn, isCountry, MAX_RATE_AGE_S, unitsIn, type Country, type ExchangeRate, type Currency, type FuelUnit, type PriceUnits } from './country.js';
 export * from './describe.js';
 export * from './facility.js';
 export * from './kinds.js';

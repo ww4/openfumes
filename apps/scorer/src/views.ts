@@ -1,4 +1,4 @@
-import type { AwardReason, ChargeCost, ChargePoints, Charger, Country, Facilities, Facility, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PriceUnits, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
+import type { AwardReason, ChargeCost, ChargePoints, Charger, Country, Facilities, Facility, Fuel, NameAward, Payment, Pledge, ExchangeRate, PriceEvidence, PriceStatus, PriceUnits, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
 import type { Freshness, PricePage, Rejection } from '@openfumes/scoring';
 
 // What the HTTP API returns. Types only, so the web app can share them.
@@ -113,7 +113,7 @@ export interface StationView extends SaysUnits {
 export interface RouteStation extends StationView {
   alongM: number;
   offsetM: number;
-  /** The lowest recent price on the route among the stations in the same country, since other prices are in other units */
+  /** The lowest recent price on the route. Without a recent exchange rate, the lowest in each country is marked. */
   cheapest: boolean;
 }
 
@@ -255,6 +255,11 @@ export interface ActivityCell {
   outline: LonLat[];
   /** 3 for the busiest areas, against the busiest of all */
   shade: 1 | 2 | 3;
+}
+
+/** The Bank of Canada's daily average for the US dollar in Canadian dollars, or null when there is no recent one */
+export interface ExchangeRateView {
+  rate: ExchangeRate | null;
 }
 
 /** Whether a key may send to this server, which is in beta */

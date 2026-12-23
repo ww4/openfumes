@@ -16,11 +16,12 @@ export interface Place {
   street?: string;
 }
 
-const UNITED_STATES = '-180,15,-60,72';
+/** The United States and Canada, from Hawaii to Newfoundland and the Arctic islands */
+const WHERE_STATIONS_ARE = '-180,15,-52,84';
 
 /** Search for places by name on a Photon-compatible server. */
 export async function findPlaces(text: string, signal?: AbortSignal): Promise<Place[]> {
-  const query = new URLSearchParams({ q: text, limit: '5', lang: 'en', bbox: UNITED_STATES });
+  const query = new URLSearchParams({ q: text, limit: '5', lang: 'en', bbox: WHERE_STATIONS_ARE });
   const res = await fetch(`${config.geocoderUrl}?${query}`, { signal: signal ?? AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Place search answered ${res.status}`);
   const { features } = (await res.json()) as {

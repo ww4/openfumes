@@ -252,6 +252,7 @@ a.button { display: grid; place-items: center; text-decoration: none; }
 .price-row .price { display: block; font-size: 2.25rem; line-height: 1.1; }
 .age { font-size: 0.9375rem; color: var(--quiet); }
 .fresh .price { color: var(--link); }
+.converted { display: block; }
 .aging .price, .aging .age { color: var(--aging); }
 .stale .price, .no-price { color: var(--quiet); }
 .no-price { font-weight: 700; white-space: nowrap; }

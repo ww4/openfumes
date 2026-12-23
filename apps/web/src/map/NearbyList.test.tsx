@@ -75,14 +75,36 @@ test('with gasoline chosen it does not offer truck mode', async () => {
   expect(screen.queryByRole('button', { name: 'Show truck stops only' })).toBeNull();
 });
 
-test('prices in another country are listed after those in the nearest station\'s, never ranked against them', async () => {
+test('without a recent exchange rate, prices across the border are listed after those in the nearest station\'s country', async () => {
   const canadian = (n: number, lat: number, mills?: number): StationView => ({ ...station(n, lat, mills), country: 'CA', currency: 'CAD', unit: 'l', estimate: {} });
-  vi.stubGlobal('fetch', async () => Response.json([station(1, 38.6, 2899), station(2, 38.51), station(3, 38.45, 3099), canadian(4, 38.55, 1649), canadian(5, 38.56, 1599), canadian(6, 38.57)]));
+  const both = [station(1, 38.6, 2899), station(2, 38.51), station(3, 38.45, 3099), canadian(4, 38.55, 1649), canadian(5, 38.56, 1599), canadian(6, 38.57)];
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.startsWith('/v1/exchange-rate') ? { rate: null } : both));
   const { user } = show();
   expect(await screen.findByText('5.6 km north')).toBeTruthy();
-  expect(screen.queryByText(/are not compared/)).toBeNull();
+  expect(screen.queryByText(/no recent exchange rate/)).toBeNull();
   await user.selectOptions(screen.getByLabelText('Sort by'), 'price');
   expect(names()).toEqual(['Stop 1', 'Stop 3', 'Stop 5', 'Stop 4', 'Stop 2', 'Stop 6']);
-  expect(screen.getByText(/are not compared/)).toBeTruthy();
+  expect(screen.getByText(/no recent exchange rate/)).toBeTruthy();
   expect(screen.getByText('159.9 cents a litre')).toBeTruthy();
+});
+
+test('with one, they are ranked together, and those across the border are also said in the units here', async () => {
+  const canadian = (n: number, lat: number, mills: number): StationView => ({ ...station(n, lat, mills), country: 'CA', currency: 'CAD', unit: 'l', estimate: {} });
+  const rate = { usdCad: 1.4, date: new Date().toISOString().slice(0, 10) };
+  const fetch = vi.fn(async (url: string) => Response.json(url.startsWith('/v1/exchange-rate') ? { rate } : [station(1, 38.51, 2899), station(2, 38.52, 3099), canadian(3, 38.55, 1099), canadian(4, 38.56, 999)]));
+  vi.stubGlobal('fetch', fetch);
+  const { user } = show();
+  expect(await screen.findByText(/Bank of Canada's exchange rate/)).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'price');
+  expect(names()).toEqual(['Stop 4', 'Stop 1', 'Stop 3', 'Stop 2']);
+  expect(screen.getByText('about US $2.70 a gallon')).toBeTruthy();
+  expect(screen.queryByText(/Canadian$/)).toBeNull();
+});
+
+test('with stations of one country, no rate is asked for', async () => {
+  const fetch = vi.fn(async (_url: string) => Response.json(stations));
+  vi.stubGlobal('fetch', fetch);
+  show();
+  await screen.findByText('Regular near you');
+  expect(fetch.mock.calls.some(([url]) => url.includes('exchange'))).toBe(false);
 });

@@ -21,7 +21,7 @@ export function readCoordinates(text: string): LonLat | null {
   const latLon: LonLat | null = Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [b, a] : null;
   const lonLat: LonLat | null = Math.abs(b) <= 90 && Math.abs(a) <= 180 ? [a, b] : null;
   // Both can make sense: take the one in North America, where the stations are.
-  const here = (p: LonLat | null) => p !== null && p[1] > 10 && p[1] < 75 && p[0] > -170 && p[0] < -50;
+  const here = (p: LonLat | null) => p !== null && p[1] > 10 && p[1] < 84 && p[0] > -180 && p[0] < -50;
   return here(latLon) ? latLon : here(lonLat) ? lonLat : latLon ?? lonLat;
 }
 

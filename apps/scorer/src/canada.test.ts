@@ -1,13 +1,14 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildReportTemplate, KIND_STATION_PRICE, type Country, type PriceLine } from '@openfumes/protocol';
+import { buildFacilitiesTemplate, buildReportTemplate, buildStationNameTemplate, KIND_STATION_PRICE, type Country, type PriceLine } from '@openfumes/protocol';
 import { finalizeEvent, getPublicKey, type Event } from 'nostr-tools/pure';
 import { buildApi } from './api.js';
 import { openDb } from './db.js';
+import { RateBook } from './exchange.js';
 import { Scorer } from './ingest.js';
 import { osrmRouter } from './router.js';
-import { loadStations } from './stations.js';
+import { loadStations, withChainStops, withPricePages } from './stations.js';
 import { context, keys, NOW, pledgeEvent, recorder, reference, reportEvent, station } from './testing.js';
 import type { ActivityView, ClaimView, PastReport, PledgeView, RouteView, StationView } from './views.js';
 
@@ -30,12 +31,12 @@ const inCanada = (key: Uint8Array, stationId: string, mills: number, over: { at?
   return JSON.parse(JSON.stringify(finalizeEvent(buildReportTemplate({ stationId, lat: 38.5, lon: -89.2, observedAt: at, createdAt: at, prices, country }), key))) as Event;
 };
 
-function setup(db = openDb(':memory:')) {
+function setup(db = openDb(':memory:'), rates?: RateBook) {
   const { published, publish } = recorder();
   const scorer = new Scorer({ db, ctx, publish, now: () => NOW });
   const line = [[-90, 38.5], [-89, 38.5]];
   const api = buildApi({
-    scorer, db, stations: ctx.stations, reference: ctx.reference, now: () => NOW,
+    scorer, db, stations: ctx.stations, reference: ctx.reference, now: () => NOW, ...(rates && { rates }),
     truckQuestions: new Map([US, CA].map((id) => [id, { sources: ['name'], priority: 1 }])) as never,
     router: osrmRouter('https://router.example', async () => Response.json({ code: 'Ok', routes: [{ distance: 87000, duration: 3600, geometry: { coordinates: line } }] })),
   });
@@ -168,4 +169,59 @@ test('a station list with a country that has no units here is refused', () => {
   expect(loadStations(path).get(US)?.country).toBe('CA');
   write('XX');
   expect(() => loadStations(path)).toThrow('osm:node/1 is in XX');
+});
+
+test('with an exchange rate a route has one cheapest station, on whichever side it is', async () => {
+  const day = new Date(NOW * 1000).toISOString().slice(0, 10);
+  const cheapest = async (mills: number, date = day) => {
+    const db = openDb(':memory:');
+    const rates = new RateBook(db, () => NOW);
+    rates.save({ usdCad: 1.4, date });
+    const s = setup(db, rates);
+    // 1.099 a litre is about US $2.97 a gallon at this rate, and 0.999 about $2.70
+    for (const e of [reportEvent(keys.a, { stationId: US, mills: 2899 }), inCanada(keys.a, CA, mills)]) await s.scorer.handleEvent(e);
+    const { stations } = await s.get<RouteView>(`/v1/route?${BOTH}`, { from: [-90, 38.5], to: [-89, 38.5], fuel: 'regular' });
+    return stations.filter((v) => v.cheapest).map((v) => v.id);
+  };
+  expect(await cheapest(1099)).toEqual([US]);
+  expect(await cheapest(999)).toEqual([CA]);
+  expect(await cheapest(999, '2020-01-01')).toEqual([US, CA]); // far too old to compare with
+});
+
+test('the rate is given to apps, or null when there is no recent one', async () => {
+  expect(await setup().get('/v1/exchange-rate')).toEqual({ rate: null });
+  const db = openDb(':memory:');
+  const rates = new RateBook(db, () => NOW);
+  const rate = { usdCad: 1.4, date: new Date(NOW * 1000).toISOString().slice(0, 10) };
+  rates.save(rate);
+  expect(await setup(db, rates).get('/v1/exchange-rate')).toEqual({ rate });
+});
+
+test('drivers can name a Canadian station and say what it has, and none of it is offered to OpenStreetMap', async () => {
+  const s = setup();
+  const sign = (key: Uint8Array, template: Parameters<typeof finalizeEvent>[0]) => s.scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(template, key))) as Event);
+  const at = { stationId: CA2, lat: 38.5, lon: -89.1, createdAt: NOW };
+  for (const key of [keys.a, keys.b]) {
+    expect(await sign(key, buildStationNameTemplate({ ...at, name: 'Corner Fuel', evidence: { from: 'sign' }, forOsm: true }))).toBe('processed');
+    expect(await sign(key, buildFacilitiesTemplate({ ...at, facilities: { trucks: true, showers: false }, forOsm: true }))).toBe('processed');
+  }
+  const [view] = (await s.get<StationView[]>(`/v1/stations?${BOX}&countries=CA&has=trucks`));
+  expect(view).toMatchObject({ id: CA2, name: 'Corner Fuel', nameSource: 'drivers', facilities: { trucks: true, showers: false }, trucksFrom: 'drivers' });
+  // The admin page asks for these without naming countries (infra/beta/osm.mjs), and checks the country again by itself.
+  for (const path of ['station-names', 'station-facilities', 'station-overruled']) expect(await s.get(`/v1/${path}`)).toEqual([]);
+  expect(await s.get(`/v1/station-names?${BOTH}`)).toMatchObject([{ stationId: CA2, forOsm: 2, country: 'CA' }]);
+  expect(await s.get(`/v1/station-facilities?${BOTH}`)).toMatchObject([{ country: 'CA' }, { country: 'CA' }]);
+});
+
+test("an American chain's store list never touches a Canadian station, however near", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stations-'));
+  const write = (name: string, rows: object[]) => { writeFileSync(join(dir, name), rows.map((r) => `${JSON.stringify(r)}\n`).join('')); return join(dir, name); };
+  const near = new Map([station(US, 45, -74.7), station(CA, 45.0005, -74.7, { ...canadian, name: "Love's" })].map((s) => [s.id, s]));
+  const place = { lat: 45.0005, lon: -74.7, ref: '1' };
+  const stops = withChainStops(near, write('stops.ndjson', [{ ...place, list: 'loves_us', chain: "Love's", name: "Love's", brand: "Love's", region: 'PADD1B' }]));
+  expect(stops.get(CA)).toEqual(near.get(CA));
+  expect(stops.get(US)?.chain?.chain).toBe("Love's");
+  const pages = withPricePages(near, write('pages.ndjson', [{ ...place, list: 'sams_club', url: 'https://www.samsclub.com/club/1' }]));
+  expect(pages.get(CA)).toEqual(near.get(CA));
+  expect([...pages.keys()].sort()).toEqual([US, CA]);
 });

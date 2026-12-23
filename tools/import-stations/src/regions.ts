@@ -1,3 +1,5 @@
+import type { Country } from '@openfumes/protocol';
+
 // EIA petroleum districts, checked against EIA's glossary on 2026-12-09:
 // https://www.eia.gov/tools/glossary/index.php?id=petroleum%20administration%20for%20defense%20district
 const REGIONS = {
@@ -14,3 +16,14 @@ const REGIONS = {
 export const STATE_REGION: Record<string, string> = Object.fromEntries(
   Object.entries(REGIONS).flatMap(([region, states]) => states.map((state) => [state, region])),
 );
+
+const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
+
+/**
+ * The parts each country is divided in, by their ISO 3166-2 code, with the region that gives stations there their reference
+ * prices. In Canada that is the province itself, such as `CA-QC`, which is never the region of an American price.
+ */
+export const PARTS: Record<Country, Record<string, string>> = {
+  US: Object.fromEntries(Object.entries(STATE_REGION).map(([state, region]) => [`US-${state}`, region])),
+  CA: Object.fromEntries(PROVINCES.map((p) => [`CA-${p}`, `CA-${p}`])),
+};

@@ -157,11 +157,21 @@ test('with only a To, goes there on the map instead of asking for a start', asyn
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/v1/route'))).toBe(false);
 });
 
-test('a route across the border names the cheapest in each country, with distances as on the signs there', async () => {
+test('without an exchange rate, a route across the border names the cheapest in each country, with distances as on the signs there', async () => {
   server(() => Response.json(result([stop(1, { ...priced(2899), cheapest: true }), stop(2, { ...priced(1599), cheapest: true, country: 'CA' })])));
   await search();
   expect(await screen.findByText('Cheapest on route in the United States')).toBeTruthy();
   expect(screen.getByText('Cheapest on route in Canada')).toBeTruthy();
   expect(screen.getByText('32 km along')).toBeTruthy();
   expect(screen.getByText('10 mi along')).toBeTruthy();
+});
+
+test('with one, a route across the border has one cheapest, and prices there are also said in the units of the start', async () => {
+  const rate = { usdCad: 1.4, date: new Date().toISOString().slice(0, 10) };
+  const stops = [stop(1, priced(2899)), stop(2, { ...priced(999), cheapest: true, country: 'CA' })];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(String(url).includes('/v1/exchange-rate') ? { rate } : String(url).includes('/v1/route') ? result(stops) : place)));
+  await search();
+  expect(await screen.findByText('Cheapest on route')).toBeTruthy();
+  expect(await screen.findByText('about US $2.70 a gallon')).toBeTruthy();
+  expect(screen.getByText(/Bank of Canada/)).toBeTruthy();
 });

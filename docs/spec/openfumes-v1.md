@@ -4,7 +4,7 @@ The design decisions, event format, scoring rules and pledge rules for version o
 
 ## Design decisions for version one
 
-Version one is a web app, a scorer service and a relay, covering every US gas station in OpenStreetMap, with pledges so users can put sats on stations they want priced. The decisions below are the ones that are hard to change later, so they are fixed now.
+Version one is a web app, a scorer service and a relay, covering every gas station in the United States and Canada that is in OpenStreetMap, with pledges so users can put sats on stations they want priced. The decisions below are the ones that are hard to change later, so they are fixed now.
 
 | Decision | Choice | Why it cannot wait |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Version one is a web app, a scorer service and a relay, covering every US gas st
 
 ### Left out of version one on purpose
 
-Each of these is designed for and has a place reserved in the event format, but no code: station owners posting their own prices, challenge windows, staking and slashing, a project-funded bounty pool, the AI operator, native apps, any legal entity, and stations outside the United States. The format and the rules cover Canada, but no station there is listed yet: see [Countries](#countries). The Later phases section says what triggers each.
+Each of these is designed for and has a place reserved in the event format, but no code: station owners posting their own prices, challenge windows, staking and slashing, a project-funded bounty pool, the AI operator, native apps, any legal entity, and countries other than the United States and [Canada](#countries). The Later phases section says what triggers each.
 
 ## Event spec
 
@@ -199,15 +199,15 @@ A station has a country, which is the United States when the station list does n
 | Shown as | $2.89⁹. The last 9 is not typed | 159.9¢/L. Every digit is typed |
 | Distances | Miles | Kilometres |
 | Two amounts match within | $0.011 a gallon | 0.2 cents a litre |
-| Accepted without a reference price | $1.00 to $9.99 a gallon | 50.0 to 350.0 cents a litre |
-| Reference price | EIA, for four fuels | None yet, so the fixed limits are for every fuel |
+| Accepted without a reference price | $1.00 to $9.99 a gallon | 50.0 to 500.0 cents a litre |
+| Reference price | EIA, for four fuels | In Ontario, the province's weekly average for the same four. None elsewhere |
 | Reading prices from photos | Yes | No |
 
-Only stations in the United States are listed today.
+A cent a litre is about four cents a gallon, which is why the American tolerance is far too wide there. The Canadian limits are about a third of an ordinary price and three times one, because diesel has been 283 cents on average in one Ontario city and the far north pays more. A price per gallon, about $6, is above them, and one with a digit missing is below.
 
-A cent a litre is about four cents a gallon, which is why the American tolerance is far too wide there. The Canadian limits are about a third of an ordinary price and a bit over twice one. Gas in the dearest places has been about $2.50 a litre. A price per gallon, about $6, is above them, and one with a digit missing is below.
+**Reference prices in Ontario** are the "Ontario Average" of the [Fuels Price Survey](https://data.ontario.ca/dataset/fuels-price-survey-information), for regular, midgrade, premium and diesel. As with EIA's, a Monday's price takes effect three days later, and a line is accepted from 0.5 to 1.6 times it. It counts for 28 days at most: after that, if no newer one came, the fixed limits apply. From 2000 to 2026, no city's average in the survey was more than 1.40 times the provincial average of two weeks before, or less than 0.69 times. *Contains information licensed under the [Open Government Licence – Ontario](https://www.ontario.ca/page/open-government-licence-ontario).* An American reference price is never used in Canada, because the regions there have names of their own, such as `CA-ON`.
 
-Amounts in different units are never compared. The cheapest on a route is the cheapest in each country, and a list by price has one country after the other. Comparing them needs exchange rates, which are not built.
+**Across the border.** Amounts in different units are compared only to put them in order and to say about what a price is on the other side, at the [Bank of Canada](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/)'s daily average rate. `GET /v1/exchange-rate` gives it. The rate has no part in scoring. When the newest one is more than 10 days old it is not used: then a route has a cheapest station in each country, and a list by price has one country after the other.
 
 **In the API.** Each station has `country`, `currency` and `unit`, which hold for its `prices`, `pumps` and `estimate`. A price elsewhere, as in a claim or a past report, has its own `currency` and `unit`. A client names the countries whose prices it can show, such as `countries=US,CA`. Without that, it gets the United States only, because an app that does not look at the units would show C$1.599 a litre as $1.599 a gallon. This goes for every request that gives stations: on the map, along a route, by id, by name, with rewards, with pledges, and those that still need a name or an answer. It also goes for past reports, for `GET /v1/activity` and for `GET /v1/export/reports.ndjson`. Claims are always given, but without the `price` when the station's country was not asked for. `countries=all` gives everything, for copying the data. The exports of names, facilities, moves and charging prices have no fuel prices and are always whole.
 
@@ -509,7 +509,7 @@ Each fuel has a facility of the same name, which says whether the station sells 
 
 **When it counts.** Each person has one vote on each facility of a station, and a later one replaces it. Once two people say the same, it counts, also against OpenStreetMap. The opposite takes its place only when more people say so. Until then `facilitySuggestions` has what single drivers say. The app shows it, marked as the word of one driver, but `has` does not count it.
 
-There are no points for this, so making up answers earns nothing. `GET /v1/station-facilities` lists what is confirmed and not yet in OpenStreetMap. `forOsm` counts the people who agreed to it being added there.
+There are no points for this, so making up answers earns nothing. `GET /v1/station-facilities` lists what is confirmed and not yet in OpenStreetMap, for the United States only unless other countries are asked for. `forOsm` counts the people who agreed to it being added there.
 
 ### Truck stops
 
@@ -576,7 +576,7 @@ Each later phase gets its own plan, written when its trigger is met. None change
 | 3. Challenges and stakes | A challenge window before a claim is issued, staked reporters, slashing for disproved reports, a points threshold to win pledges | Pots are large enough that someone tries to cheat them |
 | 4. Funding and entity | An LLC, a paid bulk API with uptime terms, a project-funded bounty pool held in multisig | An organisation asks to pay for data, or pooled funds are needed |
 | 5. AI operator | An agent handling disputes, support and fraud review, with prompts, policies and replay tests in the repository, and spending limits enforced in code | The workload is more than a few hours a week |
-| Other countries | Canada first. Litres and Canadian dollars are built. See [Countries](#countries). Canadian stations, official price feeds where governments publish them, and exchange rates are not | Started at the owner's request |
+| Other countries | Canada is built. See [Countries](#countries). Official price feeds where governments publish them, and other countries, are not | Started at the owner's request |
 | Station names | Reports of a station's name, sent back to OpenStreetMap. Built. See below | Enough names are confirmed to make a batch worth reviewing |
 | EV charging | Charging stations and price reports from drivers are built. Pledges on chargers and prices by the time of day are not. See below | Started at the owner's request |
 | Any time | A draft NIP for the event kinds | A second client reads or writes the events |

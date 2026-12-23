@@ -15,11 +15,11 @@ export const BAND_HIGH = 1.6;
 export const ABS_MIN_MILLS = 1000;
 export const ABS_MAX_MILLS = 9990;
 /**
- * The same by country. Canada has no reference prices yet, so there these are the only limits, for every fuel: 50.0 to
- * 350.0 cents a litre. That is about a third of an ordinary price and a bit over twice one. It leaves room for the
- * dearest places, where gas has been about 2.50 a litre, and stops one per gallon, about 6.00, and one with a digit missing.
+ * The same by country. In Canada it is 50.0 to 500.0 cents a litre, about a third of an ordinary price and three times one.
+ * Diesel has been 283 cents on average in one Ontario city, and the far north pays more. It still stops a price per gallon,
+ * about 6.00, and one with a digit missing.
  */
-export const ABS_LIMITS_MILLS: Record<Country, readonly [low: number, high: number]> = { US: [ABS_MIN_MILLS, ABS_MAX_MILLS], CA: [500, 3500] };
+export const ABS_LIMITS_MILLS: Record<Country, readonly [low: number, high: number]> = { US: [ABS_MIN_MILLS, ABS_MAX_MILLS], CA: [500, 5000] };
 export const THROTTLE_S = 1800;
 
 /** 2.89 and 2.899 are the same price */

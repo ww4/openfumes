@@ -1,4 +1,4 @@
-import { COUNTRIES, countryOf, type Fuel } from '@openfumes/protocol';
+import { COUNTRIES, countryOf, type Country, type Fuel } from '@openfumes/protocol';
 import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, getChargerRoute, getRoute, type Cached, type ChargerFilter } from '../api/client.js';
@@ -7,7 +7,9 @@ import { ChargerFilters } from '../charge/ChargerFilters.js';
 import { hasOf } from '../truckMode.js';
 import { ChargerRow } from '../charge/ChargerRow.js';
 import { formatAge, formatDistance, formatDuration, formatMiles, unixNow } from '../format.js';
+import { rateNote, useRate } from '../exchange.js';
 import { currentPosition } from '../position.js';
+import { reach } from '../where.js';
 import { bestPrice } from '../prices.js';
 import { StationRow } from '../ui/StationRow.js';
 import { PlaceField, type PlaceValue } from './PlaceField.js';
@@ -116,7 +118,12 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
 
   const stations = result && 'stations' in result.data ? result.data.stations : [];
   const chargers = result && 'chargers' in result.data ? result.data : null;
-  const countries = new Set(stations.map((s) => countryOf(s)));
+  /** Where the trip starts. Prices across the border are also said in its units. */
+  const home = countryOf(stations[0]);
+  const pricedIn = new Set(stations.flatMap((s): Country[] => (bestPrice(s, fuel) ? [countryOf(s)] : [])));
+  const rate = useRate(pricedIn.size > 1);
+  /** Without an exchange rate, each country has its own */
+  const severalCheapest = stations.filter((s) => s.cheapest).length > 1;
   const shown = reportedOnly ? stations.filter((s) => bestPrice(s, fuel)) : stations;
 
   return (
@@ -137,14 +144,14 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
       {result && (
         <>
           <p ref={answer} className="trip">
-            <strong>{formatDistance(result.data.distanceM, countryOf(stations[0]))}</strong>, about {formatDuration(result.data.durationS)}
+            <strong>{formatDistance(result.data.distanceM, home)}</strong>, about {formatDuration(result.data.durationS)}
           </p>
           {trucks && !charging && <p className="notice">This route is planned for cars. It does not avoid low bridges, weight limits or roads closed to trucks.</p>}
           {result.data.credit && <p className="muted">Route: {result.data.credit}</p>}
           {result.fromCache && <p className="notice">Showing saved prices from {formatAge(result.fetchedAt, unixNow())}.</p>}
           {chargers ? (
             <>
-              {chargers.chargers.length === 0 && <p>No chargers like that within 1.2 miles of this route.</p>}
+              {chargers.chargers.length === 0 && <p>No chargers like that within {reach().beside} of this route.</p>}
               {chargers.cut && <p className="notice">There are many chargers on this route, so some slower ones are left out.</p>}
               <ol className="rows">
                 {chargers.chargers.map((c) => (
@@ -153,13 +160,14 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
               </ol>
             </>
           ) : stations.length === 0 ? (
-            <p>{trucks ? 'No truck stops found within 1.2 miles of this route.' : 'No stations within 1.2 miles of this route.'}</p>
+            <p>{trucks ? 'No truck stops found' : 'No stations'} within {reach().beside} of this route.</p>
           ) : (
             <>
               <label className="check">
                 <input type="checkbox" checked={reportedOnly} onChange={(e) => setReportedOnly(e.target.checked)} />
                 Only stations with reports
               </label>
+              {rate && <p className="muted">{rateNote(rate)}</p>}
               {shown.length === 0 && <p>No one has reported a price on this route yet.</p>}
               <ol className="rows">
                 {shown.map((s) => (
@@ -168,7 +176,9 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
                     station={s}
                     fuel={fuel}
                     place={`${formatDistance(s.alongM, countryOf(s))} along`}
-                    badge={s.cheapest ? (countries.size > 1 ? `Cheapest on route in ${COUNTRIES[countryOf(s)].name}` : 'Cheapest on route') : undefined}
+                    home={home}
+                    rate={rate}
+                    badge={s.cheapest ? (severalCheapest ? `Cheapest on route in ${COUNTRIES[countryOf(s)].name}` : 'Cheapest on route') : undefined}
                     onSelect={onSelect}
                     onReport={onReport}
                   />

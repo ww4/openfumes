@@ -351,6 +351,7 @@ in
 
       # Brings the station list up to date with OpenStreetMap, then restarts the scorer to read it. The first run downloads
       # the US extract, about 12 GB (several hours from Geofabrik, which throttles), which is kept and updated with each day's changes after that.
+      # Canada's extract, 6.5 GB, is downloaded once a week and deleted again, which takes no more disk than updating the US one.
       openfumes-stations = {
         description = "Update the OpenFumes station list from OpenStreetMap";
         wants = [ "network-online.target" ];
@@ -360,6 +361,7 @@ in
           DATA_DIR = "${state}/openfumes-stations";
           KEEP_EXTRACT = "yes";
           OSM_EXTRACT_URL = "https://download.geofabrik.de/north-america/us/us-latest.osm.pbf";
+          CANADA_EXTRACT_URL = "https://download.geofabrik.de/north-america/canada-latest.osm.pbf";
           PREVIOUS_LIST = "${cfg.package}/data/stations.ndjson";
         };
         serviceConfig = hardened // {

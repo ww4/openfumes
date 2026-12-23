@@ -129,3 +129,16 @@ test('the admin page lists new truck stops apart, cannot send them, and remember
   assert.deepEqual(after.sent.map((h) => [h.id, h.outcome]), [['atp:loves_us/382 new', 'added']]);
   assert.ok(!state.calls.some(([method]) => method !== 'GET'));
 });
+
+test('nothing Canadian is offered, listed or sent, even if the scorer should give it', async () => {
+  const canadian = { country: 'CA', lat: 45.4, lon: -75.7 };
+  assert.deepEqual(offer({ facilities: [fact('atm', true, canadian)], names: [named(canadian)] }), []);
+  assert.deepEqual(proposeNew({ facilities: [fact('trucks', true, { ...canadian, stationId: 'atp:pilot_ca/1' })], decided: new Map() }), []);
+  const { state, osm } = world();
+  state.facilities = [fact('atm', true, canadian)];
+  state.overruled = [{ stationId: 'osm:node/1', facility: 'showers', ...canadian }];
+  const { changes, newStops, overruled } = await osm.overview();
+  assert.deepEqual([changes, newStops, overruled], [[], [], []]);
+  await assert.rejects(osm.send(['osm:node/1 atm=yes'], 'owner@example.com'), OsmError);
+  assert.ok(!state.calls.some(([method]) => method !== 'GET'));
+});

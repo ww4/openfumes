@@ -155,6 +155,17 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         ),
       },
       {
+        id: 'canada',
+        question: 'Does OpenFumes work in Canada?',
+        answer: (
+          <>
+            <p>Yes, in every province and territory. Prices there are in cents a litre, like on the signs, and you type every digit you see. Points, rewards and watch lists work the same way.</p>
+            <p>Near the border, OpenFumes compares prices on both sides at the Bank of Canada's daily exchange rate. What you pay can differ a little, because your card or bank uses its own rate.</p>
+            <p>Reading prices from a photo works at stations in the United States, and so do the EV chargers.</p>
+          </>
+        ),
+      },
+      {
         id: 'dashes',
         question: 'Why does a station show dashes?',
         answer: <p>Nobody has reported a price there in the last {STALE_S / DAY_S} days. We show dashes and not an estimate, so every price you see is one that somebody reported.</p>,

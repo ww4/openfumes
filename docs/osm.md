@@ -2,6 +2,8 @@
 
 The station list comes from [OpenStreetMap](https://www.openstreetmap.org). When drivers agree on a station's name or on what it has, that can go back there, where everyone can use it. A person looks at every change first. Nothing is sent by itself.
 
+This is for stations in the United States only. The notice went to the American community, so what drivers say about Canadian stations stays in OpenFumes. The scorer leaves them out of what it gives the admin page, and the admin page leaves them out again. Canada has a [community of its own](https://community.openstreetmap.org/c/communities/ca/69), which would need the same notice first.
+
 ## What is offered
 
 The admin page lists a change when all of this is true:

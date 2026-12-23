@@ -62,7 +62,7 @@ const startScorer = () =>
   start(process.execPath, ['--import', 'tsx', 'src/main.ts'], scorerDir, {
     SCORER_SECRET_KEY: Buffer.from(scorerKey).toString('hex'),
     RELAY_URLS: relayUrl, PROFILE_RELAY_URLS: relayUrl,
-    ROUTER_URL: 'http://127.0.0.1:9', EIA_API_KEY: '',
+    ROUTER_URL: 'http://127.0.0.1:9', EIA_API_KEY: '', ONTARIO_PRICES_URL: 'no', EXCHANGE_RATE_URL: 'no',
     DB_PATH: join(dir, 'scorer.sqlite'), STATIONS_PATH: join(dir, 'stations.ndjson'),
     HOST: '127.0.0.1', PORT: String(apiPort),
   });

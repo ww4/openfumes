@@ -45,6 +45,12 @@ const TAGS = {
 export class OsmError extends Error {}
 
 /**
+ * Only the American community was told of these changes (docs/osm-notice.md), so nothing from another country is offered or
+ * sent. The scorer leaves those out by itself, and this makes sure.
+ */
+const inUs = (entry) => (entry.country ?? 'US') === 'US';
+
+/**
  * The changes to offer: what at least two people agree on who also agreed that OpenStreetMap gets it, and for a name,
  * that at least one of them saw on the sign. `elements` has each station as it is in OpenStreetMap now.
  */
@@ -58,11 +64,11 @@ export function propose({ names, facilities, elements, decided }) {
     const { lat, lon } = entry;
     changes.push({ id, stationId: entry.stationId, station: element.tags.name ?? element.tags.brand ?? 'Gas station', lat, lon, tag, value, now: element.tags[tag] ?? null, people });
   };
-  for (const n of names) {
+  for (const n of names.filter(inUs)) {
     const tags = elements.get(n.stationId)?.tags;
     if (n.forOsm >= 2 && n.seen >= 1 && tags && !tags.name && !tags.brand) add(n, 'name', n.name, n.forOsm);
   }
-  for (const f of facilities) {
+  for (const f of facilities.filter(inUs)) {
     const rule = TAGS[f.facility];
     const tags = elements.get(f.stationId)?.tags;
     if (f.forOsm >= 2 && rule && tags && !rule.is(tags, f.has)) add(f, rule.tag, rule.value(f.has), f.forOsm);
@@ -77,7 +83,7 @@ export function propose({ names, facilities, elements, decided }) {
  */
 export function proposeNew({ facilities, decided }) {
   return facilities
-    .filter((f) => f.stationId.startsWith('atp:') && f.facility === 'trucks' && f.has === true && f.forOsm >= 2)
+    .filter((f) => inUs(f) && f.stationId.startsWith('atp:') && f.facility === 'trucks' && f.has === true && f.forOsm >= 2)
     .map(({ stationId, name, chain, address, url, lat, lon, forOsm }) => ({ id: `${stationId} new`, stationId, station: name ?? 'Truck stop', chain: chain ?? null, address: address ?? null, url: url ?? null, lat, lon, people: forOsm }))
     .filter((n) => !decided.has(n.id));
 }
@@ -158,7 +164,7 @@ export function makeOsm({ token, scorer, file, about, api = 'https://api.openstr
         changes, newStops, max: MAX_BATCH,
         sent: done.filter((h) => h.outcome === 'sent' || h.outcome === 'added').slice(0, 100),
         declined: done.filter((h) => h.outcome === 'declined').slice(0, 100),
-        overruled: overruled.slice(0, 100),
+        overruled: overruled.filter(inUs).slice(0, 100),
       };
     },
 

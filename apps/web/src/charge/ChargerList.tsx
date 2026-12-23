@@ -4,6 +4,7 @@ import type { ChargerFilter } from '../api/client.js';
 import { nearestChargers, type NearbyCharger } from '../api/nearest.js';
 import { formatMiles } from '../format.js';
 import { direction } from '../position.js';
+import { reach } from '../where.js';
 import { ChargerFilters } from './ChargerFilters.js';
 import { ChargerRow } from './ChargerRow.js';
 
@@ -36,7 +37,7 @@ export function ChargerList({ here, isDevice, filter, onFilter, onSelect }: Prop
       <ChargerFilters filter={filter} onChange={onFilter} />
       {found === null && <p role="status">Finding chargers…</p>}
       {found === 'failed' && <p>The server did not answer, and no chargers here are saved on this device.</p>}
-      {Array.isArray(found) && found.length === 0 && <p>No chargers like that within about 25 miles.</p>}
+      {Array.isArray(found) && found.length === 0 && <p>No chargers like that within about {reach().around}.</p>}
       {Array.isArray(found) && (
         <ol className="rows">
           {found.slice(0, MAX_ROWS).map(({ site, awayM }) => (

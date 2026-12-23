@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { openDb } from './db.js';
-import { fetchReferences, loadSeed, makeReferenceLookup, parseEiaResponse, saveReferences, type Reference } from './reference.js';
+import { CANADIAN_REFERENCE_S, fetchOntario, fetchReferences, loadSeed, makeReferenceLookup, parseEiaResponse, parseOntarioCsv, saveReferences, type Reference } from './reference.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/eia-response.json', import.meta.url), 'utf8'));
 const DAY = 86_400;
@@ -89,4 +89,40 @@ describe('EIA', () => {
 
 test('the seed covers every region and fuel', () => {
   expect(new Set(loadSeed().map((r) => `${r.region} ${r.fuel}`)).size).toBe(28);
+});
+
+describe('Ontario', () => {
+  const HEAD = "Date,Ottawa,Toronto West/Ouest,Ontario Average/Moyenne provinciale,Southern Average/Moyenne du sud de l'Ontario,Fuel Type,Type de carburant,,";
+  const csv = [
+    HEAD, '1990-01-03,55.9,49.1,50.3,49.5,Regular Unleaded Gasoline,Essence sans plomb,,',
+    '2026-12-07,139.9,140.0,140.1,141.0,Regular Unleaded Gasoline,Essence sans plomb,,', '2026-12-14,140.9,141.0,142.1,143.4,Regular Unleaded Gasoline,Essence sans plomb,,',
+    '2026-12-21,143.9,144.0,144.5,145.6,Regular Unleaded Gasoline,Essence sans plomb,,', '2026-12-21,199.9,200.1,200.0,199.8,Diesel,Diesel,,',
+    '2026-12-21,0.0,0.0,0.0,0.0,Premium Gasoline,Essence super,,', '2026-12-21,99.9,99.9,94.2,92.3,Auto Propane,Propane automobile,,', ',,,,,,,', '',
+  ].join('\r\n');
+  const monday = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
+
+  test('takes the provincial average of the last weeks, per litre, and leaves out what has no price', () => {
+    expect(parseOntarioCsv(csv)).toEqual([
+      { region: 'CA-ON', fuel: 'regular', mills: 1445, validFrom: monday('2026-12-21') + 3 * DAY },
+      { region: 'CA-ON', fuel: 'regular', mills: 1421, validFrom: monday('2026-12-14') + 3 * DAY },
+      { region: 'CA-ON', fuel: 'diesel', mills: 2000, validFrom: monday('2026-12-21') + 3 * DAY },
+    ]);
+  });
+
+  test('a file that changed shape, or an error page, changes nothing', async () => {
+    expect(() => parseOntarioCsv('<html>')).toThrow('other columns');
+    expect(() => parseOntarioCsv(HEAD)).toThrow('no prices');
+    await expect(fetchOntario('https://ontario.example', async () => new Response('', { status: 500 }))).rejects.toThrow('500');
+  });
+
+  test('counts only in Ontario, and not once it is four weeks old, while an American one stays', () => {
+    const db = openDb(':memory:');
+    const old = { region: 'PADD2', fuel: 'regular', validFrom: 100, mills: 3000 } as const;
+    saveReferences(db, [...parseOntarioCsv(csv), old], 0);
+    const lookup = makeReferenceLookup(db);
+    const from = monday('2026-12-21') + 3 * DAY;
+    expect([lookup('CA-ON', 'regular', from), lookup('CA-QC', 'regular', from), lookup('CA-ON', 'premium', from)]).toEqual([1445, null, null]);
+    expect([lookup('CA-ON', 'regular', from + CANADIAN_REFERENCE_S - 1), lookup('CA-ON', 'regular', from + CANADIAN_REFERENCE_S)]).toEqual([1445, null]);
+    expect(lookup('PADD2', 'regular', from + 10 * CANADIAN_REFERENCE_S)).toBe(3000);
+  });
 });

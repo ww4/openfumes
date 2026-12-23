@@ -1,4 +1,4 @@
-import { FACILITIES, nameKey } from '@openfumes/protocol';
+import { countryOf, COUNTRIES, FACILITIES, nameKey, type Country } from '@openfumes/protocol';
 import type { Station } from '@openfumes/scoring';
 
 /**
@@ -67,10 +67,57 @@ export function carryOver(previous: Station[], next: Station[], now: number): St
   return [...carried, ...gone].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-/** Throws when a new list looks broken rather than changed. */
-export function checkShrink(previous: Station[], next: Station[]): void {
+/** Throws when a country's new list looks broken rather than changed. */
+export function checkShrink(previous: Station[], next: Station[], country: Country = 'US'): void {
   const live = (list: Station[]) => list.filter((s) => s.gone === undefined).length;
   if (live(next) < live(previous) * MIN_KEPT) {
-    throw new Error(`The new list has ${live(next)} stations, the last one ${live(previous)}. Not replacing it. If so many really closed, delete the old list and run again.`);
+    throw new Error(`The new list has ${live(next)} stations in ${COUNTRIES[country].name}, the last one ${live(previous)}. Not replacing it. If so many really closed, delete the old list and run again.`);
   }
+}
+
+/** Far fewer than each country has, but more than a broken download would leave */
+export const MIN_STATIONS: Record<Country, number> = { US: 100_000, CA: 9_000 };
+
+/**
+ * The list to write, from the last one and what was built for each country now. Each country is checked by itself, since
+ * losing a quarter of Canada would not show in the total.
+ *
+ * A US list that looks broken stops everything, as there is nothing worth writing without it. Canada comes from an extract
+ * of its own, which can fail by itself, so then the last Canadian list stays as it was and `warn` says why. `shipped` is the
+ * list that came with the app: a server whose last list is from before Canada starts from the Canadian stations in there.
+ */
+export function nextList(
+  { previous, shipped = [], us, canada, now }: { previous: Station[]; shipped?: Station[]; us: Station[]; canada: Station[] | { problem: string }; now: number },
+  warn: (line: string) => void,
+): Station[] {
+  // A border that a mapper moves must not turn a station's dollars into others: where a station is stays as it was.
+  const known = new Map(previous.map((s) => [s.id, countryOf(s)]));
+  const own = (list: Station[], country: Country) => list.filter((s) => (known.get(s.id) ?? country) === country);
+  const inCountry = (list: Station[], country: Country) => list.filter((s) => countryOf(s) === country);
+
+  const usBefore = inCountry(previous, 'US');
+  const usNow = own(us, 'US');
+  checkCount(usNow, 'US');
+  checkShrink(usBefore, usNow, 'US');
+  const taken = new Set(usNow.map((s) => s.id));
+
+  const before = inCountry(previous, 'CA');
+  const canadaBefore = before.length > 0 ? before : own(inCountry(shipped, 'CA'), 'CA').filter((s) => !taken.has(s.id));
+  const canadaNext = (): Station[] => {
+    try {
+      if ('problem' in canada) throw new Error(canada.problem);
+      const found = own(canada, 'CA').filter((s) => !taken.has(s.id));
+      checkCount(found, 'CA');
+      checkShrink(canadaBefore, found, 'CA');
+      return carryOver(canadaBefore, found, now);
+    } catch (error) {
+      warn(`Canada stays as it was, with ${canadaBefore.length} stations: ${error instanceof Error ? error.message : String(error)}`);
+      return canadaBefore;
+    }
+  };
+  return [...carryOver(usBefore, usNow, now), ...canadaNext()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+function checkCount(list: Station[], country: Country): void {
+  if (list.length < MIN_STATIONS[country]) throw new Error(`Only ${list.length} stations found in ${COUNTRIES[country].name}, expected ${MIN_STATIONS[country]}`);
 }

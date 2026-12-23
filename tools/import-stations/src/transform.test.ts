@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Station } from '@openfumes/scoring';
-import { groupByState, mergeStations, readGeojson, toStations } from './transform.js';
+import { PARTS } from './regions.js';
+import { buildStations, groupByState, mergeStations, readGeojson, toStations } from './transform.js';
 
 const sample = JSON.parse(readFileSync(new URL('../fixtures/overpass-sample.json', import.meta.url), 'utf8'));
 
@@ -11,6 +12,29 @@ test('maps Overpass elements to stations', () => {
     { id: 'osm:node/101', name: 'Shell', brand: 'Shell', lat: 38.11, lon: -84.11, region: 'PADD2' },
     { id: 'osm:relation/300', name: 'Gas station', brand: null, lat: 38.3, lon: -84.3, region: 'PADD2' },
   ]);
+});
+
+test('each country is built by itself: its own stations, its own regions, and nothing joined across the border', () => {
+  const line = (type: string, id: number, geometry: object, tags: Record<string, string>) => JSON.stringify({ type: 'Feature', geometry, properties: { '@type': type, '@id': id, ...tags } });
+  const at = (x: number, y = 0.5) => ({ type: 'Point', coordinates: [x, y] });
+  // Every state and province is a strip one degree wide, with one station in it.
+  const parts = [...Object.keys(PARTS.US), ...Object.keys(PARTS.CA)];
+  const lines = parts.flatMap((part, i) => [
+    line('relation', 1000 + i, { type: 'MultiPolygon', coordinates: [[[[i, 0], [i + 1, 0], [i + 1, 1], [i, 1], [i, 0]]]] }, { admin_level: '4', 'ISO3166-2': part }),
+    line('node', i + 1, at(i + 0.5), { amenity: 'fuel', name: `In ${part}` }),
+  ]);
+  // Truck pumps without a name on one side, 40 m from a named station on the other. In one country they would be one truck stop.
+  const border = Object.keys(PARTS.US).length;
+  lines.push(line('node', 901, at(border - 0.0002, 0.2), { amenity: 'fuel', name: 'Border Stop' }), line('node', 902, at(border + 0.0002, 0.2), { amenity: 'fuel', hgv: 'yes' }));
+  const osm = readGeojson(lines);
+  const [us, canada] = [buildStations(osm, 'US'), buildStations(osm, 'CA')];
+  expect([us.length, canada.length]).toEqual([52, 14]);
+  expect(us.some((s) => 'country' in s || s.region.startsWith('CA-') || s.partOf)).toBe(false);
+  expect(canada.every((s) => s.country === 'CA' && s.region.startsWith('CA-') && !s.partOf)).toBe(true);
+  expect(canada.find((s) => s.id === 'osm:node/902')).toMatchObject({ name: 'Gas station', facilities: { trucks: true } });
+  const usOnly = readGeojson(lines.filter((l) => !l.includes('"CA-')));
+  expect(buildStations(usOnly, 'US')).toEqual(us);
+  expect(() => buildStations(usOnly, 'CA')).toThrow('No stations found for CA-AB');
 });
 
 test('refuses a response that is not a complete Overpass result', () => {
@@ -60,8 +84,8 @@ describe('osmium GeoJSON', () => {
     ]);
     const byState = groupByState(osm);
     expect([...byState].map(([state, elements]) => [state, elements.map((e) => e.id)])).toEqual([
-      ['KY', [1]],
-      ['WV', [2]],
+      ['US-KY', [1]],
+      ['US-WV', [2]],
     ]);
   });
 });

@@ -1,4 +1,4 @@
-import { COUNTRIES, countryOf, UNNAMED, type Country, type Fuel } from '@openfumes/protocol';
+import { convertMills, COUNTRIES, countryOf, UNNAMED, type Country, type ExchangeRate, type Fuel } from '@openfumes/protocol';
 import type { ChargerView, PriceView, RouteStation, StationView } from '@openfumes/scorer/views';
 import { bestCost, shortChargePrice, shortCost, strongest } from '../charge/price.js';
 import { formatPrice } from '../format.js';
@@ -29,10 +29,10 @@ export interface Mark {
 const NO_PRICE = '- - -';
 
 /**
- * The marks of stations. Where labels collide, the cheapest goes first. Amounts in different units cannot be compared, so
- * with stations from two countries, each goes by its place among the prices of its own.
+ * The marks of stations. Where labels collide, the cheapest goes first. With stations from two countries that goes by the
+ * exchange rate, and without one, by each station's place among the prices of its own country.
  */
-export function stationMarks(stations: readonly (StationView | RouteStation)[], fuel: Fuel): Mark[] {
+export function stationMarks(stations: readonly (StationView | RouteStation)[], fuel: Fuel, rate: ExchangeRate | null = null): Mark[] {
   const marks = stations.map((s) => stationMark(s, fuel));
   const amounts = new Map<Country, Set<number>>();
   for (const s of stations) {
@@ -45,7 +45,9 @@ export function stationMarks(stations: readonly (StationView | RouteStation)[], 
   const ranked = new Map([...amounts].map(([country, all]) => [country, [...all].sort((a, b) => a - b)]));
   return marks.map((mark, i) => {
     const price = bestPrice(stations[i]!, fuel);
-    return price ? { ...mark, order: ranked.get(countryOf(stations[i]))!.indexOf(price.mills) } : mark;
+    if (!price) return mark;
+    const country = countryOf(stations[i]);
+    return { ...mark, order: rate ? convertMills(price.mills, country, 'US', rate) : ranked.get(country)!.indexOf(price.mills) };
   });
 }
 

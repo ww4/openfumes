@@ -1,8 +1,8 @@
 import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon';
 import type { MultiPolygon, Polygon } from 'geojson';
-import { UNNAMED, type StationId } from '@openfumes/protocol';
+import { UNNAMED, type Country, type StationId } from '@openfumes/protocol';
 import type { Station } from '@openfumes/scoring';
-import { STATE_REGION } from './regions.js';
+import { PARTS } from './regions.js';
 import { joinSites, type Area, type Tags } from './sites.js';
 
 export interface Element {
@@ -37,29 +37,32 @@ export function mergeStations(lists: Station[][]): Station[] {
   return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-interface Osm {
+export interface Osm {
   elements: Element[];
-  /** Border of each state, by state code */
+  /** Border of each state and province, by its ISO 3166-2 code, such as `US-KY` or `CA-ON` */
   borders: Map<string, MultiPolygon | Polygon>;
   /** The grounds of truck stops and service plazas */
   areas: Area[];
 }
 
-/** Every station in the US, sorted by id, from the lines that osmium exported. */
-export function buildStations(lines: string[], log: (line: string) => void = () => {}): Station[] {
-  const osm = readGeojson(lines);
-  const byState = groupByState(osm);
-  const lists = Object.entries(STATE_REGION).sort().map(([state, region]) => {
-    const stations = toStations({ elements: byState.get(state) }, region);
-    log(`${state} ${region} ${stations.length}`);
-    if (stations.length === 0) throw new Error(`No stations found for ${state}`);
+/**
+ * Every station in a country, sorted by id. Each country is built by itself, so that nothing across a border is taken for a
+ * part of a station on this side.
+ */
+export function buildStations({ elements, borders, areas }: Osm, country: Country, log: (line: string) => void = () => {}): Station[] {
+  const parts = PARTS[country];
+  const byPart = groupByState({ elements, borders: new Map([...borders].filter(([part]) => part in parts)) });
+  const lists = Object.entries(parts).sort().map(([part, region]) => {
+    const stations = toStations({ elements: byPart.get(part) ?? [] }, region).map((s): Station => (country === 'US' ? s : { ...s, country }));
+    log(`${part} ${region} ${stations.length}`);
+    if (stations.length === 0) throw new Error(`No stations found for ${part}`);
     return stations;
   });
-  const tagsOf = new Map(osm.elements.map(({ type, id, tags = {} }): [StationId, Tags] => [`osm:${type}/${id}`, tags]));
-  return joinSites(mergeStations(lists), tagsOf, osm.areas);
+  const tagsOf = new Map(elements.map(({ type, id, tags = {} }): [StationId, Tags] => [`osm:${type}/${id}`, tags]));
+  return joinSites(mergeStations(lists), tagsOf, areas);
 }
 
-/** Read the lines of `osmium export -f geojsonseq -a type,id`: stations in the shape Overpass returns, state borders, and service areas. */
+/** Read the lines of `osmium export -f geojsonseq -a type,id`: stations in the shape Overpass returns, the borders of states and provinces, and service areas. */
 export function readGeojson(lines: string[]): Osm {
   const elements = new Map<string, Element>();
   const borders: Osm['borders'] = new Map();
@@ -77,13 +80,13 @@ export function readGeojson(lines: string[]): Osm {
     }
     const isArea = geometry.type === 'Polygon' || geometry.type === 'MultiPolygon';
     if (tags.highway === 'services' && isArea) areas.push({ geometry, box: bbox(geometry.coordinates), tags });
-    const state = tags.admin_level === '4' ? /^US-([A-Z]{2})$/.exec(tags['ISO3166-2'] ?? '')?.[1] : undefined;
+    const state = tags.admin_level === '4' ? /^(US|CA)-[A-Z]{2}$/.exec(tags['ISO3166-2'] ?? '')?.[0] : undefined;
     if (state && isArea) borders.set(state, geometry);
   }
   return { elements: [...elements.values()], borders, areas };
 }
 
-/** Split the stations by the state they are in. Stations outside every border are dropped. */
+/** Split the stations by the state or province they are in. Stations outside every border are dropped. */
 export function groupByState({ elements, borders }: Pick<Osm, 'elements' | 'borders'>): Map<string, Element[]> {
   const states = [...borders].map(([state, geometry]) => ({ state, geometry, box: bbox(geometry.coordinates) }));
   const groups = new Map<string, Element[]>(states.map(({ state }) => [state, []]));

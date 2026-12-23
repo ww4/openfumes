@@ -29,7 +29,7 @@ curl 'https://app.openfumes.org/v1/stations?bbox=-89.803,38.497,-89.797,38.503'
 
 Each result has `id`, `name`, `lat`, `lon`, and the `currency` and `unit` of its prices, along with current prices and open rewards (`potSats`). Web pages on any domain may call the API. The box can be up to 3 degrees wide, and an answer has at most 500 stations. Add `&has=trucks` for stations that semi trucks can use.
 
-Only stations in the United States are listed today, and their prices are in US dollars per gallon. The format is ready for Canada, in Canadian dollars per litre. When stations there are added, the API will give them only to apps that ask with `&countries=US,CA`, so an app that knows nothing of litres keeps working. Ask for Canada only if your app shows and sends prices in the `currency` and `unit` that each station has.
+Prices are in US dollars per gallon in the United States and in Canadian dollars per litre in Canada. The API gives Canadian stations only to apps that ask with `&countries=US,CA`, so an app that knows nothing of litres keeps working. Ask for Canada only if your app shows and sends prices in the `currency` and `unit` that each station has.
 
 Let the driver check the station when there are several nearby. A price at the wrong station misleads people, and nobody can take it back.
 
@@ -61,8 +61,8 @@ Let the driver check the station when there are several nearby. A price at the w
 | `k` | Always `osm` |
 | `g` | Geohash of the station's `lat` and `lon`, exactly six characters |
 | `observed_at` | When the driver was at the pump, in Unix seconds |
-| `price` | `regular`, `midgrade`, `premium`, `diesel`, `def`, `taxfree_diesel`, `ethanol_free`, `e85`, `unl88`, `kerosene` or `propane` (filling a tank, never swapping one), then the amount in the station's currency for one of its units, with up to three decimals: dollars per gallon for every station listed today. Add `"cash"` as a fourth element for a cash price. Repeat the tag for other fuels |
-| `currency`, `unit` | The station's own, from the search: `USD` and `gal` for every station listed today. The only other pair that is read is `CAD` and `l`, for stations in Canada. Do not convert a price |
+| `price` | `regular`, `midgrade`, `premium`, `diesel`, `def`, `taxfree_diesel`, `ethanol_free`, `e85`, `unl88`, `kerosene` or `propane` (filling a tank, never swapping one), then the amount in the station's currency for one of its units, with up to three decimals: dollars per gallon in the US, and Canadian dollars per litre in Canada, `1.599` where the sign says 159.9. Add `"cash"` as a fourth element for a cash price. Repeat the tag for other fuels |
+| `currency`, `unit` | The station's own, from the search: `USD` and `gal`, or `CAD` and `l` in Canada. Nothing else is read. Do not convert a price |
 | `evidence` | `receipt`, `photo` (of the pump) or `sign`, then the fuels read from it. When the driver typed every price, `["evidence", "none"]` |
 | `client` | Your app's name. Optional, and the scorer does not read it |
 | `t` | Always `openfumes`. Optional, but without it your reports cannot be found again on public relays |
@@ -120,15 +120,15 @@ relay.close();
 
 Acceptance by the relay means only that it stored the report. The scorer then judges each price in it, and leaves one out when:
 
-- the station is not on its list, which has stations in the United States only
+- the station is not on its list, which has stations in the United States and Canada
 - `currency` and `unit` are not those of the station's country
 - `observed_at` is more than 24 hours before `created_at`, or more than 10 minutes after it
-- the price is below half or above 1.6 times the regional average for that fuel. E85 and UNL88 have no average, so for them it must be between $1.00 and $9.99
+- the price is below half or above 1.6 times the regional average for that fuel. E85 and UNL88 have no average, so for them it must be between $1.00 and $9.99. In Canada there is an average only for Ontario, and elsewhere the price must be between 0.500 and 5.000 a litre
 - the same driver had a price accepted for the same station, fuel and payment type in the last 30 minutes. A price with a receipt still counts after one without
 
 The scorer sends no reason back. To see whether a report counted, look up the driver at `/v1/reporters/<public key>`, where `accepted` goes up by one. The newest awards are there too, each with the id of its report.
 
-**A receipt does not confirm a price.** A price shows on the map at once as `reported`. It becomes `confirmed` when a second driver reports the same price, within about a cent, seen within 24 hours of the first. There is no separate event for confirming: the second driver publishes an ordinary price report.
+**A receipt does not confirm a price.** A price shows on the map at once as `reported`. It becomes `confirmed` when a second driver reports the same price, within about a cent (in Canada, 0.2 cents a litre), seen within 24 hours of the first. There is no separate event for confirming: the second driver publishes an ordinary price report.
 
 | Points | For |
 | --- | --- |

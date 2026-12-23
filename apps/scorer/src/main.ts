@@ -16,7 +16,8 @@ import { makeNameLookup } from './people.js';
 import { Mirror } from './mirror.js';
 import { fetchPublicJson } from './publicHttp.js';
 import { makePublisher } from './publish.js';
-import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
+import { fetchRate, RateBook } from './exchange.js';
+import { fetchOntario, fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
 import { orsRouter, osrmRouter, rememberRoutes } from './router.js';
 import { loadChargers, loadStations, moveStations, renamesOf, withChainStops, withPricePages } from './stations.js';
 import { loadTruckQuestions, withListedNames } from './truckQuestions.js';
@@ -55,6 +56,17 @@ if (config.eiaApiKey) {
 } else {
   console.warn('EIA_API_KEY is not set: reference prices will stay at the last stored week');
 }
+
+const { ontarioPricesUrl, exchangeUrl } = config;
+const rates = new RateBook(db, now);
+/** Once now, without holding up the start, and then every day. When it fails, what is stored stays. */
+function daily(what: string, work: () => Promise<void>): void {
+  const run = () => void work().catch((error: unknown) => console.error(`Could not refresh ${what}, keeping what is stored:`, error));
+  run();
+  setInterval(run, REFRESH_MS).unref();
+}
+if (ontarioPricesUrl) daily('Ontario prices', async () => saveReferences(db, await fetchOntario(ontarioPricesUrl), now()));
+if (exchangeUrl) daily('the exchange rate', async () => rates.save(await fetchRate(exchangeUrl)));
 
 const reference = makeReferenceLookup(db);
 const profiles = new SimplePool();
@@ -114,7 +126,7 @@ const diskFree = () => {
   return bavail / blocks;
 };
 const access = new Access({ approvedPath: config.approvedPath, requestsPath: config.accessRequestsPath, now });
-const api = buildApi({ scorer, db, mirror, stations, chargers, truckQuestions, reference, router, diskFree, now, nameOf: makeNameLookup({ findProfile, now }), access, messageTo: new MessageTo({ path: config.messageToPath, now }) });
+const api = buildApi({ scorer, db, mirror, stations, chargers, truckQuestions, reference, router, rates, diskFree, now, nameOf: makeNameLookup({ findProfile, now }), access, messageTo: new MessageTo({ path: config.messageToPath, now }) });
 const address = await api.listen({ host: config.host, port: config.port });
 console.log(`Scorer ${scorerPubkey} with ${stations.size} stations, ${chargers.size} chargers and ${truckQuestions.size} possible truck stops on ${address}`);
 

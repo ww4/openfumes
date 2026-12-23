@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { nearestStations, type NearbyStation } from '../api/nearest.js';
 import { formatDistance } from '../format.js';
 import { currentPosition } from '../position.js';
+import { reach } from '../where.js';
 
 const COUNT = 10;
 /** Nearer than this, the person is at the station: on its forecourt, or passing its sign. */
@@ -46,7 +47,7 @@ export function StationPicker({ onPick, onAtStation }: Props) {
   if (state.step === 'locating') return <p role="status">Finding stations near you…</p>;
   if (state.step === 'no-position') return <p>Your location is not available. Choose your station on the map instead.</p>;
   if (state.step === 'failed') return <p>The server did not answer, and no stations near here are saved on this device.</p>;
-  if (state.stations.length === 0) return <p>No stations within about 25 miles. Choose one on the map instead.</p>;
+  if (state.stations.length === 0) return <p>No stations within about {reach().around}. Choose one on the map instead.</p>;
   return (
     <ul className="picker">
       {state.stations.map(({ station, awayM }) => (

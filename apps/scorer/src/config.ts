@@ -14,6 +14,10 @@ export interface Config {
   router: { osrmUrl: string } | { orsUrl: string; orsKey: string };
   eiaApiKey: string | null;
   eiaUrl: string;
+  /** Ontario's weekly price survey, or null to go without */
+  ontarioPricesUrl: string | null;
+  /** Where the exchange rate comes from, or null to go without */
+  exchangeUrl: string | null;
   dbPath: string;
   stationsPath: string;
   /** May be missing, which leaves electric chargers out */
@@ -60,6 +64,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       : { osrmUrl: (env.ROUTER_URL || fail('ROUTER_URL', 'is not set, and neither is ORS_API_KEY')).replace(/\/+$/, '') },
     eiaApiKey: env.EIA_API_KEY || null,
     eiaUrl: (env.EIA_URL || 'https://api.eia.gov/v2').replace(/\/+$/, ''),
+    ontarioPricesUrl: optional(env.ONTARIO_PRICES_URL, 'https://www.ontario.ca/v1/files/fuel-prices/fueltypesall.csv'),
+    exchangeUrl: optional(env.EXCHANGE_RATE_URL, 'https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1'),
     dbPath: env.DB_PATH || '../../data/scorer.sqlite',
     stationsPath,
     chargersPath: env.CHARGERS_PATH || join(dirname(shipped), 'chargers.ndjson'),
@@ -74,6 +80,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     port,
   };
 }
+
+/** An address with a default, which `no` turns off */
+const optional = (value: string | undefined, usual: string): string | null => (value === 'no' ? null : value || usual);
 
 function list(text: string): string[] {
   return text.split(',').map((item) => item.trim()).filter(Boolean);

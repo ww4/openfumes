@@ -37,3 +37,9 @@ test('across the border, neither country goes first on the map for having smalle
   const marks = stationMarks([...us, priced(4, 1649, 'CA'), priced(5, 1599, 'CA'), priced(6, 1599, 'CA')], 'regular');
   expect(marks.map((m) => m.order)).toEqual([1, 0, 1e6, 1, 0, 0]);
 });
+
+test('with an exchange rate, labels on both sides go by what a price is worth', () => {
+  const marks = stationMarks([priced(1, 2899), priced(2, 3099), priced(3, 1099, 'CA'), priced(4, 999, 'CA')], 'regular', { usdCad: 1.4, date: '2026-12-22' });
+  expect([...marks].sort((a, b) => a.order - b.order).map((m) => m.id)).toEqual(['osm:node/4', 'osm:node/1', 'osm:node/3', 'osm:node/2']);
+  expect(stationMark(priced(5, 4999, 'CA'), 'regular').price).toBe('499.9¢');
+});

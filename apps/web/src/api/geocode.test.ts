@@ -37,3 +37,13 @@ describe('station address', () => {
     expect(String(vi.mocked(fetch).mock.calls[0]![0])).toContain('photon.komoot.io/reverse?lat=38.5&lon=-89.8');
   });
 });
+
+test('places are looked for in all of Canada too, from Newfoundland to the Arctic islands', async () => {
+  const fetch = vi.fn(async (_url: string) => Response.json({ features: [] }));
+  vi.stubGlobal('fetch', fetch);
+  await findPlaces('St. John\'s');
+  const [west, south, east, north] = new URL(fetch.mock.calls[0]![0]).searchParams.get('bbox')!.split(',').map(Number) as [number, number, number, number];
+  for (const [lon, lat] of [[-52.71, 47.56], [-85.93, 76.42], [-135.06, 60.72], [-157.86, 21.31], [-85.76, 38.25]] as const) {
+    expect(lon > west && lon < east && lat > south && lat < north).toBe(true);
+  }
+});

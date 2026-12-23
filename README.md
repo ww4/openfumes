@@ -17,7 +17,7 @@
 
 # OpenFumes
 
-OpenFumes is an open source map of US gas prices built on Nostr: each price a driver reports is a signed Nostr event on an open relay, scored by a small server anyone can run, on stations from OpenStreetMap. Drivers report what the sign or the pump says, and the app shows the latest price at each of about 111,000 gas stations, along with about 85,000 EV charging sites. There are no ads, it doesn't save your searches or trips, and you don't need to sign up.
+OpenFumes is an open source map of gas prices in the US and Canada, built on Nostr: each price a driver reports is a signed Nostr event on an open relay, scored by a small server anyone can run, on stations from OpenStreetMap. Drivers report what the sign or the pump says, and the app shows the latest price at each of about 123,000 gas stations, along with about 85,000 EV charging sites in the US. There are no ads, it doesn't save your searches or trips, and you don't need to sign up.
 
 The app is in private beta. You can request access at [openfumes.org](https://openfumes.org), or [run your own copy](#running-it).
 
@@ -56,7 +56,7 @@ pnpm e2e         # a report, a pledge and a restart against a real relay, on thi
 | `packages/scoring` | Scoring rules: a pure function of reports, stations and reference prices |
 | `apps/scorer` | Service that reads reports from a relay, applies the rules, publishes the results and serves the HTTP API |
 | `apps/web` | The app: map, route search, reporting and key backup. Installable, and reports wait offline |
-| `tools/import-stations` | Builds the US station list from OpenStreetMap |
+| `tools/import-stations` | Builds the station list of the US and Canada from OpenStreetMap |
 | `examples/fuel-log` | How another app publishes a price, and a local server to try it on |
 
 ### Station list
@@ -65,7 +65,7 @@ pnpm e2e         # a report, a pledge and a restart against a real relay, on thi
 pnpm --filter @openfumes/import-stations start
 ```
 
-This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside US state borders, reads [what each one has](docs/spec/openfumes-v1.md#what-a-station-has), and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract.
+This downloads an OpenStreetMap extract of North America (about 20 GB, deleted afterwards), keeps the fuel stations inside the borders of US states and Canadian provinces, reads [what each one has](docs/spec/openfumes-v1.md#what-a-station-has), and writes `data/stations.ndjson`. Set `OSM_EXTRACT_URL` to use another server; it must publish an `.md5` file beside the extract. If that one covers only the US, `CANADA_EXTRACT_URL` says where to get Canada.
 
 ### Charger list
 
@@ -110,6 +110,7 @@ pnpm --filter @openfumes/scorer start
 | `GET /v1/activity` | Areas about 45 miles across where stations have a price from the last 7 days, or 30 or 90 while few do, shaded 1 to 3 |
 | `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. `has=trucks,def` keeps those known to have each [facility](docs/spec/openfumes-v1.md#what-a-station-has) |
 | `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it. `has`, a list, narrows it the same way |
+| `GET /v1/exchange-rate` | The Bank of Canada's rate for comparing prices across the border, or null without a recent one |
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
 | `POST /v1/route/chargers` with `from` and `to` | A driving route and the chargers within 2 km of it. `plug` and `fast` narrow it |
 | `GET /v1/reporters/:pubkey` | Points, accepted reports and the newest awards, for prices and for station names |
@@ -168,6 +169,8 @@ The script writes to `/var/lib/openfumes`, or to `RELEASE_ROOT`. Its header list
 - Event specification and `examples/`: CC0 1.0
 
 Charger data is from the US Department of Energy's [Alternative Fuels Data Center](https://afdc.energy.gov/stations), which does not endorse this project.
+
+Reference prices in Ontario contain information licensed under the [Open Government Licence – Ontario](https://www.ontario.ca/page/open-government-licence-ontario). The exchange rate is from the [Bank of Canada](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/). Neither endorses this project.
 
 Station locations are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.
 
