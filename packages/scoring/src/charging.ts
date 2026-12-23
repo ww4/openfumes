@@ -4,6 +4,7 @@ import {
 } from './constants.js';
 import { currentKey, type ScoringState } from './state.js';
 import { follow, latestHistory } from './track.js';
+import { holdBack, recentStops, type Hold, type Stop } from './trail.js';
 import type { Freshness, Rejection } from './types.js';
 
 /** What drivers say charging costs at one charger, for one speed. */
@@ -18,21 +19,27 @@ export interface CurrentCost {
 /**
  * Score one report of a charging price, by the rules for gas prices with longer times. Whether the charger exists and
  * has that speed is for the caller to check: the list changes, and reports on a charger that has since gone must still
- * count when the scoring is replayed.
+ * count when the scoring is replayed. For the same reason the caller keeps where it was, as `at`. The limits on what one
+ * person earns cover chargers and gas stations together, so callers pass both kinds of report in the order they came.
  */
 export function applyChargeReport(
   state: ScoringState,
   report: ChargeReport,
-): { state: ScoringState; awards: ChargePoints[]; rejected: Rejection | null } {
+  at: { lat: number; lon: number } | null = null,
+): { state: ScoringState; awards: ChargePoints[]; rejected: Rejection | null; held: Hold | null } {
   const person = (pubkey: string) => currentKey(state, pubkey);
   const reporter = person(report.pubkey);
   const key = `${report.chargerId} ${report.speed}`;
   const past = latestHistory([reporter, ...(state.earlier.get(reporter) ?? [])].flatMap((k) => state.chargingHistory.get(`${key} ${k}`) ?? []));
 
   const rejected = judgeCharge(report, past?.acceptedAt ?? null);
-  if (rejected) return { state, awards: [], rejected };
+  if (rejected) return { state, awards: [], rejected, held: null };
 
-  const entry = { value: report.cost, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter };
+  const stop: Stop = { place: report.chargerId, charger: true, at, observedAt: report.observedAt, createdAt: report.createdAt };
+  const recent = recentStops(state.trails.get(reporter) ?? [], report.createdAt);
+  const held = holdBack(recent, stop);
+
+  const entry = { value: report.cost, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter, ...(held && { held: true }) };
   const result = follow(state.charging.get(key), entry, past?.confirmedAt ?? null, { same: sameCost, age: chargeFreshness, person });
   const awards = result.awards.map((a) => ({ ...a, chargerId: report.chargerId, speed: report.speed }));
 
@@ -48,6 +55,7 @@ export function applyChargeReport(
     state: {
       ...state,
       totals,
+      trails: held ? state.trails : state.trails.set(reporter, [...recent, stop]),
       charging: state.charging.set(key, result.track),
       chargingHistory: state.chargingHistory.set(`${key} ${reporter}`, {
         acceptedAt: report.createdAt,
@@ -56,6 +64,7 @@ export function applyChargeReport(
     },
     awards,
     rejected: null,
+    held,
   };
 }
 

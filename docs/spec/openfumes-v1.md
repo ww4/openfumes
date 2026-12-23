@@ -189,18 +189,19 @@ Points and rewards are for prices that someone could have driven past. A report 
 
 | Reason | Rule |
 | --- | --- |
-| Too many stations | The person's earning reports from the last 24 hours are already at 100 different stations, and this station is not one of them |
-| Too far away | The station is more than 10 miles (16,093 m) plus 100 miles an hour (44.704 m/s) times the difference in `observed_at` from the station of any of the person's earning reports from the last 24 hours, in a straight line |
+| Too many places | The person's earning reports from the last 24 hours are already at 100 different places, and this one is not one of them |
+| Too far away | The place is more than 10 miles (16,093 m) plus 100 miles an hour (44.704 m/s) times the difference in `observed_at` from the place of any of the person's earning reports from the last 24 hours, in a straight line |
 
+- A *place* is a gas station or a charger. Reports of [charging prices](#charging-prices) are under the same limits, and the two kinds count together, since it is one person driving.
 - An *earning report* has at least one accepted line, is not anonymous and was not held back itself. Those held back do not count towards the 100, and do not become a place to measure from. Otherwise one report from a far city would clear the way for all the next ones there.
 - The 24 hours go by `created_at`, which the relay checks. Nothing checks `observed_at`, so going by it would let someone spread one batch of reports over a day that is past. A report counts while its `created_at` is later than that of the new one minus 24 hours.
 - The distance is measured to every earning report of those 24 hours, before or after in `observed_at`, not only the last to arrive. So the order in which reports come in makes no difference to it, and many small steps at one moment do not add up to a long way. Someone who sets false times can at most describe a drive that is possible.
 - The 10 miles are for stations close together, for signs seen from one spot, and for people who type the prices from their drive when they stop: a typed price has the time of typing.
 - The person is all keys that have [moved](#moving-to-another-key) to one.
 - Nothing else changes. The price is accepted, can become the current one, and confirms others. Someone else whose price it confirms gets their `confirmed_bonus`. A pledge stays open, and a [watch list](#kind-33669-watch-list-with-a-reward) reward goes on as if the report had not come.
-- This is for fuel prices only, not for charging prices, names or what a station has.
+- This is for prices, not for names or what a station has.
 
-`GET /v1/reporters/<public key>` has `atLimit: true` while someone is at 100 stations, so that an app can tell them.
+`GET /v1/reporters/<public key>` has `atLimit: true` while someone is at 100 places, so that an app can tell them.
 
 ### Edge cases
 
@@ -594,6 +595,8 @@ What charging costs at a public charger is reported in an event of kind 3666, on
 - Accepted amounts are $0.05 to $2 per kWh, $0.01 to $3 per minute, $0.10 to $60 per hour, and a fee of up to $20.
 
 Awards are kind 3661 events with the charger in `i`, and `speed` in place of `fuel`. `GET /v1/export/charging.ndjson` gives every accepted report with the number of account moves before it.
+
+[The limits on what one person earns](#limits-on-what-one-person-earns) cover charging prices and gas prices together. So a replay has to take both kinds in the order they came: `afterReport` in the export is the `seq` of the last gas price report before it.
 
 A driver's price is shown before the one in the federal list, until it expires. Pledges cannot be put on chargers yet.
 

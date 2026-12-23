@@ -135,7 +135,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
               <li>{POINTS_CONFIRM} points when you report the same price as someone else</li>
               <li>{POINTS_BONUS} more the first time someone else reports the same price as you</li>
             </ul>
-            <p>Points and rewards are for up to {EARNING_STATIONS} different stations in 24 hours. Prices from more stations still show on the map.</p>
+            <p>Points and rewards are for up to {EARNING_STATIONS} different places in 24 hours, gas stations and EV chargers together. Prices from more places still show on the map.</p>
             <p>Points show how much you have contributed. They can't be exchanged for money.</p>
           </>
         ),
@@ -151,8 +151,8 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
               <li>The price was the same as the one you reported before.</li>
               <li>You reported that fuel at that station less than {THROTTLE_S / 60} minutes earlier.</li>
               <li>The price was far from what fuel costs in that region.</li>
-              <li>You had already reported {EARNING_STATIONS} different stations in the last 24 hours. Points for more stations start again when the first of them is a day old.</li>
-              <li>The station was too far from another one you reported to drive there in the time between. The price still shows on the map.</li>
+              <li>You had already reported prices at {EARNING_STATIONS} different stations and chargers in the last 24 hours. Points for more of them start again when the first is a day old.</li>
+              <li>The station or charger was too far from another one you reported to drive there in the time between. The price still shows on the map.</li>
               <li>You sent it anonymously.</li>
             </ul>
           </>
@@ -230,7 +230,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         answer: (
           <>
             <p>Your rewards are under <a href="#you/history">History</a> in the You tab.</p>
-            <p><strong>If it isn't there,</strong> someone else may have reported first, or the pledge was for another fuel. Anonymous reports and your own pledges don't count. Rewards are also for up to {EARNING_STATIONS} different stations in 24 hours, near enough to each other to drive between.</p>
+            <p><strong>If it isn't there,</strong> someone else may have reported first, or the pledge was for another fuel. Anonymous reports and your own pledges don't count. Rewards are also for up to {EARNING_STATIONS} different stations and chargers in 24 hours, near enough to each other to drive between.</p>
             <p><strong>If it says it is waiting,</strong> the person who pledged hasn't paid yet. They can only pay while they have OpenFumes open, and unless they chose otherwise it asks them first, so they can check the price. After {CLAIM_PAY_WINDOW_S / DAY_S} days it counts against their record, but they can still pay.</p>
             <p><strong>Check your Lightning address</strong> under <a href="#you/payment">Payment</a>. Nobody can pay you without one, and you can add it after you win. It has to be from a wallet that accepts payments from Nostr. Cash App doesn't. It also has to accept small payments: many rewards are 21 sats or so, and some wallets take nothing that small. When you save an address, OpenFumes asks its wallet and tells you if it won't take them.</p>
           </>

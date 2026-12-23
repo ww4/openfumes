@@ -14,9 +14,15 @@ export const RULES_VERSION = 'v3';
  */
 export const V3_FROM = 1_799_366_400; // 2027-01-08 00:00 UTC
 /** The version of the rules for something made at a time, which is in every event the scorer signs */
-export const rulesAt = (createdAt: number): string => (createdAt < V3_FROM ? 'v2' : RULES_VERSION);
+export const rulesAt = (createdAt: number): string => (createdAt < V3_FROM ? 'v2' : createdAt < CHARGE_LIMITS_FROM || CHARGE_LIMITS_FROM === V3_FROM ? RULES_VERSION : 'v4');
+/**
+ * From when charging prices are under the limits below, and count towards them. The same moment as V3_FROM, as long as this
+ * code first runs on a server before that. If it does not, put a moment here that is still to come, and leave V3_FROM as
+ * it is: what the scorer signs from then on is `v4`, and nothing given under v3 changes.
+ */
+export const CHARGE_LIMITS_FROM: number = V3_FROM;
 
-/** Points and rewards are for this many different stations per person in any EARNING_WINDOW_S. More prices count, and earn nothing. */
+/** Points and rewards are for this many different places, stations and chargers together, per person in any EARNING_WINDOW_S. More prices count, and earn nothing. */
 export const EARNING_STATIONS = 100;
 export const EARNING_WINDOW_S = 86_400;
 /** A report earns nothing when getting there from another one would have taken more than this, in a straight line */

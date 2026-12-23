@@ -117,9 +117,10 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
   }
   const keys = keysOf(state, report.pubkey);
   let { tracks, history, geohashes, countries, totals, pumps, trails } = state;
-  const stop = { stationId: report.stationId, observedAt: report.observedAt, createdAt: report.createdAt };
+  const place = ctx.stations.get(report.stationId);
+  const stop: Stop = { place: report.stationId, at: place ? { lat: place.lat, lon: place.lon } : null, observedAt: report.observedAt, createdAt: report.createdAt };
   const recent = anonymous ? [] : recentStops(trails.get(report.pubkey) ?? [], report.createdAt);
-  const held = anonymous ? null : holdBack(recent, stop, ctx.stations);
+  const held = anonymous ? null : holdBack(recent, stop);
   const accepted: PriceLine[] = [];
   const rejected: ApplyResult['rejected'] = [];
   const awards: PointsAward[] = [];
@@ -220,7 +221,7 @@ export function lastEarnedAt(state: ScoringState, id: StationId): { at: number; 
   return last;
 }
 
-/** Whether points and rewards are paused for this person at stations they have not lately reported on. */
+/** Whether points and rewards are paused for this person at places they have not lately reported on. */
 export function isAtLimit(state: ScoringState, pubkey: string, now: number): boolean {
   return isFull(state.trails.get(currentKey(state, pubkey)) ?? [], now);
 }

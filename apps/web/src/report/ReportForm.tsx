@@ -1,6 +1,6 @@
 import { COUNTRIES, countryOf, formatMills, type Country, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
-import { EARNING_STATIONS, priceBand, sameMills } from '@openfumes/scoring';
+import { priceBand, sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { findAddress } from '../api/geocode.js';
 import { signInAgain } from '../api/session.js';
@@ -17,6 +17,7 @@ import { whenSeen } from '../scan/when.js';
 import { loadSetting, saveSetting } from '../settings.js';
 import { Price } from '../ui/Price.js';
 import { Anonymously } from './Anonymously.js';
+import { AtLimit, useAtLimit } from './AtLimit.js';
 import { ScanPhoto } from './ScanPhoto.js';
 import { useTrail } from './useTrail.js';
 import { formatPriceInput, readPriceInput, validatePriceInput } from './validate.js';
@@ -53,7 +54,7 @@ interface Props {
   onOtherStation?: () => void;
   /** Whether the login in front of the server has ended, so reports wait until the person logs in again */
   loginEnded?: boolean;
-  /** Asks the server, after a report was sent, whether points and rewards are paused for more stations today */
+  /** Asks the server, after a report was sent, whether points and rewards are paused for more places today */
   isAtLimit?: () => Promise<boolean>;
 }
 
@@ -115,7 +116,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const [anonymous, setAnonymous] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
-  const [atLimit, setAtLimit] = useState(false);
+  const { atLimit, check } = useAtLimit(isAtLimit);
   const [awayM, setAwayM] = useState(0);
   const [shown, setShown] = useState<Partial<Record<Fuel, Seen>>>({});
   /** What the last pump or sign photo filled in, to tell when the driver changed it */
@@ -278,7 +279,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
         localId: crypto.randomUUID(), stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon, ...(country !== 'US' && { country }),
         observedAt, prices, share: canShare && share && !anonymous, ...(anonymous && { anonymous }),
       });
-      if (left === 0 && !anonymous) isAtLimit().then(setAtLimit, () => {}); // the report counts whether or not this is known
+      if (left === 0 && !anonymous) check();
       if (left === 0 && anonymous) setResult('Sent without your name. Thanks for reporting.');
       else if (left === 0 && shared) setResult('Sent, and posted to your Nostr feed. Thanks for reporting.');
       else if (left === 0 && shared === false) setResult('Sent. Thanks for reporting. It could not be posted to your Nostr feed.');
@@ -297,12 +298,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
     return (
       <div className="stack">
         <p role="status" className="result">{result}</p>
-        {atLimit && (
-          <p role="status" className="notice">
-            You've reported {EARNING_STATIONS} different stations in the last 24 hours. Thank you! Prices from more stations still show on the map, but
-            points and rewards for them pause until the first of those {EARNING_STATIONS} is a day old.
-          </p>
-        )}
+        {atLimit && <AtLimit />}
         {loginEnded && <button type="button" className="button" onClick={signInAgain}>Log in again</button>}
         {after?.(receiptName)}
         <button type="button" className="button" onClick={onClose}>Done</button>

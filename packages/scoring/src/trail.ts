@@ -1,18 +1,21 @@
-import type { StationId } from '@openfumes/protocol';
-import { EARNING_SPEED_MPS, EARNING_SPEED_SLACK_M, EARNING_STATIONS, EARNING_WINDOW_S, V3_FROM } from './constants.js';
-import type { Station } from './types.js';
+import type { ChargerId, StationId } from '@openfumes/protocol';
+import { CHARGE_LIMITS_FROM, EARNING_SPEED_MPS, EARNING_SPEED_SLACK_M, EARNING_STATIONS, EARNING_WINDOW_S, V3_FROM } from './constants.js';
 
 // Points and rewards are for prices someone could have driven past. A program that copies prices by the thousand would
 // otherwise collect what people offer to drivers. The prices themselves count either way.
 
 /** A report that could earn something: where, when the price was seen, and when it was sent */
 export interface Stop {
-  stationId: StationId;
+  /** Gas stations and chargers count together: it is one person driving */
+  place: StationId | ChargerId;
+  charger?: true;
+  /** Where it is, or null when that is not known, and then it is never too far */
+  at: { lat: number; lon: number } | null;
   observedAt: number;
   createdAt: number;
 }
 
-/** Why a report earns nothing, though its prices count. `too_many`: stations in a day. `too_far`: from another report. */
+/** Why a report earns nothing, though its prices count. `too_many`: places in a day. `too_far`: from another report. */
 export type Hold = 'too_many' | 'too_far';
 
 /**
@@ -21,26 +24,28 @@ export type Hold = 'too_many' | 'too_far';
  */
 export const recentStops = (trail: readonly Stop[], at: number): Stop[] => trail.filter((s) => s.createdAt > at - EARNING_WINDOW_S);
 
+/** Those that count towards the limits at a time, which chargers do not until CHARGE_LIMITS_FROM */
+const counted = (stops: readonly Stop[], at: number): readonly Stop[] => (at < CHARGE_LIMITS_FROM ? stops.filter((s) => !s.charger) : stops);
+
 /**
  * Whether a report earns nothing, given the person's recent ones that could earn. Those that were held back are not among
  * them: one report from far away would otherwise clear the way for the next one there.
  */
-export function holdBack(recent: readonly Stop[], report: Stop, stations: ReadonlyMap<StationId, Station>): Hold | null {
-  if (report.createdAt < V3_FROM) return null;
-  const known = new Set(recent.map((s) => s.stationId));
-  if (known.size >= EARNING_STATIONS && !known.has(report.stationId)) return 'too_many';
+export function holdBack(recent: readonly Stop[], report: Stop): Hold | null {
+  if (report.createdAt < (report.charger ? CHARGE_LIMITS_FROM : V3_FROM)) return null;
+  const others = counted(recent, report.createdAt);
+  const known = new Set(others.map((s) => s.place));
+  if (known.size >= EARNING_STATIONS && !known.has(report.place)) return 'too_many';
   // Each of them, not only the last to arrive: reports can come in any order, and small steps would add up to a long way.
-  const here = stations.get(report.stationId);
-  const isTooFar = here && recent.some((s) => {
-    const there = s.stationId === report.stationId ? undefined : stations.get(s.stationId);
-    return there && metres(here, there) > EARNING_SPEED_SLACK_M + EARNING_SPEED_MPS * Math.abs(report.observedAt - s.observedAt);
-  });
+  const isTooFar = others.some((s) =>
+    report.at && s.at && s.place !== report.place &&
+    metres(report.at, s.at) > EARNING_SPEED_SLACK_M + EARNING_SPEED_MPS * Math.abs(report.observedAt - s.observedAt));
   return isTooFar ? 'too_far' : null;
 }
 
-/** Whether points and rewards are paused for any station that is not already on this trail. */
+/** Whether points and rewards are paused for any place that is not already on this trail. */
 export function isFull(trail: readonly Stop[], at: number): boolean {
-  return at >= V3_FROM && new Set(recentStops(trail, at).map((s) => s.stationId)).size >= EARNING_STATIONS;
+  return at >= V3_FROM && new Set(counted(recentStops(trail, at), at).map((s) => s.place)).size >= EARNING_STATIONS;
 }
 
 /** Whole metres between two places in a straight line, at any distance */

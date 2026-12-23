@@ -172,7 +172,7 @@ export interface ReporterView {
   points: number;
   accepted: number;
   /**
-   * Set when they reported as many different stations in the last 24 hours as points and rewards are for, so that the app can
+   * Set when they reported as many different stations and chargers in the last 24 hours as points and rewards are for, so that the app can
    * say so. Anyone can work it out from the public reports.
    */
   atLimit?: true;

@@ -114,8 +114,8 @@ export class Scorer {
 
   /**
    * Rebuild the state in memory from the stored reports, in the order they were first scored. Publishes nothing. Gas
-   * prices, names, facilities and charging prices do not affect each other, so only their order around the moves matters. A stored
-   * event that can no longer be used is left out and logged, because prices without it are better than no prices.
+   * and charging prices share the limits on what one person earns, so they are taken in the order they came. Names and
+   * facilities do not affect the rest, so only their order around the moves matters. A stored event that can no longer be used is left out and logged, because prices without it are better than no prices.
    */
   replay(): void {
     this.#state = emptyState();
@@ -131,6 +131,11 @@ export class Scorer {
     };
     const moves = this.moves.all();
     const [names, charges, facilities] = [this.names.all(), this.charges.all(), this.facilityReports.all()];
+    const useCharge = () => {
+      const { event, at } = charges.shift()!;
+      event[verifiedSymbol] = true; // checked before it was stored
+      use('charging report', event, () => applyChargeReport(this.#state, parsedOrThrow(parseChargeReport(event)), at).state);
+    };
     const othersBefore = (moveSeq: number) => {
       const next = (log: typeof names) => {
         if (!log[0] || log[0].afterMove >= moveSeq) return null;
@@ -138,11 +143,9 @@ export class Scorer {
         event[verifiedSymbol] = true; // checked before it was stored
         return event;
       };
+      while (charges[0] && charges[0].afterMove < moveSeq) useCharge();
       for (let event = next(names); event; event = next(names)) {
         use('name report', event, () => applyName(this.#state, this.#here(parsedOrThrow(parseStationName(event)))).state);
-      }
-      for (let event = next(charges); event; event = next(charges)) {
-        use('charging report', event, () => applyChargeReport(this.#state, parsedOrThrow(parseChargeReport(event))).state);
       }
       for (let event = next(facilities); event; event = next(facilities)) {
         use('facility report', event, () => applyFacilities(this.#state, this.#here(parsedOrThrow(parseFacilities(event)))));
@@ -158,6 +161,7 @@ export class Scorer {
     const rows = this.#deps.db.prepare('SELECT seq, json FROM reports ORDER BY seq').iterate() as Iterable<{ seq: number; json: string }>;
     for (const { seq, json } of rows) {
       moveBefore(seq);
+      while (charges[0] && charges[0].afterReport < seq) useCharge();
       const event = JSON.parse(json) as Event;
       event[verifiedSymbol] = true; // checked before it was stored
       use('report', event, () => applyReport(this.#state, this.#here(parsedOrThrow(parseReport(event))), this.#deps.ctx).state);
@@ -368,7 +372,7 @@ export class Scorer {
     return totals(this.#state);
   }
 
-  /** Whether someone has reported as many stations in the last day as points and rewards are for. */
+  /** Whether someone has reported as many stations and chargers in the last day as points and rewards are for. */
   isAtLimit(pubkey: string): boolean {
     return isAtLimit(this.#state, pubkey, this.#deps.now());
   }
@@ -483,10 +487,11 @@ export class Scorer {
   #charge(event: Event): Ingested {
     const parsed = parseChargeReport(event);
     if (!parsed.ok || parsed.value.pubkey === this.#deps.ctx.scorerPubkey) return { outcome: 'invalid' };
-    if (!isReportable(this.#deps.chargers ?? new Map(), parsed.value)) return { outcome: 'invalid' };
-    const { state, awards, rejected } = applyChargeReport(this.#state, parsed.value);
+    const charger = this.#deps.chargers?.get(parsed.value.chargerId);
+    if (!charger || !isReportable(charger, parsed.value)) return { outcome: 'invalid' };
+    const { state, awards, rejected } = applyChargeReport(this.#state, parsed.value, { lat: charger.lat, lon: charger.lon });
     if (rejected) return { outcome: 'invalid' };
-    this.charges.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event, awards);
+    this.charges.add({ ...parsed.value, pubkey: this.currentKey(parsed.value.pubkey) }, event, awards, charger);
     this.#state = state;
     return { outcome: 'processed', createdAt: parsed.value.createdAt, awards };
   }

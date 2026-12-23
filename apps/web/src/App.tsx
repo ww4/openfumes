@@ -290,7 +290,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     return identity ? send(identity) : { sent: 0, left: 1 };
   }
 
-  /** Whether points and rewards are paused for more stations, once the server has scored what was just sent */
+  /** Whether points and rewards are paused for more places, once the server has scored what was just sent */
   async function isAtLimit(): Promise<boolean> {
     if (!identity) return false;
     await new Promise((r) => setTimeout(r, SCORING_MS));
@@ -564,7 +564,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
               </div>
               <button type="button" className="link" onClick={() => showCharger(open.charger)}>Cancel</button>
             </header>
-            <ChargeReportForm key={open.charger.id} charger={open.charger} onSubmit={(answer) => reportCharge(open.charger, answer)} onClose={() => showCharger(open.charger)} />
+            <ChargeReportForm key={open.charger.id} charger={open.charger} isAtLimit={isAtLimit} onSubmit={(answer) => reportCharge(open.charger, answer)} onClose={() => showCharger(open.charger)} />
           </section>
         )}
         {open?.kind === 'station' && (

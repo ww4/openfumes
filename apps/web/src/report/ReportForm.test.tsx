@@ -386,8 +386,8 @@ test('an official price that is still right is filled in with one tap, and says 
   expect(screen.getByLabelText<HTMLInputElement>('Regular, cents a litre').value).toBe('141.9');
 });
 
-describe('at 100 stations in a day', () => {
-  const NOTE = /You've reported 100 different stations in the last 24 hours\. Thank you! Prices from more stations still show on the map, but points and rewards for them pause until the first of those 100 is a day old\./;
+describe('at 100 places in a day', () => {
+  const NOTE = /You've reported prices at 100 different places in the last 24 hours\. Thank you! Prices from more places still show on the map, but points and rewards for them pause until the first of those 100 is a day old\./;
   async function report(isAtLimit: () => Promise<boolean>, left = 0) {
     const user = userEvent.setup();
     render(<ReportForm station={station} selectedFuel="regular" canShare={false} isAtLimit={isAtLimit} onSubmit={async () => ({ sent: 1 - left, left })} onClose={() => {}} now={() => 1796850000} />);

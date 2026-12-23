@@ -185,8 +185,29 @@ export function openDb(path: string): Db {
   if (!pledgeColumns.some((c) => c.name === 'list')) db.exec('ALTER TABLE pledges ADD COLUMN list TEXT');
   const pledgeColumnsNow = db.pragma('table_info(pledges)') as { name: string }[];
   if (!pledgeColumnsNow.some((c) => c.name === 'facility')) db.exec('ALTER TABLE pledges ADD COLUMN facility TEXT');
+  chargesInOrder(db);
   claimsWithoutPriceOnly(db);
   return db;
+}
+
+/**
+ * What a person earns for charging prices also depends on their gas prices, so a replay has to know which came first.
+ * Reports from before this was kept go by their dates, but never before the last move that they came after.
+ */
+function chargesInOrder(db: Db): void {
+  const columns = db.pragma('table_info(charge_reports)') as { name: string }[];
+  if (columns.some((c) => c.name === 'after_report')) return;
+  db.transaction(() => {
+    db.exec(`
+      ALTER TABLE charge_reports ADD COLUMN after_report INTEGER NOT NULL DEFAULT 0;
+      -- Where the charger was, since the list of chargers changes
+      ALTER TABLE charge_reports ADD COLUMN lat REAL;
+      ALTER TABLE charge_reports ADD COLUMN lon REAL;
+      UPDATE charge_reports SET after_report = max(
+        (SELECT coalesce(max(seq), 0) FROM reports r WHERE r.created_at <= charge_reports.created_at),
+        (SELECT coalesce(max(after_report), 0) FROM moves m WHERE m.seq <= charge_reports.after_move)
+      )`);
+  })();
 }
 
 /**

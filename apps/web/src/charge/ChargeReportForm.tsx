@@ -3,6 +3,7 @@ import type { ChargerView } from '@openfumes/scorer/views';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { formatMiles } from '../format.js';
 import { currentPosition, distanceM } from '../position.js';
+import { AtLimit, useAtLimit } from '../report/AtLimit.js';
 import { costLabel, readCost } from './price.js';
 
 /** Further than this, someone may have picked the wrong charger */
@@ -19,9 +20,11 @@ interface Props {
   /** Queue the report and try to send it. `left` counts what is still waiting. */
   onSubmit: (answer: ChargeAnswer) => Promise<{ left: number }>;
   onClose: () => void;
+  /** Asks the server, after a report was sent, whether points and rewards are paused for more places today */
+  isAtLimit?: () => Promise<boolean>;
 }
 
-export function ChargeReportForm({ charger, onSubmit, onClose }: Props) {
+export function ChargeReportForm({ charger, onSubmit, onClose, isAtLimit = async () => false }: Props) {
   const speeds = (['fast', 'slow'] as const).filter((speed) => charger.ports.some((p) => p.fast === (speed === 'fast')));
   const [speed, setSpeed] = useState<Speed>(speeds[0] ?? 'slow');
   const [unit, setUnit] = useState<CostUnit | 'free'>('kwh');
@@ -30,6 +33,7 @@ export function ChargeReportForm({ charger, onSubmit, onClose }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const { atLimit, check } = useAtLimit(isAtLimit);
   const [awayM, setAwayM] = useState(0);
   const id = useId();
 
@@ -50,6 +54,7 @@ export function ChargeReportForm({ charger, onSubmit, onClose }: Props) {
     setProblem(null);
     try {
       const { left } = await onSubmit({ speed, cost });
+      if (left === 0) check();
       if (left === 0) setResult('Sent. Thanks for reporting.');
       else setResult(navigator.onLine ? 'Saved. It will send when the server answers.' : 'Saved. It will send when you are back online.');
     } catch {
@@ -69,6 +74,7 @@ export function ChargeReportForm({ charger, onSubmit, onClose }: Props) {
     return (
       <div className="stack">
         <p role="status" className="result">{result}</p>
+        {atLimit && <AtLimit />}
         <button type="button" className="button" onClick={onClose}>Done</button>
       </div>
     );

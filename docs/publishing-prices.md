@@ -144,10 +144,10 @@ The scorer sends no reason back. To see whether a report counted, look up the dr
 
 From January 8, 2027 (UTC), a report earns no points and wins no rewards when either of these is true:
 
-- The driver's reports from the last 24 hours that could earn already cover 100 different stations, and this station is not one of them.
-- The station is too far from one of those reports for the time between them: more than 10 miles plus 100 miles for each hour between the two `observed_at` times, in a straight line.
+- The driver's reports from the last 24 hours that could earn already cover 100 different places, and this station is not one of them. Gas stations and EV chargers count together.
+- The station is too far from the place of one of those reports for the time between them: more than 10 miles plus 100 miles for each hour between the two `observed_at` times, in a straight line.
 
-The price counts all the same. It shows on the map and can confirm another driver's. Send each report with the `observed_at` of that visit, so that reports sent together after a day offline are not taken for one moment. The [specification](spec/openfumes-v1.md#limits-on-what-one-person-earns) has the details.
+The same goes for a report of what charging costs (kind 3666). The price counts all the same. It shows on the map and can confirm another driver's. Send each report with the `observed_at` of that visit, so that reports sent together after a day offline are not taken for one moment. The [specification](spec/openfumes-v1.md#limits-on-what-one-person-earns) has the details.
 
 ## Rewards
 

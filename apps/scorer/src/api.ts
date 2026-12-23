@@ -613,7 +613,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   );
 
   api.get('/v1/export/charging.ndjson', (_req, reply) =>
-    reply.type('application/x-ndjson').send(scorer.charges.all().map((c) => JSON.stringify(c) + '\n').join('')),
+    reply.type('application/x-ndjson').send(scorer.charges.all().map(({ afterMove, afterReport, event }) => JSON.stringify({ afterMove, afterReport, event }) + '\n').join('')),
   );
 
   const references = db.prepare(
