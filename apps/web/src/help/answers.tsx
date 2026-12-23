@@ -268,7 +268,12 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
       {
         id: 'feed',
         question: 'Will OpenFumes post to my Nostr feed?',
-        answer: <p>Only when you check <strong>Also post this to my Nostr feed</strong> on a report. It is off until you turn it on, and then stays on until you turn it off.</p>,
+        answer: (
+          <>
+            <p>Only when you ask it to. A report is posted when you check <strong>Also post this to my Nostr feed</strong>. That is off until you turn it on, and then stays on until you turn it off.</p>
+            <p>When you are paid a reward, OpenFumes offers to post that too. You see the post first, and it goes out only if you tap <strong>Share on Nostr</strong>.</p>
+          </>
+        ),
       },
     ],
   },

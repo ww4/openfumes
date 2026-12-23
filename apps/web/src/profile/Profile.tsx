@@ -21,6 +21,7 @@ import { Feedback } from './Feedback.js';
 import { History } from './History.js';
 import { Leaderboard } from './Leaderboard.js';
 import { LightningAddress } from './LightningAddress.js';
+import { RewardArrived } from './RewardArrived.js';
 
 interface Props {
   identity: Identity;
@@ -136,6 +137,7 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
   return (
     <div className="stack you-page">
       {children}
+      <RewardArrived key={`reward ${identity.pubkey}`} identity={identity} won={won} />
       <EarlierKeys identity={identity} onMoved={() => setVersion((v) => v + 1)} />
       <div>
         <h2><Person pubkey={identity.pubkey} /></h2>

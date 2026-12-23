@@ -308,6 +308,7 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .pot { padding: 0.75rem; background: var(--wash); border-radius: 8px; }
 .pot ul, .ledger { display: grid; gap: 0.25rem; }
+.post { margin: 0; padding: 0.75rem; white-space: pre-line; overflow-wrap: anywhere; background: var(--wash); border-radius: 8px; }
 .ledger li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .ledger li { padding: 0.5rem 0; border-top: 1px solid var(--line); }
 .leaders li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 0.75rem; padding: 0.5rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
