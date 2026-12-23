@@ -209,12 +209,12 @@ export interface ClaimView extends PublishedClaim {
   listMaxSats?: number;
 }
 
-/** Rewards that were paid, to show that they are. Who paid whom is left out. */
+/** Rewards that were paid, to show that they are. Who paid whom is left out, and so is the claim's id, which leads to both. */
 export interface PaidRewardsView {
   count: number;
   sats: number;
   /** Newest first */
-  recent: { id: string; stationName: string; address: string | null; sats: number; paidAt: number }[];
+  recent: { stationName: string; address: string | null; sats: number; paidAt: number }[];
 }
 
 /** What a person says about themselves on Nostr. Anyone can pick any name, so it proves nothing. */

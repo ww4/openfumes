@@ -258,7 +258,7 @@ describe('payment', () => {
     const paid = await s.get('/v1/rewards-paid');
     expect(paid).toMatchObject({ count: 1, sats: 500, recent: [{ sats: 500 }] });
     expect(paid.recent[0].paidAt).toBeGreaterThan(0);
-    expect(JSON.stringify(paid)).not.toMatch(new RegExp(`${A}|${B}`));
+    expect(JSON.stringify(paid)).not.toMatch(new RegExp(`${A}|${B}|${s.claim.id}`));
   });
 
   test('a receipt is also collected from other relays, while the claim is unpaid', async () => {

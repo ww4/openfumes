@@ -74,8 +74,8 @@ function PaidRewards() {
         {paid.count === 1 ? 'One reward' : `${paid.count.toLocaleString('en-US')} rewards`} paid so far, {formatSats(paid.sats)} in all. <a href="#faq/pledges">How rewards work</a>
       </p>
       <ul className="ledger">
-        {paid.recent.map((r) => (
-          <li key={r.id}>
+        {paid.recent.map((r, i) => (
+          <li key={i}>
             <span>
               <strong>{formatSats(r.sats)}</strong> at {r.stationName}
               {r.address && <><br /><span className="row-detail">{r.address}</span></>}
