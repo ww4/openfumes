@@ -36,6 +36,8 @@ interface Props {
   locate?: number;
   /** The location button was tapped */
   onLocate?: () => void;
+  /** The person moved the map by hand */
+  onUserMove?: () => void;
   /** Each fresh position of the device. It stays on the device. */
   onPosition?: (at: LonLat) => void;
   /** A place someone searched for, marked with a pin until another is picked, or null for none */
@@ -139,7 +141,7 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, resume = null, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false, mayFollow = true, locate = 0, onLocate, onPosition }: Props) {
+export default function MapView({ marks, line, selectedId, start, resume = null, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false, mayFollow = true, locate = 0, onLocate, onUserMove, onPosition }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
@@ -149,8 +151,8 @@ export default function MapView({ marks, line, selectedId, start, resume = null,
   // What the map shows and calls, readable from event handlers set up once.
   const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity });
   latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity };
-  const following = useRef({ mayFollow, onPosition, onLocate });
-  following.current = { mayFollow, onPosition, onLocate };
+  const following = useRef({ mayFollow, onPosition, onLocate, onUserMove });
+  following.current = { mayFollow, onPosition, onLocate, onUserMove };
   const locateButton = useRef<HTMLButtonElement | null>(null);
   const dot = useRef<{ at: LonLat; marker: Marker | null }>({ at: [0, 0], marker: null });
   const follower = useRef<Follower | null>(null);
@@ -267,7 +269,11 @@ export default function MapView({ marks, line, selectedId, start, resume = null,
     dot.current.marker = null;
     if (follower.current && dot.current.at[0] !== 0) drawDot(dot.current.at);
     // Moving the map by hand stops following. Moves the app makes have no event from a finger or mouse.
-    m.on('movestart', (e) => { if ((e as { originalEvent?: Event }).originalEvent) follower.current?.stopFollowing(); });
+    m.on('movestart', (e) => {
+      if (!(e as { originalEvent?: Event }).originalEvent) return;
+      follower.current?.stopFollowing();
+      following.current.onUserMove?.();
+    });
 
     // MapLibre opens the map credits at first and folds them only after the first drag. Start them folded: the i
     // button still opens them.

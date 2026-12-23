@@ -28,6 +28,7 @@ import { TruckQuestion } from './map/TruckQuestion.js';
 import { MapSearch } from './map/MapSearch.js';
 import type { Place } from './api/geocode.js';
 import { stationAt } from './map/placeStation.js';
+import { placePicker } from './map/placePicker.js';
 import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
 import { publish } from './outbox/publish.js';
 import { Claims } from './pledge/Claims.js';
@@ -317,6 +318,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   }
 
   const choose = (next: Tab) => {
+    cancelPick();
     // The Map tab again, with nothing open over the map: go to where the device is, as the location button does.
     if (next === 'map' && tab === 'map' && open === null && !listing) {
       setPin(null);
@@ -370,18 +372,20 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
    * A place found by search: when it is clearly a station, such as a travel center by name, open that station; otherwise
    * mark the place with a pin. The map moves there at once either way.
    */
-  const showPlace = async (place: Place) => {
-    setFocus([place.at]);
-    const station = await stationAt(place);
-    if (station) {
-      setPin(null);
-      goToStation(station);
-    } else {
-      setPin({ at: place.at, label: place.label });
-    }
-  };
+  // The picker lives as long as the app; it reaches the newest goToStation through this.
+  const goToStationRef = useRef(goToStation);
+  goToStationRef.current = goToStation;
+  const picker = useRef<ReturnType<typeof placePicker> | null>(null);
+  picker.current ??= placePicker({
+    find: (place) => stationAt(place),
+    show: (place) => { setPin({ at: place.at, label: place.label }); setFocus([place.at]); },
+    open: (station) => { setPin(null); goToStationRef.current(station); },
+  });
+  const showPlace = (place: Place) => picker.current!.pick(place);
+  /** The person moved on, so a place still being looked up must not pull the map back */
+  const cancelPick = () => picker.current?.cancel();
   const report = (station: StationView) => setOpen(held ?? { kind: 'report', station });
-  const showStation = (station: StationView) => setOpen({ kind: 'station', station });
+  const showStation = (station: StationView) => { cancelPick(); setOpen({ kind: 'station', station }); };
   // Prices reload after a report is sent, so show the newest copy of the open station.
   const refreshed = (station: StationView) =>
     nearby.find((s) => s.id === station.id) ?? (Array.isArray(bountyStations) ? bountyStations.find((s) => s.id === station.id) : undefined) ?? station;
@@ -490,7 +494,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             pin={pin}
             mayFollow={!preview && tab === 'map' && open === null && !listing && pin === null}
             locate={locate}
-            onLocate={() => setPin(null)}
+            onLocate={() => { cancelPick(); setPin(null); }}
+            onUserMove={cancelPick}
             onPosition={setDevice}
             activity={shownActivity}
             cooperative={preview && window.top !== window.self}
@@ -508,7 +513,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
         {!panelOpen && !preview && (
           <MapSearch
             near={() => (view.current ? [(view.current[0] + view.current[2]) / 2, (view.current[1] + view.current[3]) / 2] : null)}
-            onStation={goToStation}
+            onStation={(station) => { cancelPick(); goToStation(station); }}
             onPlace={showPlace}
           />
         )}
@@ -646,7 +651,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
 
         {/* Kept while hidden, so opening a station does not lose the route. */}
         <div hidden={tab !== 'route' || open !== null}>
-          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} onShowPlace={(place) => { setTab('map'); setListing(false); void showPlace(place); }} />
+          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={(found) => { if (found) cancelPick(); setRoute(found); }} onShowPlace={(place) => { setTab('map'); setListing(false); void showPlace(place); }} />
         </div>
         {tab === 'profile' && !open && newcomer && <Welcome invited={invited} onIdentity={adopt} />}
         {tab === 'profile' && !open && identity && (
