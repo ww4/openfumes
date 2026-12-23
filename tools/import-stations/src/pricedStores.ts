@@ -5,40 +5,22 @@ import { STATE_REGION } from './regions.js';
 // Which of All The Places' store lists are of chains that post each store's prices online, and the address of each store's
 // page. Truck stops get theirs from chain-stops.ndjson. docs/price-pages.md
 
-export const PRICED_LISTS = ['sams_club', 'seven_eleven_ca_us', 'caseys_general_store_us', 'kwik_trip', 'race_trac_us', 'maverik', 'eg_america_us'] as const;
+export const PRICED_LISTS = ['sams_club', 'seven_eleven_ca_us', 'caseys_general_store_us', 'kwik_trip', 'race_trac_us', 'maverik', 'wawa'] as const;
 type PricedList = (typeof PRICED_LISTS)[number];
 
 export const MAVERIK_SITEMAP = 'https://locations.maverik.com/sitemap.xml';
 
-/** The names EG America's stores go by, with the list and the website of each */
-const EG: Record<string, [list: string, site: string]> = {
-  'Cumberland Farms': ['cumberland_farms', 'www.cumberlandfarms.com'],
-  'Turkey Hill': ['turkey_hill', 'www.turkeyhillcstores.com'],
-  'Kwik Shop': ['kwik_shop', 'www.kwikshop.com'],
-  "Loaf 'N Jug": ['loaf_n_jug', 'www.loafnjug.com'],
-  'Quik Stop': ['quik_stop', 'www.quikstop.com'],
-  Fastrac: ['fastrac', 'www.fastraccafe.com'],
-  Certified: ['certified', 'www.certifiedoil.com'],
-  Sprint: ['sprint', 'www.sprintcstores.com'],
-};
-
 /** Words as they are in a web address: `St. Mary's` is `st-marys` */
 const slug = (text: string | null | undefined) => (text ?? '').toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/**
- * The same as EG America writes it, which leaves a dash for a full stop at the end: `320 N. Furnace St.` is
- * `320-n-furnace-st-`. Null for other punctuation, where the address cannot be told. Checked against 64 of its addresses.
- */
-const egSlug = (text: string | null | undefined) => (text && !/[^\w\s.-]/.test(text) ? text.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') : null);
-
-/** The stores with gas on a list, each with the page that has its prices. */
+/** The stores with gas on a list, each with the page that has its prices. Wawa's list does not say which stores have gas. */
 export function pricedStores(list: PricedList, features: readonly AtpFeature[], maverikSitemap = ''): PricedStore[] {
   const maverik = list === 'maverik' ? maverikPages(maverikSitemap) : null;
   const seen = new Set<string>();
   return features.flatMap(({ geometry, properties: p }) => {
     const [lon, lat] = geometry?.type === 'Point' ? geometry.coordinates : [];
     const state = (p['addr:state'] ?? '').toLowerCase();
-    if (lon === undefined || lat === undefined || p.amenity !== 'fuel' || !STATE_REGION[state.toUpperCase()] || (p['addr:country'] && p['addr:country'] !== 'US')) return [];
+    if (lon === undefined || lat === undefined || (p.amenity !== 'fuel' && list !== 'wawa') || !STATE_REGION[state.toUpperCase()] || (p['addr:country'] && p['addr:country'] !== 'US')) return [];
     const city = slug(p['addr:city']);
     const street = slug(p['addr:street_address']);
     const place = { lat: round(lat), lon: round(lon) };
@@ -49,10 +31,6 @@ export function pricedStores(list: PricedList, features: readonly AtpFeature[], 
     } else if (list === 'maverik') {
       const url = maverik!.get(pageKey(state, city, street));
       if (url) store = { list, url };
-    } else if (list === 'eg_america_us') {
-      const eg = EG[p.name || p.brand || ''];
-      const [town, road] = [egSlug(p['addr:city']), egSlug(p['addr:street_address'])];
-      if (eg && town && road) store = { list: eg[0], url: `https://${eg[1]}/stores-directory/${state}/${town}/${road}/` };
     } else if (p.website && /^https:\/\//.test(p.website)) {
       store = { list, url: p.website };
     }

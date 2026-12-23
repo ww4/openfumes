@@ -28,14 +28,17 @@ test("Maverik's pages are found by town and house number, unless two share them"
   expect(urls('maverik', [at('7 West Main Street'), at('9 N Road'), at('8 Elsewhere')], sitemap)).toEqual(['https://locations.maverik.com/ut/example/7-w-main-st']);
 });
 
-test("the pages of EG America's stores are made from their addresses", () => {
-  const eg = (name: string, street: string) => feature({ name, 'addr:state': 'PA', 'addr:city': 'EXAMPLE TOWN', 'addr:street_address': street });
-  const found = pricedStores('eg_america_us', [eg('Turkey Hill', '320 N. Furnace St.'), eg('Turkey Hill', "1 O'Neil Rd"), eg('Somebody Else', '1 Main St')]);
-  expect(found.map((s) => s.url)).toEqual(['https://www.turkeyhillcstores.com/stores-directory/pa/example-town/320-n-furnace-st-/']);
-  expect(pricePageOf(found[0]!)).toMatchObject({ chain: 'Turkey Hill', kind: 'details' });
+test("Wawa's list does not say which stores have gas, so all are kept for a gas station to match", () => {
+  expect(urls('wawa', [feature({ amenity: null, website: 'https://www.wawa.com/locations/0948' })])).toEqual(['https://www.wawa.com/locations/0948']);
 });
 
-test('every entry written by hand can be used', () => {
-  const byHand = JSON.parse(readFileSync(new URL('../../../data/price-pages.seed.json', import.meta.url), 'utf8')) as PricedStore[];
-  expect(byHand.flatMap((store) => pricedStoreProblem(store) ?? [])).toEqual([]);
+const seed = (name: string) => JSON.parse(readFileSync(new URL(`../../../data/${name}`, import.meta.url), 'utf8')) as PricedStore[];
+
+test('every entry in the seed files can be used', () => {
+  expect([...seed('price-pages.seed.json'), ...seed('station-pages.seed.json')].flatMap((store) => pricedStoreProblem(store) ?? [])).toEqual([]);
+});
+
+test('station-pages.seed.json has our stations and their pages, and nothing else about a store', () => {
+  const allowed = new Set(['list', 'station', 'url']);
+  expect(seed('station-pages.seed.json').filter((store) => !('station' in store) || Object.keys(store).some((key) => !allowed.has(key)))).toEqual([]);
 });

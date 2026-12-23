@@ -7,6 +7,15 @@ export function pricePageFor({ pricePage, prices }: StationView): PricePage | nu
   return pricePage && !prices.some((p) => p.freshness === 'fresh') ? pricePage : null;
 }
 
+/** What to do once the page is open. The words match what a visitor sees there. */
+const WHERE: Record<NonNullable<PricePage['kind']> | 'store', (chain: string) => string> = {
+  store: (chain) => `${chain} posts this station's prices on its own website.`,
+  below: (chain) => `${chain} posts this station's prices on its own website. Scroll down there to see them.`,
+  first: (chain) => `${chain} posts this station's prices in its station finder. It should be the first one listed.`,
+  all: (chain) => `${chain} posts the prices of all its stations on one page. Look for this one there.`,
+  pick: (chain) => `${chain} posts prices on its own website. Look up this station there to see them.`,
+};
+
 /**
  * A box that opens the store's own page with its prices. All of it is the link, for thumbs. It opens beside the app, so
  * the app stays as it was, and nothing asks the chain's website for anything before the tap.
@@ -15,12 +24,7 @@ export function PricePageLink({ page: { chain, site, url, kind }, onLeave }: { p
   return (
     <a className="price-page" href={url} target="_blank" rel="noopener noreferrer" onClick={onLeave}>
       <strong>See prices on {site}{'\u00a0'}<span aria-hidden="true">↗</span></strong>{' '}
-      <span>
-        {kind === 'all' ? `${chain} posts the prices of all its stations on one page. Look for this one there.`
-          : kind === 'pick' ? `${chain} posts prices for one station at a time. Pick this one there.`
-          : `${chain} posts this station's prices on its own website.`}
-        {kind === 'details' && ' Tap “View Details” there.'}
-      </span>{' '}
+      <span>{WHERE[kind ?? 'store'](chain)}</span>{' '}
       <span className="visually-hidden">Opens in a new tab</span>
     </a>
   );

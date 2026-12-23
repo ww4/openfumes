@@ -60,16 +60,26 @@ test('a page looked up by hand goes to its station, also after a mapper redrew i
 });
 
 test('a chain with one page for all its stations gives it to each of them, by brand', () => {
-  const { stations } = addPricePages(byId(station('osm:node/1', 0, { brand: 'Road Ranger' }), station('osm:node/2', 500, { name: 'Fast Stop' }), station('osm:node/3', 900, { brand: "BJ's Wholesale Club" })), []);
+  const { stations } = addPricePages(byId(station('osm:node/1', 0, { brand: 'Road Ranger' }), station('osm:node/2', 500, { name: 'Fast Stop' }), station('osm:node/3', 900, { brand: "BJ's Wholesale Club" }), station('osm:node/4', 1500, { brand: 'Murphy Express' })), []);
+  expect(stations.get('osm:node/4')?.pricePage).toMatchObject({ site: 'murphyusa.com', kind: 'pick' });
   expect(stations.get('osm:node/3')?.pricePage).toEqual({ chain: "BJ's", site: 'bjs.com', url: 'https://www.bjs.com/gas', kind: 'pick' });
   expect(stations.get('osm:node/1')?.pricePage).toMatchObject({ site: 'roadrangerusa.com', kind: 'all' });
   expect(stations.get('osm:node/2')?.pricePage).toBeUndefined();
 });
 
-test('an address of EG America without the number at its end is one tap short of the prices', () => {
+test('an address of EG America counts only with the store number at its end, where the prices are', () => {
   const url = 'https://www.cumberlandfarms.com/stores-directory/ma/town/1-main-st/';
-  expect(pricePageOf({ list: 'cumberland_farms', url })?.kind).toBe('details');
-  expect(pricePageOf({ list: 'cumberland_farms', url: `${url}000001/` })?.kind).toBeUndefined();
+  expect(pricePageOf({ list: 'cumberland_farms', url })).toBeNull();
+  expect(pricePageOf({ list: 'cumberland_farms', url: `${url}000001/` })?.kind).toBe('below');
+});
+
+test("a finder's address is made from the station's own position", () => {
+  const { stations } = addPricePages(byId(station('osm:node/1', 0, { brand: 'Marathon' }), station('osm:node/2', 500, { brand: 'Marathon' })), [{ list: 'marathon', station: 'osm:node/1' }, { list: 'arco', station: 'osm:node/404' }]);
+  expect(stations.get('osm:node/1')?.pricePage).toEqual({ chain: 'Marathon', site: 'marathonfuel.com', url: 'https://www.marathonfuel.com/stations?location_search_origin=38.5,-89.8&location_search_radius=5', kind: 'first' });
+  expect(stations.get('osm:node/2')?.pricePage).toBeUndefined();
+  expect(pricedStoreProblem({ list: 'marathon', station: 'osm:node/1' })).toBeNull();
+  expect(pricedStoreProblem({ list: 'marathon', lat: at(0), lon: -89.8 })).toMatch(/needs a station/);
+  expect(pricedStoreProblem({ list: 'arco', station: 'osm:node/1', url: 'https://www.arcorewards.com/' })).toMatch(/no url/);
 });
 
 test('the website is named the way people know it', () => {

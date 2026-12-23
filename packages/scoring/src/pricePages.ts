@@ -9,11 +9,11 @@ interface PriceSite {
   store: RegExp;
   /** What a station of the chain is called. By default, it has every word of `chain` in its name or brand. */
   named?: RegExp;
-  /** The prices are one tap further on that page */
-  details?: true;
+  /** How to find the prices on that page, when they are not in sight at once */
+  kind?: PricePage['kind'];
 }
 
-const EG = /^\/stores-directory\/[a-z]{2}\/[a-z0-9-]+\/[a-z0-9-]+(\/\d+)?$/;
+const EG = /^\/stores-directory\/[a-z]{2}\/[a-z0-9-]+\/[a-z0-9-]+\/\d+$/;
 
 /**
  * The chains whose own store pages show that store's prices. The app links to the page where no driver has reported a
@@ -29,26 +29,37 @@ const PRICE_SITES: Record<string, PriceSite> = {
   kwik_trip: { chain: 'Kwik Trip', site: 'kwiktrip.com', store: /^\/locator\/store\?id=\d+$/, named: /kwik (trip|star)/i },
   race_trac_us: { chain: 'RaceTrac', site: 'racetrac.com', store: /^\/locations\/[^/]+\/[^/]+\/[^/]+$/ },
   maverik: { chain: 'Maverik', site: 'maverik.com', store: /^\/[a-z]{2}\/[a-z0-9-]+\/[a-z0-9-]+$/, named: /maveric?k/i },
-  cumberland_farms: { chain: 'Cumberland Farms', site: 'cumberlandfarms.com', store: EG, details: true },
-  turkey_hill: { chain: 'Turkey Hill', site: 'turkeyhillcstores.com', store: EG, details: true },
-  kwik_shop: { chain: 'Kwik Shop', site: 'kwikshop.com', store: EG, named: /kwik shop/i, details: true },
-  loaf_n_jug: { chain: "Loaf 'N Jug", site: 'loafnjug.com', store: EG, named: /loaf.*jug/i, details: true },
-  quik_stop: { chain: 'Quik Stop', site: 'quikstop.com', store: EG, named: /quik stop/i, details: true },
-  fastrac: { chain: 'Fastrac', site: 'fastraccafe.com', store: EG, details: true },
-  certified: { chain: 'Certified', site: 'certifiedoil.com', store: EG, details: true },
-  sprint: { chain: 'Sprint', site: 'sprintcstores.com', store: EG, details: true },
+  cumberland_farms: { chain: 'Cumberland Farms', site: 'cumberlandfarms.com', store: EG, kind: 'below' },
+  turkey_hill: { chain: 'Turkey Hill', site: 'turkeyhillcstores.com', store: EG, kind: 'below' },
+  kwik_shop: { chain: 'Kwik Shop', site: 'kwikshop.com', store: EG, named: /kwik shop/i, kind: 'below' },
+  loaf_n_jug: { chain: "Loaf 'N Jug", site: 'loafnjug.com', store: EG, named: /loaf.*jug/i, kind: 'below' },
+  quik_stop: { chain: 'Quik Stop', site: 'quikstop.com', store: EG, named: /quik stop/i, kind: 'below' },
+  fastrac: { chain: 'Fastrac', site: 'fastraccafe.com', store: EG, kind: 'below' },
+  certified: { chain: 'Certified', site: 'certifiedoil.com', store: EG, kind: 'below' },
+  sprint: { chain: 'Sprint', site: 'sprintcstores.com', store: EG, kind: 'below' },
   getgo: { chain: 'GetGo', site: 'getgocafe.com', store: /^\/stores\/\d+$/ },
+  wawa: { chain: 'Wawa', site: 'wawa.com', store: /^\/locations\/\d+$/ },
   enmarket: { chain: 'Enmarket', site: 'enmarket.com', store: /^\/enmarket-[0-9a-f]{12}$/ },
   parkers: { chain: "Parker's", site: 'parkerskitchen.com', store: /^\/locations\/parkers-[^/]+$/ },
   sapp_bros: { chain: 'Sapp Bros.', site: 'sappbros.net', store: /^\/location\/sapp-bros-[a-z-]+$/ },
   '24_7_travel': { chain: '24/7 Travel Stores', site: '24-7stores.com', store: /^\/locations\/[a-z-]+$/ },
 };
 
+/**
+ * Chains whose station finder opens on a place in its address and lists the stations by how near they are. The place is
+ * the station's own position, so that it comes first.
+ */
+const FINDERS: Record<string, { chain: string; site: string; page: string }> = {
+  marathon: { chain: 'Marathon', site: 'marathonfuel.com', page: 'https://www.marathonfuel.com/stations' },
+  arco: { chain: 'ARCO', site: 'arcorewards.com', page: 'https://www.arcorewards.com/arco/stations' },
+};
+
 /** Chains with one page for the prices of all their stations, by the brand in OpenStreetMap */
-const ONE_PAGE: { brand: string; page: PricePage }[] = [
-  { brand: 'road ranger', page: { chain: 'Road Ranger', site: 'roadrangerusa.com', url: 'https://roadrangerusa.com/fuel-prices', kind: 'all' } },
-  { brand: 'fast stop', page: { chain: 'FAST STOP', site: 'efaststop.com', url: 'https://www.efaststop.com/fuel-finder', kind: 'all' } },
-  { brand: "bj's wholesale club", page: { chain: "BJ's", site: 'bjs.com', url: 'https://www.bjs.com/gas', kind: 'pick' } },
+const ONE_PAGE: { brands: string[]; page: PricePage }[] = [
+  { brands: ['road ranger'], page: { chain: 'Road Ranger', site: 'roadrangerusa.com', url: 'https://roadrangerusa.com/fuel-prices', kind: 'all' } },
+  { brands: ['fast stop'], page: { chain: 'FAST STOP', site: 'efaststop.com', url: 'https://www.efaststop.com/fuel-finder', kind: 'all' } },
+  { brands: ['murphy usa', 'murphy express'], page: { chain: 'Murphy USA', site: 'murphyusa.com', url: 'https://www.murphyusa.com/murphyusa/find-a-store', kind: 'pick' } },
+  { brands: ["bj's wholesale club"], page: { chain: "BJ's", site: 'bjs.com', url: 'https://www.bjs.com/gas', kind: 'pick' } },
 ];
 
 /** The website's name, without what only computers need */
@@ -61,9 +72,7 @@ export function pricePageOf({ list, url }: Pick<ChainListing, 'list' | 'url'>): 
   const at = new URL(url);
   const path = at.pathname.replace(/\/$/, '');
   if (at.protocol !== 'https:' || siteOf(at) !== known.site || !known.store.test(path + at.search)) return null;
-  // With the store's number at the end, the page is the one that "View Details" leads to.
-  const details = known.details && !/\/\d+$/.test(path);
-  return { chain: known.chain, site: known.site, url, ...(details && { kind: 'details' as const }) };
+  return { chain: known.chain, site: known.site, url, ...(known.kind && { kind: known.kind }) };
 }
 
 /** Closer than this, a station under another name is the store too, unless that name is another chain's. */
@@ -86,9 +95,10 @@ export function isSameStore(stop: Pick<ChainStop, 'chain' | 'brand'>, station: P
 
 /** A store whose owner posts its prices online: from a chain's store list, or looked up by hand */
 export type PricedStore = {
-  /** A key of `PRICE_SITES`, or `own` for a station with a website of its own */
+  /** A key of `PRICE_SITES` or `FINDERS`, or `own` for a station with a website of its own */
   list: string;
-  url: string;
+  /** The page with its prices. Left out for `FINDERS`, where it is made from the station's position. */
+  url?: string;
   /** Whose page it is, for `own` */
   chain?: string;
   /** For `own`, when one page has the prices of several stations */
@@ -100,12 +110,19 @@ const STORE_TO_PUMPS_M = 600;
 
 function pageFor(store: PricedStore): PricePage | null {
   if (store.list !== 'own') return pricePageOf(store);
-  if (!store.chain || !/^https:/.test(store.url) || !URL.canParse(store.url)) return null;
+  if (!store.chain || !store.url || !/^https:/.test(store.url) || !URL.canParse(store.url)) return null;
   return { chain: store.chain, site: siteOf(new URL(store.url)), url: store.url, ...(store.kind && { kind: store.kind }) };
+}
+
+/** The chain's finder, opened on a station */
+function finderPage(list: string, { lat, lon }: Station): PricePage | null {
+  const finder = Object.hasOwn(FINDERS, list) ? FINDERS[list]! : null;
+  return finder && { chain: finder.chain, site: finder.site, url: `${finder.page}?location_search_origin=${lat},${lon}&location_search_radius=5`, kind: 'first' };
 }
 
 /** What is wrong with an entry, for whoever wrote it by hand, or null. `addPricePages` leaves such an entry out. */
 export function pricedStoreProblem(store: PricedStore): string | null {
+  if (Object.hasOwn(FINDERS, store.list)) return store.url ? `${store.list} needs no url` : 'station' in store && store.station ? null : `${store.list} needs a station`;
   const own = store.list === 'own';
   if (!own && !Object.hasOwn(PRICE_SITES, store.list)) return `"${store.list}" is not a known list`;
   if (own && !store.chain) return 'an "own" page needs a chain, the name of its owner';
@@ -139,13 +156,14 @@ export function addPricePages(stations: ReadonlyMap<StationId, Station>, stores:
 
   const placed: { store: PricedStore; page: PricePage; site: Station; metres: number }[] = [];
   for (const store of stores) {
-    const page = pageFor(store);
-    if (!page) continue;
     if ('station' in store) {
       const station = stations.get(store.station) ?? stations.get(now.get(store.station) ?? store.station);
-      if (here(station)) link(station, page);
+      const page = here(station) ? finderPage(store.list, main(out, station)) ?? pageFor(store) : null;
+      if (here(station) && page) link(station, page);
       continue;
     }
+    const page = pageFor(store);
+    if (!page) continue;
     // An `own` page has no chain name to look for around a place, so without a station it goes nowhere.
     const known = PRICE_SITES[store.list];
     if (!known) continue;
@@ -162,7 +180,7 @@ export function addPricePages(stations: ReadonlyMap<StationId, Station>, stores:
   }
 
   for (const s of [...out.values()]) {
-    const one = here(s) && !s.partOf && ONE_PAGE.find(({ brand }) => s.brand?.toLowerCase() === brand);
+    const one = here(s) && !s.partOf && ONE_PAGE.find(({ brands }) => brands.includes(s.brand?.toLowerCase() ?? ''));
     if (one) link(s, one.page);
   }
   return { stations: out, linked };

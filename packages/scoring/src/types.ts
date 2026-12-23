@@ -83,8 +83,11 @@ export interface PricePage {
   /** The website's name, such as `loves.com` */
   site: string;
   url: string;
-  /** `details`: the prices are one tap further. `all`: the page has the prices of all the chain's stations. `pick`: it shows one station at a time, and people pick theirs. */
-  kind?: 'details' | 'all' | 'pick';
+  /**
+   * How to find the prices there, when they are not in sight at once. `below`: further down the page. `first`: a list of
+   * stations, with this one at its top. `all`: a list of all the chain's stations. `pick`: people look up the station.
+   */
+  kind?: 'below' | 'first' | 'all' | 'pick';
 }
 
 /** Where a store list from All The Places says a chain has a truck stop */

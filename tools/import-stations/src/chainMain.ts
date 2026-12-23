@@ -15,7 +15,7 @@ const runs = (process.env.ATP_URL ?? 'https://data.alltheplaces.xyz/runs/latest.
 const agent = { 'user-agent': 'openfumes-import/0.1 (+https://openfumes.org)' };
 /** Fewer than this means the download or its format is wrong */
 const MIN_STOPS = 2_000;
-const MIN_PRICED = 8_000;
+const MIN_PRICED = 12_000;
 
 async function get(url: string): Promise<unknown> {
   const res = await fetch(url, { headers: agent, signal: AbortSignal.timeout(300_000) });
@@ -38,17 +38,20 @@ for (const list of LISTS) {
 }
 if (stops.length < MIN_STOPS) throw new Error(`Only ${stops.length} truck stops found, expected ${MIN_STOPS}`);
 
-// Stores looked up by hand come first, because their addresses go straight to the prices.
-const byHand = JSON.parse(await readFile(new URL('../../../data/price-pages.seed.json', import.meta.url), 'utf8')) as PricedStore[];
-for (const store of byHand) {
-  const problem = pricedStoreProblem(store);
-  if (problem) throw new Error(`price-pages.seed.json: ${problem}, in ${JSON.stringify(store)}`);
+// Stores looked up by hand come first, then stations whose chain's page addresses no open list has (docs/price-pages.md).
+const priced: PricedStore[] = [];
+for (const name of ['price-pages.seed.json', 'station-pages.seed.json']) {
+  const entries = JSON.parse(await readFile(new URL(`../../../data/${name}`, import.meta.url), 'utf8')) as PricedStore[];
+  for (const store of entries) {
+    const problem = pricedStoreProblem(store);
+    if (problem) throw new Error(`${name}: ${problem}, in ${JSON.stringify(store)}`);
+  }
+  priced.push(...entries);
 }
 // Maverik publishes the addresses of its store pages for search engines. The store list has only the street addresses.
 const answer = await fetch(MAVERIK_SITEMAP, { headers: agent, signal: AbortSignal.timeout(60_000) });
 if (!answer.ok) throw new Error(`${MAVERIK_SITEMAP} answered ${answer.status}`);
 const sitemap = await answer.text();
-const priced: PricedStore[] = [...byHand];
 for (const list of PRICED_LISTS) {
   const { features } = (await get(`${base}/${list}.geojson`)) as { features: AtpFeature[] };
   const found = pricedStores(list, features, sitemap);

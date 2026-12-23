@@ -223,13 +223,11 @@ test("with a price from the last day, the store's page is only the small link lo
   expect(screen.getByRole('link', { name: 'Store page' }).getAttribute('href')).toBe(LOVES);
 });
 
-test('says when the prices are one tap further, or on a page with all stations', () => {
-  show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'details' } });
-  expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain('Tap “View Details” there.');
-  cleanup();
-  show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'all' } });
-  expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain("Love's posts the prices of all its stations on one page. Look for this one there.");
-  cleanup();
-  show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'pick' } });
-  expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain("Love's posts prices for one station at a time. Pick this one there.");
+test('says how to find the prices on the page, when they are not in sight at once', () => {
+  const says = { below: 'Scroll down there to see them.', first: 'It should be the first one listed.', all: 'Look for this one there.', pick: 'Look up this station there to see them.' } as const;
+  for (const [kind, words] of Object.entries(says)) {
+    show({ ...loves, pricePage: { ...loves.pricePage!, kind: kind as keyof typeof says } });
+    expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain(words);
+    cleanup();
+  }
 });
