@@ -38,3 +38,11 @@ test('reads the town after a comma, leaving out the state and ZIP code', () => {
   expect(parseAddress('12 Main St, KY 40601')).toEqual({ number: '12', street: 'main street', town: null });
   expect(parseAddress('Exit 9 Travel Plaza')).toBeNull();
 });
+
+test('a Canadian address matches with or without its province and postal code', () => {
+  const station = knownAddress('100 King Street West, Toronto')!;
+  for (const typed of ['100 King St W, Toronto ON M5X 1A9', '100 King St W, Toronto, Ontario M5X1A9', '100 King St W, M5X 1A9', '100 King St W, ON M5X 1A9', '100 King St W Toronto ON M5X 1A9', '100 King St W, Ontario']) {
+    expect(matches(typed, station), typed).toBe(true);
+  }
+  expect(matches('100 King St W, Hamilton ON L8P 1A1', station)).toBe(false);
+});

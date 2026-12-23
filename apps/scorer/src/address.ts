@@ -42,15 +42,17 @@ export interface Address {
   town: string | null;
 }
 
-const STATE = /^(?:[a-z]{2}|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming)$/;
+const STATE = /^(?:[a-z]{2}|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|alberta|british columbia|manitoba|new brunswick|newfoundland|newfoundland and labrador|nova scotia|ontario|prince edward island|quebec|saskatchewan|northwest territories|nunavut|yukon)$/;
+/** A Canadian postal code, `M5X 1A9`. It says nothing the town does not. */
+const POSTAL_CODE = /\b[a-z]\d[a-z][ -]?\d[a-z]\d\b/gi;
 
 /**
  * A typed address, or null when the text does not start with a house number and a street. The town is the first part after
- * a comma that is not just a state or a ZIP code ("Milwaukie, OR 97222" and "Milwaukie OR" both give Milwaukie). Without
+ * a comma that is not just a state, a province or a ZIP code ("Milwaukie, OR 97222" and "Milwaukie OR" both give Milwaukie). Without
  * a comma there is no telling where the street ends, so there is no town.
  */
 export function parseAddress(text: string): Address | null {
-  const [first = '', ...rest] = text.split(',').map((p) => p.trim()).filter(Boolean);
+  const [first = '', ...rest] = text.replace(POSTAL_CODE, ' ').split(',').map((p) => p.trim()).filter(Boolean);
   const m = /^(\d+[a-z]?)(?:-\d+)?\s+(.+)$/i.exec(first);
   if (!m) return null;
   const street = normalizeStreet(m[2]!);
