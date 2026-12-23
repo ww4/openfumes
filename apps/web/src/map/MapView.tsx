@@ -393,6 +393,22 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
   }, [dark]);
 
   useEffect(draw, [marks, line, selectedId, activity]);
+
+  // An open station takes the lower part of the screen, so the map gets shorter. Keep the chosen station in what is left.
+  useEffect(() => {
+    if (!selectedId) return;
+    const timer = setTimeout(() => {
+      const m = map.current;
+      const mark = latest.current.marks.find((k) => k.id === selectedId);
+      if (!m || !mark) return;
+      m.resize();
+      const p = m.project([mark.lon, mark.lat]);
+      const { clientWidth: w, clientHeight: h } = m.getContainer();
+      const margin = 40;
+      if (p.x < margin || p.y < margin || p.x > w - margin || p.y > h - margin) m.easeTo({ center: [mark.lon, mark.lat], duration: 300 });
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [selectedId]);
   useEffect(showTrucks, [trucks]);
   useEffect(showBounties, [bounties]);
 

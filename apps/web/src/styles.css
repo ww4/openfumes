@@ -66,6 +66,16 @@ a { color: var(--link); }
   grid-template-areas: 'bar' 'map' 'tabs';
 }
 .app.panel-open { grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr) var(--tabs); grid-template-areas: 'bar' 'map' 'panel' 'tabs'; }
+/*
+ * On a phone held upright, the map above an open station is tall enough for the whole column of buttons: 19.5rem, which
+ * is 10 px + zoom 96 px + three more 48 px buttons with 10 px between, plus the station's rounded top that overlaps the
+ * map, and a little room. The station keeps at least 12rem below it, enough for its name and first prices; where the
+ * phone is too short for both, the zoom buttons step aside (see below) and the map takes what is left.
+ */
+@media (max-width: 55.99rem) and (orientation: portrait) {
+  .app.panel-open { --top-extra: 0rem; grid-template-rows: auto minmax(min(19.5rem, 100dvh - 3.5rem - var(--top-extra) - var(--tabs) - 12rem), 2fr) minmax(0, 3fr) var(--tabs); }
+  .app.panel-open:has(.truck-banner, .bounty-banner) { --top-extra: 3rem; }
+}
 .app:not(.panel-open) .panel { display: none; }
 /* The list covers the map, which keeps its size underneath. */
 .app.list-open .panel { display: block; grid-area: map; z-index: 3; border-top: 0; }
@@ -109,12 +119,20 @@ a { color: var(--link); }
 .map-area .trucks-control svg { width: 29px; height: 29px; }
 .map-area .trucks-control svg[viewBox="0 0 32 24"] { width: 34px; height: 26px; }
 /*
- * Where the map is short, as above an open station on a phone or on a phone on its side, the buttons wrap into more
- * columns rather than run under the station. Measured on the map, not the screen, since the station takes part of it.
+ * The buttons are one column. Measured on the map, not the screen, since an open station takes part of it: upright, on
+ * a phone too short for the whole column above a station, the zoom buttons step aside (pinching still zooms); on a
+ * phone on its side, where no column of 48 px buttons fits, they wrap into a second column.
  */
 .map-area { container: map / size; }
-@container map (max-height: 19.5rem) {
-  .map-area .maplibregl-ctrl-top-right { bottom: 1.25rem; display: flex; flex-flow: column wrap-reverse; align-content: flex-start; }
+@media (orientation: portrait) {
+  @container map (max-height: 19.4rem) {
+    .map-area .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
+  }
+}
+@media (orientation: landscape) {
+  @container map (max-height: 19.5rem) {
+    .map-area .maplibregl-ctrl-top-right { bottom: 1.25rem; display: flex; flex-flow: column wrap-reverse; align-content: flex-start; }
+  }
 }
 /* Truck mode, under the zoom buttons. Yellow when it is on, so that nobody wonders where the other stations went. */
 /* An inline icon sits on the text baseline, which left it 6 px above the middle of the button. */

@@ -238,9 +238,11 @@ try {
     return { x: 0, y: top - 8, width: 390, height: Math.round(end - top + 13) };`));
 
   // With a station open, the map is a strip above it. Its buttons, the map credits and the station must not overlap on
-  // any common phone: the credits once sat on the location button there.
-  for (const [width, height] of [[360, 640], [375, 667], [412, 820]]) {
+  // any common phone, and the buttons stay one column: the credits once sat on the location button there, and a second
+  // column was not wanted.
+  for (const [width, height, trucks] of [[360, 560], [360, 640], [360, 640, true], [375, 667], [412, 820], [412, 915, true]]) {
     await screen(width, height, 2, true);
+    await page(`localStorage.setItem('openfumes-trucks', '${trucks ? 'yes' : 'no'}');`);
     await go('/');
     const overlaps = await page(`await until('the map', () => document.querySelector('canvas.maplibregl-canvas'));
       (await button('List')).click();
@@ -256,9 +258,11 @@ try {
         ...buttons.filter((b) => credits && hit(box(credits), box(b))).map((b) => 'the credits cover ' + b.getAttribute('aria-label')),
         ...buttons.filter((b) => box(b).bottom > sheet.top).map((b) => b.getAttribute('aria-label') + ' is under the station'),
         ...(credits && box(credits).bottom > sheet.top ? ['the credits are under the station'] : []),
+        ...(new Set(buttons.map((b) => Math.round(box(b).left))).size > 1 ? ['the buttons are in more than one column'] : []),
       ];`);
-    if (overlaps.length) throw new Error(`At ${width}x${height} with a station open: ${overlaps.join(', ')}`);
+    if (overlaps.length) throw new Error(`At ${width}x${height}${trucks ? ' in truck mode' : ''} with a station open: ${overlaps.join(', ')}`);
   }
+  await page(`localStorage.removeItem('openfumes-trucks');`);
 
   await screen(1200, 630, 1, false);
   await go('/card.html');
