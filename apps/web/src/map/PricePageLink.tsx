@@ -1,6 +1,6 @@
 import type { StationView } from '@openfumes/scorer/views';
 
-type PricePage = NonNullable<StationView['pricePage']>;
+export type PricePage = NonNullable<StationView['pricePage']>;
 
 /** The page to offer: only while no driver has reported a price here in the last 24 hours */
 export function pricePageFor({ pricePage, prices }: StationView): PricePage | null {
@@ -16,15 +16,25 @@ const WHERE: Record<NonNullable<PricePage['kind']> | 'store', (chain: string) =>
   pick: (chain) => `${chain} posts prices on its own website. Look up this station there to see them.`,
 };
 
+/** The same where the text beside the box already says that the chain posts its prices */
+const HOW: Partial<typeof WHERE> = {
+  below: () => 'Scroll down there to see the prices.',
+  first: () => 'This station should be the first one listed.',
+  all: () => 'All its stations are on one page. Look for this one there.',
+  pick: () => 'Look up this station there to see its prices.',
+};
+
 /**
  * A box that opens the store's own page with its prices. All of it is the link, for thumbs. It opens beside the app, so
- * the app stays as it was, and nothing asks the chain's website for anything before the tap.
+ * the app stays as it was, and nothing asks the chain's website for anything before the tap. `introduced` is for where the
+ * text beside it already says whose prices these are.
  */
-export function PricePageLink({ page: { chain, site, url, kind }, onLeave }: { page: PricePage; onLeave?: (() => void) | undefined }) {
+export function PricePageLink({ page: { chain, site, url, kind }, introduced = false, onLeave }: { page: PricePage; introduced?: boolean; onLeave?: (() => void) | undefined }) {
+  const where = (introduced ? HOW : WHERE)[kind ?? 'store']?.(chain);
   return (
     <a className="price-page" href={url} target="_blank" rel="noopener noreferrer" onClick={onLeave}>
       <strong>See prices on {site}{'\u00a0'}<span aria-hidden="true">↗</span></strong>{' '}
-      <span>{WHERE[kind ?? 'store'](chain)}</span>{' '}
+      {where && <><span>{where}</span>{' '}</>}
       <span className="visually-hidden">Opens in a new tab</span>
     </a>
   );

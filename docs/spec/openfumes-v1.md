@@ -534,7 +534,7 @@ In the extract of 2026-12-11, 2,681 of 110,966 stations are part of another, and
 
 ### A chain's own price page
 
-Some chains post each store's prices on their website. The API gives such a station `pricePage`: `chain`, `site` and the `url` of that store's page. `kind` says how to find the prices there when they are not in sight at once: `below` when they are further down, `first` when the page lists stations with this one at its top, `all` when it lists all of the chain's, and `pick` when people look up the station. It is a link for people to open and nothing more. The scorer does not read the page, and what it says is never a report: it is not in `prices`, not in any event or export, earns no points, wins no pledge, and neither confirms nor replaces what a driver reported. The app offers it while the station has no `fresh` price.
+Some chains post each store's prices on their website. The API gives such a station `pricePage`: `chain`, `site` and the `url` of that store's page. `kind` says how to find the prices there when they are not in sight at once: `below` when they are further down, `first` when the page lists stations with this one at its top, `all` when it lists all of the chain's, and `pick` when people look up the station. It is a link for people to open and nothing more. The scorer does not read the page, and what it says is never a report: it is not in `prices`, not in any event or export, earns no points, wins no pledge, and neither confirms nor replaces what a driver reported. The app offers it while the station has no `fresh` price, and always to someone about to pledge for a price there.
 
 ## Charging prices
 

@@ -97,3 +97,55 @@ test('a pledge for an answer goes out with a for tag and no fuel', async () => {
   expect(sent.events[0]!.tags).toContainEqual(['for', 'trucks']);
   expect(sent.events[0]!.tags.some((t) => t[0] === 'fuel')).toBe(false);
 });
+
+const pricePage = { chain: 'Marathon', site: 'marathonfuel.com', url: 'https://www.marathonfuel.com/stations?at=1', kind: 'first' as const };
+const NOTICE = "This station's prices may already be online";
+
+test('says that the prices may be online already, with the link, before someone pays for one', async () => {
+  const [onSubmit, onLeave] = [vi.fn(async () => {}), vi.fn()];
+  render(<PledgeForm fuel="diesel" pricePage={pricePage} onLeave={onLeave} onSubmit={onSubmit} onClose={() => {}} />);
+  const user = userEvent.setup();
+  const notice = screen.getByText(NOTICE);
+  expect(notice.compareDocumentPosition(screen.getByLabelText('Sats')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText('Marathon posts them on its website, so you can check for free. If you pledge, someone may just copy the price from there.')).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'See prices on marathonfuel.com This station should be the first one listed. Opens in a new tab' });
+  expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([pricePage.url, '_blank']);
+  link.addEventListener('click', (e) => e.preventDefault());
+  await user.click(link);
+  expect(onLeave).toHaveBeenCalledOnce();
+  await user.type(screen.getByLabelText('Sats'), '500');
+  expect(screen.queryByRole('button', { name: 'Pledge' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Pledge anyway' }));
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ fuel: 'diesel', facility: null, sats: 500, days: 7 });
+});
+
+test.each([
+  ['store', /^See prices on marathonfuel\.com\s↗\sOpens in a new tab$/],
+  ['below', /Scroll down there to see the prices\./],
+  ['all', /All its stations are on one page\. Look for this one there\./],
+  ['pick', /Look up this station there to see its prices\./],
+] as const)('the link says how to find the prices, and not again whose they are: %s', (kind, words) => {
+  render(<PledgeForm fuel="diesel" pricePage={{ chain: 'Marathon', site: 'marathonfuel.com', url: pricePage.url, ...(kind !== 'store' && { kind }) }} onSubmit={async () => {}} onClose={() => {}} />);
+  const { textContent } = screen.getByRole('link', { name: /See prices on/ });
+  expect(textContent).toMatch(words);
+  expect(textContent).not.toContain('posts');
+});
+
+test('says nothing of prices online for a pledge on whether semis can fill up, also after switching', async () => {
+  render(<PledgeForm fuel="diesel" forTrucks pricePage={pricePage} onSubmit={async () => {}} onClose={() => {}} />);
+  const user = userEvent.setup();
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Pledge' })).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText('For'), 'any');
+  expect(screen.getByText(NOTICE)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Pledge anyway' })).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText('For'), 'trucks');
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Pledge' })).toBeTruthy();
+});
+
+test('a station whose prices are not online has no such notice', () => {
+  setup();
+  expect(screen.queryByText(NOTICE)).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+});

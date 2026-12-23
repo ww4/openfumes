@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { unixNow } from '../format.js';
 import type { Identity } from '../identity/identity.js';
 import { addStations, loadTerms, MAX_STATIONS, newList, useLists } from './lists.js';
+import { pickWarning } from './onlinePrices.js';
 import { updateList } from './reward.js';
 
 interface Props {
@@ -18,6 +19,8 @@ export function WatchPicker({ station, identity, onClose }: Props) {
   const [name, setName] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const watched = { id: station.id, name: station.name, lat: station.lat, lon: station.lon };
+
+  const warning = lists.some((l) => l.reward.on) ? pickWarning(station) : null;
 
   async function toggle(listId: string, on: boolean) {
     setFailure(null);
@@ -55,6 +58,7 @@ export function WatchPicker({ station, identity, onClose }: Props) {
           })}
         </fieldset>
       )}
+      {warning && <p className="notice">{warning}</p>}
       <form className="inline-form" onSubmit={create}>
         <div className="field">
           <label htmlFor={`${id}-name`}>{lists.length === 0 ? 'Name your first list' : 'Or start a new list'}</label>

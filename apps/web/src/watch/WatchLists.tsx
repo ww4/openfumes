@@ -9,6 +9,7 @@ import { Reward } from '../ui/Reward.js';
 import { StationRow } from '../ui/StationRow.js';
 import type { Fuel } from '@openfumes/protocol';
 import { addStations, DEFAULT_TERMS, loadTerms, MAX_REWARD_LISTS, MAX_STATIONS, newList, saveTerms, useLists, type RewardTerms, type WatchList } from './lists.js';
+import { addWarning, rewardWarning } from './onlinePrices.js';
 import { deleteList, describeTerms, resendAll, updateList } from './reward.js';
 
 interface Props {
@@ -150,6 +151,8 @@ function ListPage({ identity, fuel, list, mapStations, routeStations, walletConn
   const id = useId();
   const lists = useLists();
   const [views, setViews] = useState<StationView[] | 'failed' | null>(null);
+  /** The stations `views` is about, since those of a list that just changed are still on their way */
+  const [viewsOf, setViewsOf] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [cap, setCap] = useState(String(list.reward.capSats));
   const [confirming, setConfirming] = useState(false);
@@ -158,8 +161,8 @@ function ListPage({ identity, fuel, list, mapStations, routeStations, walletConn
 
   useEffect(() => {
     let current = true;
-    if (list.stations.length === 0) { setViews([]); return; }
-    getStationsById(list.stations.map((s) => s.id)).then(({ data }) => { if (current) setViews(data); }, () => { if (current) setViews('failed'); });
+    if (list.stations.length === 0) { setViews([]); setViewsOf(ids); return; }
+    getStationsById(list.stations.map((s) => s.id)).then(({ data }) => { if (current) { setViews(data); setViewsOf(ids); } }, () => { if (current) setViews('failed'); });
     return () => { current = false; };
   }, [ids]);
 
@@ -198,6 +201,10 @@ function ListPage({ identity, fuel, list, mapStations, routeStations, walletConn
     }
   };
   const list_ = views === null ? null : views === 'failed' ? null : views;
+  const online = new Set(list_?.filter((s) => s.pricePage).map((s) => s.id));
+  const beforeOn = list_ && viewsOf === ids ? rewardWarning(list_, list.stations.length) : null;
+  const full = list.stations.length >= MAX_STATIONS;
+  const beforeAdd = list.reward.on && !full ? addWarning([...new Map([...onMap, ...onRoute].map((s) => [s.id, s])).values()]) : null;
   const total = list_?.reduce((sum, s) => sum + (s.autoSats ?? 0), 0) ?? 0;
 
   return (
@@ -231,7 +238,7 @@ function ListPage({ identity, fuel, list, mapStations, routeStations, walletConn
             <ul className="checks">
               {list.stations.map((s) => (
                 <li key={s.id} className="ledger">
-                  <span>{s.name}</span>
+                  <span>{s.name}{online.has(s.id) && <span className="muted"> (posts prices online)</span>}</span>
                   <button type="button" className="link row-remove" onClick={() => void change((l) => ({ ...l, stations: l.stations.filter((w) => w.id !== s.id) }))}>Remove</button>
                 </li>
               ))}
@@ -248,7 +255,8 @@ function ListPage({ identity, fuel, list, mapStations, routeStations, walletConn
             </button>
           )}
         </div>
-        {list.stations.length >= MAX_STATIONS && <p className="muted">A list holds up to {MAX_STATIONS} stations.</p>}
+        {beforeAdd && <p className="notice">{beforeAdd}</p>}
+        {full && <p className="muted">A list holds up to {MAX_STATIONS} stations.</p>}
       </section>
 
       <section className="stack" aria-label="Reward">
@@ -276,6 +284,7 @@ function ListPage({ identity, fuel, list, mapStations, routeStations, walletConn
                   device. Rewards are paid from your connected wallet when the app is open: drivers with a record are paid at once, and you are
                   asked about the rest.
                 </p>
+                {beforeOn && <p>{beforeOn}</p>}
                 {!walletConnected && <p>You have no wallet connected yet. Connect one under Payment, or you will be asked to pay each reward by hand.</p>}
                 <div className="actions">
                   <button type="button" className="button" onClick={turnOn}>Turn it on</button>

@@ -390,6 +390,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   // Prices reload after a report is sent, so show the newest copy of the open station.
   const refreshed = (station: StationView) =>
     nearby.find((s) => s.id === station.id) ?? (Array.isArray(bountyStations) ? bountyStations.find((s) => s.id === station.id) : undefined) ?? station;
+  /** For a link that opens beside the app: what to go back to, should the phone close the app meanwhile */
+  const leaveFrom = (station: StationView) => (preview ? undefined : () => leave({ station: refreshed(station), look: look.current }));
   const showBounties = bounties && !electric;
 
   // While a new route for the other kind is on its way, the old one's line stays but its stops do not fit.
@@ -567,7 +569,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onPledge={() => setOpen(held ?? { kind: 'pledge', station: open.station })}
             onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
-            onLeave={preview ? undefined : () => leave({ station: refreshed(open.station), look: look.current })}
+            onLeave={leaveFrom(open.station)}
             onClose={() => setOpen(null)}
             question={held === null && mine !== null && (refreshed(open.station).truckQuestion || refreshed(open.station).truckSats !== undefined) && (
               <TruckQuestion
@@ -618,7 +620,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <PledgeForm fuel={fuel} forTrucks={open.forTrucks ?? false} onSubmit={(terms) => pledge(open.station, terms)} onClose={() => showStation(open.station)} />
+            <PledgeForm fuel={fuel} forTrucks={open.forTrucks ?? false} pricePage={refreshed(open.station).pricePage} onLeave={leaveFrom(open.station)} onSubmit={(terms) => pledge(open.station, terms)} onClose={() => showStation(open.station)} />
           </section>
         )}
         {open?.kind === 'watch' && (
@@ -630,7 +632,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Back</button>
             </header>
-            <WatchPicker station={open.station} identity={identity} onClose={() => showStation(open.station)} />
+            <WatchPicker station={refreshed(open.station)} identity={identity} onClose={() => showStation(open.station)} />
           </section>
         )}
         {open?.kind === 'pick' && (
