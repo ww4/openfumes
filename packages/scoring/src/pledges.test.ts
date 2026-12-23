@@ -14,7 +14,7 @@ const pledge = (over: Partial<Pledge> = {}): Pledge => ({
 });
 const regular: PriceLine = { fuel: 'regular', mills: 2899, payment: 'credit' };
 const report = (over: Partial<Report> = {}): Report => ({
-  id: 'r1', pubkey: 'reporter', createdAt: T + 60, stationId: 'osm:node/1', geohash: 'dngejx', observedAt: T + 60, prices: [regular], ...over,
+  id: 'r1', pubkey: 'reporter', createdAt: T + 60, stationId: 'osm:node/1', geohash: 'dngejx', observedAt: T + 60, currency: 'USD', unit: 'gal', prices: [regular], ...over,
 });
 
 test.each<[string, Partial<Pledge>, string | null]>([

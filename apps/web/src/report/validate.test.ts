@@ -15,7 +15,7 @@ test.each([
   ['$2.899', '2.89'],
   ['abc', ''],
   ['', ''],
-])('typing %j shows %j', (typed, shown) => expect(formatPriceInput(typed)).toBe(shown));
+])('typing %j shows %j', (typed, shown) => expect(formatPriceInput(typed, 'US')).toBe(shown));
 
 test.each([
   ['2.89', { ok: true, mills: 2899 }],
@@ -24,9 +24,25 @@ test.each([
   ['0.29', { ok: false, message: LOW }],
   ['2.8', { ok: false, message: FORMAT }],
   ['', { ok: false, message: FORMAT }],
-])('%j', (text, expected) => expect(validatePriceInput(text, 3000)).toEqual(expected));
+])('%j', (text, expected) => expect(validatePriceInput(text, 3000, 'US')).toEqual(expected));
 
 test('without a reference price, the fixed limits apply', () => {
-  expect(validatePriceInput('9.98', null)).toEqual({ ok: true, mills: 9989 });
-  expect(validatePriceInput('0.99', null)).toEqual({ ok: false, message: LOW });
+  expect(validatePriceInput('9.98', null, 'US')).toEqual({ ok: true, mills: 9989 });
+  expect(validatePriceInput('0.99', null, 'US')).toEqual({ ok: false, message: LOW });
 });
+
+test.each([
+  ['1', '1'], ['15', '15'], ['159', '159'], ['1599', '159.9'], ['159.9', '159.9'], ['15999', '159.9'], ['1.599', '159.9'],
+  ['899', '89.9'], ['0.899', '89.9'], ['2', '2'], ['2059', '205.9'], ['', ''],
+])('in Canada typing %j shows %j', (typed, shown) => expect(formatPriceInput(typed, 'CA')).toBe(shown));
+
+const DIGITS = 'Enter every digit on the sign, like 159.9.';
+test.each([
+  ['159.9', { ok: true, mills: 1599 }],
+  ['160.0', { ok: true, mills: 1600 }],
+  ['89.9', { ok: true, mills: 899 }],
+  ['159', { ok: false, message: DIGITS }],
+  ['', { ok: false, message: DIGITS }],
+  ['350.1', { ok: false, message: HIGH }],
+  ['49.9', { ok: false, message: LOW }],
+])('in Canada %j', (text, expected) => expect(validatePriceInput(text, null, 'CA')).toEqual(expected));

@@ -1,4 +1,4 @@
-import { UNNAMED, type Fuel } from '@openfumes/protocol';
+import { COUNTRIES, countryOf, UNNAMED, type Country, type Fuel } from '@openfumes/protocol';
 import type { ChargerView, PriceView, RouteStation, StationView } from '@openfumes/scorer/views';
 import { bestCost, shortChargePrice, shortCost, strongest } from '../charge/price.js';
 import { formatPrice } from '../format.js';
@@ -28,9 +28,32 @@ export interface Mark {
 
 const NO_PRICE = '- - -';
 
+/**
+ * The marks of stations. Where labels collide, the cheapest goes first. Amounts in different units cannot be compared, so
+ * with stations from two countries, each goes by its place among the prices of its own.
+ */
+export function stationMarks(stations: readonly (StationView | RouteStation)[], fuel: Fuel): Mark[] {
+  const marks = stations.map((s) => stationMark(s, fuel));
+  const amounts = new Map<Country, Set<number>>();
+  for (const s of stations) {
+    const own = amounts.get(countryOf(s)) ?? new Set();
+    const price = bestPrice(s, fuel);
+    if (price) own.add(price.mills);
+    amounts.set(countryOf(s), own);
+  }
+  if (amounts.size < 2) return marks;
+  const ranked = new Map([...amounts].map(([country, all]) => [country, [...all].sort((a, b) => a - b)]));
+  return marks.map((mark, i) => {
+    const price = bestPrice(stations[i]!, fuel);
+    return price ? { ...mark, order: ranked.get(countryOf(stations[i]))!.indexOf(price.mills) } : mark;
+  });
+}
+
 export function stationMark(s: StationView | RouteStation, fuel: Fuel): Mark {
   const price = bestPrice(s, fuel);
-  const text = price ? formatPrice(price.mills) : '';
+  const country = countryOf(s);
+  const text = price ? formatPrice(price.mills, country) : '';
+  const { finalNine } = COUNTRIES[country];
   const auto = s.autoSats ?? 0;
   return {
     id: s.id,
@@ -47,8 +70,8 @@ export function stationMark(s: StationView | RouteStation, fuel: Fuel): Mark {
     coin: s.verifiedSats > 0 ? 'coin-gold' : s.potSats > 0 ? 'coin-grey' : auto > 0 ? 'coin-auto' : 'no-coin',
     pot: s.verifiedSats > 0 ? ` ${s.verifiedSats.toLocaleString('en-US')}` : '',
     quietPot: s.verifiedSats === 0 && s.potSats > 0 ? ` ${s.potSats.toLocaleString('en-US')}` : s.potSats === 0 && auto > 0 ? ` ${auto.toLocaleString('en-US')}` : '',
-    price: price ? text.slice(0, -1) : NO_PRICE,
-    tenths: text.slice(-1),
+    price: !price ? NO_PRICE : finalNine ? text.slice(0, -1) : `${text}¢`,
+    tenths: finalNine ? text.slice(-1) : '',
     unconfirmed: s.unconfirmed === true,
     flag: s.unconfirmed ? '\nUnconfirmed' : '',
   };

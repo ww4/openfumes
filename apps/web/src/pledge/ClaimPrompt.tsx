@@ -1,3 +1,4 @@
+import { countryPricedIn } from '@openfumes/protocol';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { formatSats, fuelWord, unixNow } from '../format.js';
@@ -58,7 +59,7 @@ export function ClaimPrompt({ claim, outcome, retryAt = 0, walletConnected, wall
       {claim.list && <p className="muted">A reward from one of your watch lists.</p>}
       {claim.price ? (
         <p>
-          They reported {fuelWord(claim.price.fuel)} at <Price mills={claim.price.mills} /> at {claim.stationName}.{' '}
+          They reported {fuelWord(claim.price.fuel)} at <Price mills={claim.price.mills} country={countryPricedIn(claim.price) ?? 'US'} /> at {claim.stationName}.{' '}
           {claim.confirmed ? 'A second person reported the same price.' : 'Nobody else has confirmed it yet.'}
         </p>
       ) : claim.settled && (

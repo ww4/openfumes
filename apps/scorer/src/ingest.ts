@@ -1,5 +1,5 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, FACILITIES, PLEDGE_FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
+  buildClaimTemplate, buildPointsTemplate, countryOf, unitsIn, FACILITIES, PLEDGE_FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
   type ChargePoints, type Charger, type ChargerId, type Facilities, type Facility, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
@@ -205,7 +205,7 @@ export class Scorer {
       .all() as StationId[]);
     for (const id of [...this.#toRepublish]) {
       const place = ctx.stations.get(id);
-      const station = this.station(id) ?? (place && { stationId: id, geohash: stationGeohash(place.lat, place.lon), prices: [], pumps: [] });
+      const station = this.station(id) ?? (place && { stationId: id, geohash: stationGeohash(place.lat, place.lon), ...unitsIn(countryOf(place)), prices: [], pumps: [] });
       if (!station || (await this.#publishStation(station))) this.#toRepublish.delete(id);
     }
     return this.#toRepublish.size === 0;

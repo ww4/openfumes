@@ -25,13 +25,14 @@ export class StationSearch {
     }
   }
 
-  /** `agreed` are names that drivers agreed on, which count beside the station's own. */
-  find(query: string, near: [lon: number, lat: number] | null, limit: number, agreed: readonly { id: string; name: string }[] = []): Station[] {
+  /** `agreed` are names that drivers agreed on, which count beside the station's own. Only stations that `shows` allows are found. */
+  find(query: string, near: [lon: number, lat: number] | null, limit: number, agreed: readonly { id: string; name: string }[] = [], shows: (station: Station) => boolean = () => true): Station[] {
     const words = normalize(query).split(' ').filter(Boolean);
     if (words.length === 0) return [];
     const extra = new Map(agreed.map(({ id, name }) => [id, normalize(name)]));
     const found: { station: Station; rank: number }[] = [];
     for (const entry of this.#entries) {
+      if (!shows(entry.station)) continue;
       const also = extra.get(entry.station.id);
       const text = also ? `${entry.text} ${also}` : entry.text;
       if (!words.every((w) => text.includes(` ${w}`))) continue;

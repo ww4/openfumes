@@ -1,7 +1,8 @@
+import { countryOf } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { nearestStations, type NearbyStation } from '../api/nearest.js';
-import { formatMiles } from '../format.js';
+import { formatDistance } from '../format.js';
 import { currentPosition } from '../position.js';
 
 const COUNT = 10;
@@ -52,7 +53,7 @@ export function StationPicker({ onPick, onAtStation }: Props) {
         <li key={station.id}>
           <button type="button" onClick={() => onPick(station)}>
             <span>{station.name}</span>
-            <span className="muted">{formatMiles(awayM)}</span>
+            <span className="muted">{formatDistance(awayM, countryOf(station))}</span>
           </button>
         </li>
       ))}

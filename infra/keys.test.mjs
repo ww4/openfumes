@@ -11,7 +11,7 @@ function setup(reports = []) {
   const dir = mkdtempSync(join(tmpdir(), 'keys-'));
   const files = { approvedFile: join(dir, 'approved.txt'), logFile: join(dir, 'keys.jsonl'), requestsFile: join(dir, 'access.jsonl'), invitesFile: join(dir, 'invites.json') };
   const fetch = async (url) => {
-    assert.equal(url, 'http://scorer/v1/export/reports.ndjson');
+    assert.equal(url, 'http://scorer/v1/export/reports.ndjson?countries=all');
     return { ok: true, text: async () => reports.map((event, seq) => `${JSON.stringify({ seq, event })}\n`).join('') };
   };
   const keys = makeKeys({ ...files, appUrl: 'https://app.example/', scorerUrl: 'http://scorer', fetch });

@@ -14,3 +14,7 @@ test('works without a place, and links to the app only when the public can open 
     '⛽ Just updated the price at Marathon\n\nRegular $3.21⁹\n\n#OpenFumes #gasprices\nhttps://example.org',
   );
 });
+
+test('a Canadian price is shared in cents a litre', () => {
+  expect(shareText({ stationName: 'Example Gas', place: null, prices: [{ ...regular, mills: 1599 }], country: 'CA' }, null)).toContain('\nRegular 159.9¢/L\n');
+});

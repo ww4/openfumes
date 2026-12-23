@@ -57,7 +57,7 @@ test('the claim in the API is the event on the relay', async () => {
   await s.scorer.handleEvent(reportEvent(keys.b, { at: NOW + 60 }));
   const [claim] = await s.get(`/v1/claims?pledger=${A}`);
   expect(claim).toMatchObject({ id: s.claims()[0]!.id, pledger: A, reporter: B, sats: 500, status: 'unpaid', paidAt: null,
-    stationName: 'Station osm:node/1', price: { fuel: 'regular', payment: 'credit', mills: 2899 }, confirmed: false, confirmedByEstablished: false, reporterPoints: 30, reporterEstablished: false,
+    stationName: 'Station osm:node/1', price: { fuel: 'regular', payment: 'credit', mills: 2899, currency: 'USD', unit: 'gal' }, confirmed: false, confirmedByEstablished: false, reporterPoints: 30, reporterEstablished: false,
   });
   expect(await s.get(`/v1/claims?reporter=${B}`)).toEqual([claim]);
   expect(buildClaimTemplate(claim, claim.createdAt, 'v2').tags).toEqual(s.claims()[0]!.tags);

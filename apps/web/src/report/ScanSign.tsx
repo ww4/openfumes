@@ -1,7 +1,8 @@
+import { countryOf } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { useState } from 'react';
 import { nearestStations, type NearbyStation } from '../api/nearest.js';
-import { formatMiles } from '../format.js';
+import { formatDistance } from '../format.js';
 import { whereAt } from '../position.js';
 import type { Scanned } from '../scan/understand.js';
 import { findStation } from './findStation.js';
@@ -54,7 +55,7 @@ export function ScanSign({ onPick, scan, auto = false }: Props) {
               <li key={station.id}>
                 <button type="button" onClick={() => onPick(station, scanned, null)}>
                   <span>{station.name}</span>
-                  <span className="muted">{formatMiles(awayM)} from the photo</span>
+                  <span className="muted">{formatDistance(awayM, countryOf(station))} from the photo</span>
                 </button>
               </li>
             ))}

@@ -107,7 +107,7 @@ export function makeKeys({ approvedFile, logFile, requestsFile, invitesFile, app
   /** The first time: every key that has sent a report is let in, since only testers could open the app until now. */
   async function seed() {
     if (existsSync(logFile)) return true;
-    const res = await fetch(`${scorerUrl}/v1/export/reports.ndjson`).catch(() => null);
+    const res = await fetch(`${scorerUrl}/v1/export/reports.ndjson?countries=all`).catch(() => null);
     if (!res?.ok) return false;
     const keys = new Set();
     for (const line of (await res.text()).split('\n')) {

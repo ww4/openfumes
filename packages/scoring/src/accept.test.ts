@@ -21,7 +21,7 @@ interface Case {
 function judge({ mills = 2899, fuel = 'regular', observedAt = T - 60, stationId = 'osm:node/1', lastAcceptedAt }: Case) {
   const line = { fuel, mills, payment: 'credit' as const };
   const report: Report = {
-    id: 'a'.repeat(64), pubkey: 'b'.repeat(64), createdAt: T, stationId, geohash: 'dngy5k', observedAt, prices: [line],
+    id: 'a'.repeat(64), pubkey: 'b'.repeat(64), createdAt: T, stationId, geohash: 'dngy5k', observedAt, currency: 'USD', unit: 'gal', prices: [line],
   };
   return judgeLine(report, line, ctx, lastAcceptedAt ?? null);
 }
@@ -52,7 +52,7 @@ test('band edges are exact for reference prices that do not multiply evenly in f
   for (let ref = 2000; ref < 6000; ref += 5) {
     const at = (mills: number) =>
       judgeLine(
-        { id: '', pubkey: '', createdAt: T, stationId: 'osm:node/1', geohash: '', observedAt: T, prices: [] },
+        { id: '', pubkey: '', createdAt: T, stationId: 'osm:node/1', geohash: '', observedAt: T, currency: 'USD', unit: 'gal', prices: [] },
         { fuel: 'regular', mills, payment: 'credit' },
         { ...ctx, reference: () => ref },
         null,

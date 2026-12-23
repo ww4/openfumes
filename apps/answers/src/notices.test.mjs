@@ -102,3 +102,8 @@ test('clearing the other key sends messages to the key that pledged again, at on
   expect(await s.notices.run()).toBe(1);
   expect(nip17.unwrapEvent(s.published[0].event, pledger.secret).content).toContain('21 sats');
 });
+
+test('a Canadian price is told in cents a litre', () => {
+  const claim = { sats: 21, stationName: 'Example Gas', price: { fuel: 'regular', mills: 1599, currency: 'CAD', unit: 'l' } };
+  expect(noticeText(claim, 'https://app.example')).toMatch(/^Someone reported regular at 159\.9¢\/L at Example Gas/);
+});

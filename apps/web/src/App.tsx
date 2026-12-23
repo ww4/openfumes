@@ -13,7 +13,7 @@ import { ChargerSheet } from './charge/ChargerSheet.js';
 import { formatAge, FUEL_NAMES, unixNow } from './format.js';
 import { hasAccount, loadIdentity, onIdentityChange, ownKeys, type Identity } from './identity/identity.js';
 import type { Bbox } from './map/MapView.js';
-import { chargerMark, stationMark } from './map/marks.js';
+import { chargerMark, stationMarks } from './map/marks.js';
 import { TruckBanner } from './map/TruckBanner.js';
 import { BountyBanner } from './map/BountyBanner.js';
 import { BountyList, byDistance } from './map/BountyList.js';
@@ -377,7 +377,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const shownStations = onRoute ? ('stations' in route ? route.stations : []) : showBounties ? (Array.isArray(bountyStations) ? bountyStations : []) : nearby;
   const shownChargers = onRoute ? ('chargers' in route ? route.chargers : []) : chargers;
   const marks = useMemo(
-    () => (electric ? shownChargers.map(chargerMark) : shownStations.map((s) => stationMark(s, fuel))),
+    () => (electric ? shownChargers.map(chargerMark) : stationMarks(shownStations, fuel)),
     [electric, shownStations, shownChargers, fuel],
   );
   const refreshedCharger = (charger: ChargerView) => shownChargers.find((c) => c.id === charger.id) ?? charger;

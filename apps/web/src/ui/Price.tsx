@@ -1,8 +1,20 @@
+import { COUNTRIES, type Country } from '@openfumes/protocol';
 import { formatPrice } from '../format.js';
 
-/** A price set the way station signs set it, with the tenths of a cent raised. Read aloud as a plain amount. */
-export function Price({ mills }: { mills: number }) {
-  const text = formatPrice(mills);
+/**
+ * A price set the way station signs set it: in the US with the tenths of a cent raised, in Canada in cents, with what it is
+ * per. Read aloud as a plain amount.
+ */
+export function Price({ mills, country }: { mills: number; country: Country }) {
+  const text = formatPrice(mills, country);
+  if (!COUNTRIES[country].finalNine) {
+    return (
+      <span className="price">
+        <span className="visually-hidden">{text} cents a litre</span>
+        <span aria-hidden="true">{text}<small>¢/L</small></span>
+      </span>
+    );
+  }
   return (
     <span className="price">
       <span className="visually-hidden">{text}</span>

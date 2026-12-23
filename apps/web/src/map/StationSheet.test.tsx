@@ -34,6 +34,18 @@ test('a price shows its age, status and payment type', () => {
   expect(screen.queryByText('No reports yet')).toBeNull();
 });
 
+test('a station in Canada shows cents a litre, also for a pump that charged something else', () => {
+  show({
+    ...base, country: 'CA', currency: 'CAD', unit: 'l', estimate: {}, clearanceIn: 174,
+    prices: [{ fuel: 'regular', payment: 'credit', mills: 1609, observedAt: NOW - 3600, status: 'reported', freshness: 'fresh', evidence: null }],
+    pumps: [{ fuel: 'regular', payment: 'credit', pumpMills: 1599, paidMills: 1609, observedAt: NOW - 3600, people: 1 }],
+  });
+  expect(screen.getAllByText('160.9 cents a litre')).toHaveLength(2);
+  expect(screen.getByText('159.9 cents a litre')).toBeTruthy();
+  expect(screen.getByText(/clearance 4\.4 m/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain('$');
+});
+
 test('an expired price is not shown as a price', () => {
   show({ ...base, prices: [{ fuel: 'regular', payment: 'credit', mills: 2111, observedAt: NOW - 20 * 86400, status: 'reported', freshness: 'expired', evidence: null }] });
   expect(screen.queryByText('$2.111')).toBeNull();

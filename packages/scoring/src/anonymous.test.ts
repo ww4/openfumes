@@ -11,7 +11,7 @@ const ctx: ScoringContext = {
 };
 let next = 0;
 const report = (pubkey: string, mills: number, at: number, over: Partial<Report> = {}): Report => ({
-  id: String(++next).padStart(64, '0'), pubkey, createdAt: at, observedAt: at, stationId: 'osm:node/1', geohash: 'zzzzzz',
+  id: String(++next).padStart(64, '0'), pubkey, createdAt: at, observedAt: at, stationId: 'osm:node/1', geohash: 'zzzzzz', currency: 'USD', unit: 'gal',
   prices: [{ fuel: 'regular', mills, payment: 'credit' }], ...over,
 });
 /** Each one is signed with a key of its own. */

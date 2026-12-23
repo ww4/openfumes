@@ -28,7 +28,7 @@ test('asks for a box that covers the whole view', async () => {
   const fetch = vi.fn(async (_url: string) => Response.json([]));
   vi.stubGlobal('fetch', fetch);
   await getStations([-89.91, 38.46, -89.75, 38.62]);
-  expect(fetch.mock.calls[0]![0]).toBe('/v1/stations?bbox=-90,38.4,-89.7,38.7');
+  expect(fetch.mock.calls[0]![0]).toBe('/v1/stations?bbox=-90,38.4,-89.7,38.7&countries=US,CA');
 });
 
 test('routes are cached by their ends and fuel', async () => {
@@ -78,4 +78,17 @@ test('the login is checked without waiting for a report, and a server that canno
   await checkLogin('https://api.example.org');
   expect(elsewhere).not.toHaveBeenCalled();
   stop();
+});
+
+test('every request for stations or prices says which countries the app can show', async () => {
+  const api = await import('./client.js');
+  const fetch = vi.fn(async (_url: string) => Response.json([]));
+  vi.stubGlobal('fetch', fetch);
+  const box = [-90, 38, -89, 39] as const;
+  await Promise.all([
+    api.getActivity(), api.getStations([...box]), api.getStations([...box], ['trucks']), api.getRoute([-90, 38], [-89, 38], 'regular'), api.getPledges({ station: 'osm:node/1' }),
+    api.getClaims({ pledger: 'a' }), api.getPastReports('a'), api.searchStations('gas', null), api.getTruckQuestions([...box]), api.getBounties(), api.getStationsById(['osm:node/1']),
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(11);
+  for (const [url] of fetch.mock.calls) expect(new URL(url, 'http://x').searchParams.get('countries')).toBe('US,CA');
 });

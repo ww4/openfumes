@@ -123,7 +123,7 @@ pnpm --filter @openfumes/scorer start
 | `GET /v1/station-facilities` | What two or more drivers agree that stations have, where OpenStreetMap does not say so |
 | `GET /v1/passes` | The keys that sign passes for anonymous reports. `POST` gets passes |
 | `GET /v1/leaderboard` | Top 50 reporters |
-| `GET /v1/export/reports.ndjson` | Every stored report, in the order it was scored |
+| `GET /v1/export/reports.ndjson` | Every stored report from the US, in the order it was scored. `countries=all` for every country |
 | `GET /v1/export/names.ndjson` | Every name report, with the number of account moves before it |
 | `GET /v1/export/facilities.ndjson` | Every report of what a station has, with the number of account moves before it |
 | `GET /v1/export/charging.ndjson` | Every accepted report of a charging price, with the number of account moves before it |

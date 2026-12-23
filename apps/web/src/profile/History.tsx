@@ -1,4 +1,4 @@
-import { FUEL_NAMES } from '@openfumes/protocol';
+import { countryPricedIn, FUEL_NAMES } from '@openfumes/protocol';
 import { THROTTLE_S, type Rejection } from '@openfumes/scoring';
 import type { ClaimView, PastReport } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
@@ -11,6 +11,7 @@ const REWARD: Record<ClaimView['status'], string> = { paid: 'Paid', unpaid: 'Wai
 
 const NOT_COUNTED: Record<Rejection, string> = {
   unknown_station: 'the station is not on our list',
+  wrong_units: 'it was not in the currency and unit used there',
   future: 'its time was in the future',
   too_old: 'it was more than a day old',
   out_of_band: 'it was far from the usual price there',
@@ -63,7 +64,7 @@ export function History({ pubkey, won, version }: { pubkey: string; won: ClaimVi
               <ul>
                 {r.prices.map((p) => (
                   <li key={`${p.fuel} ${p.payment}`}>
-                    {FUEL_NAMES[p.fuel]}{p.payment === 'cash' && ', cash'} <Price mills={p.mills} />
+                    {FUEL_NAMES[p.fuel]}{p.payment === 'cash' && ', cash'} <Price mills={p.mills} country={countryPricedIn(r) ?? 'US'} />
                     {p.rejected && <span className="muted"> Not counted, because {NOT_COUNTED[p.rejected]}.</span>}
                   </li>
                 ))}

@@ -1,4 +1,4 @@
-import { formatAge, formatDuration, formatMiles, formatPrice, formatSats } from './format.js';
+import { formatAge, formatClearance, formatDistance, formatDuration, formatMiles, formatPrice, formatSats } from './format.js';
 
 const MIN = 60, HR = 3600, NOW = 1796850000;
 test.each([
@@ -12,9 +12,9 @@ test.each([
 ])('%i seconds is %j', (age, text) => expect(formatAge(NOW - age, NOW)).toBe(text));
 
 test('US pump prices end in nine tenths, whatever was reported', () => {
-  expect(formatPrice(2899)).toBe('$2.899');
-  expect(formatPrice(3210)).toBe('$3.219');
-  expect(formatPrice(3000)).toBe('$3.009');
+  expect(formatPrice(2899, 'US')).toBe('$2.899');
+  expect(formatPrice(3210, 'US')).toBe('$3.219');
+  expect(formatPrice(3000, 'US')).toBe('$3.009');
 });
 
 test('sats', () => {
@@ -26,4 +26,10 @@ test('distances and times', () => {
   expect(formatMiles(8530)).toBe('5.3 mi');
   expect(formatMiles(85902)).toBe('53 mi');
   expect(formatDuration(3989)).toBe('1 hr 6 min');
+});
+
+test('in Canada prices are in cents, distances in kilometres and heights in metres', () => {
+  expect([formatPrice(1599, 'CA'), formatPrice(1600, 'CA'), formatPrice(899, 'CA')]).toEqual(['159.9', '160.0', '89.9']);
+  expect([formatDistance(8530, 'CA'), formatDistance(85902, 'CA'), formatDistance(8530, 'US')]).toEqual(['8.5 km', '86 km', '5.3 mi']);
+  expect([formatClearance(174, 'US'), formatClearance(174, 'CA')]).toEqual(['14′ 6″', '4.4 m']);
 });

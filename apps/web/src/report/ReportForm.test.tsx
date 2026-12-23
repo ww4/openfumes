@@ -335,3 +335,47 @@ test('when the login has ended it says so before anything is typed, and the repo
   expect(await screen.findByText('Saved. It will send once you log in again.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Log in again' })).toBeTruthy();
 });
+
+const canadian: StationView = { ...station, name: 'Example Gas', brand: null, country: 'CA', currency: 'CAD', unit: 'l', estimate: {} };
+
+test('at a Canadian station every digit is typed, and the report says where it is', async () => {
+  const { onSubmit, user } = setup(false, canadian);
+  const input = screen.getByLabelText<HTMLInputElement>('Regular, cents a litre');
+  await user.type(input, '159');
+  await user.click(send());
+  expect(screen.getByText('Enter every digit on the sign, like 159.9.')).toBeTruthy();
+  await user.type(input, '9');
+  expect(input.value).toBe('159.9');
+  await user.click(send());
+  expect(onSubmit.mock.calls[0]![0]).toMatchObject({ country: 'CA', prices: [{ fuel: 'regular', mills: 1599, payment: 'credit' }] });
+});
+
+test('a US report says nothing about a country, as before', async () => {
+  const { onSubmit, user } = setup();
+  await user.type(screen.getByLabelText('Regular'), '289');
+  await user.click(send());
+  expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty('country');
+});
+
+test('a Canadian price that is still right is filled in with one tap', async () => {
+  const { user } = setup(false, { ...canadian, prices: [{ fuel: 'regular', payment: 'credit', mills: 899, observedAt: 1796850000 - 7200, status: 'reported', freshness: 'fresh', evidence: null }] });
+  await user.click(screen.getByRole('button', { name: /Still/ }));
+  expect(screen.getByLabelText<HTMLInputElement>('Regular, cents a litre').value).toBe('89.9');
+});
+
+test('photos are not offered at a Canadian station, and one read before the station was known fills in nothing', () => {
+  setup();
+  expect(document.querySelector('input[type=file]')).toBeTruthy();
+  cleanup();
+  const scanned: Scanned = { kind: 'sign', prices: [{ fuel: 'regular', mills: 2899, payment: 'credit', sure: true }], at: null, words: [], takenAt: null };
+  render(<ReportForm station={canadian} selectedFuel="regular" canShare={false} scanned={scanned} onSubmit={vi.fn()} onClose={() => {}} now={() => 1796850000} />);
+  expect(document.querySelector('input[type=file]')).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>('Regular, cents a litre').value).toBe('');
+  expect(screen.getByText(/reads photos only for stations in the United States/)).toBeTruthy();
+});
+
+test('what is said about a fuel fits the country', () => {
+  setup(false, { ...canadian, facilities: { propane: true, taxfree_diesel: true } });
+  expect(screen.getByText(/price per litre when they fill your tank/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'The IRS rules' })).toBeNull();
+});

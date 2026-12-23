@@ -1,4 +1,4 @@
-import type { Facility, Fuel, Plug } from '@openfumes/protocol';
+import { COUNTRIES, type Facility, type Fuel, type Plug } from '@openfumes/protocol';
 import type { ActivityView, ChargerRouteView, ChargerView, ClaimView, LeaderView, LonLat, PaidRewardsView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteView, ScorerView, StationView } from '@openfumes/scorer/views';
 import { config } from '../config.js';
 import { unixNow } from '../format.js';
@@ -107,14 +107,17 @@ function widen([west, south, east, north]: Bbox): string {
   return [down(west), down(south), up(east), up(north)].join(',');
 }
 
+/** The countries whose prices this version can show. The server leaves out stations elsewhere. */
+const countries = `countries=${Object.keys(COUNTRIES).join(',')}`;
+
 /** The areas where stations have recent prices, for the map of the whole country */
 export function getActivity(): Promise<Cached<ActivityView>> {
-  return request('/v1/activity');
+  return request(`/v1/activity?${countries}`);
 }
 
 /** Stations in a box, or only those that have everything in `has`. */
 export function getStations(bbox: Bbox, has: readonly Facility[] = []): Promise<Cached<StationView[]>> {
-  return request(`/v1/stations?bbox=${widen(bbox)}${has.length > 0 ? `&has=${has.join(',')}` : ''}`);
+  return request(`/v1/stations?bbox=${widen(bbox)}&${countries}${has.length > 0 ? `&has=${has.join(',')}` : ''}`);
 }
 
 /** Which chargers a driver can use */
@@ -132,7 +135,7 @@ export function getChargerRoute(from: LonLat, to: LonLat, { plug, fast }: Charge
 }
 
 export function getRoute(from: LonLat, to: LonLat, fuel: Fuel, has: readonly Facility[] = []): Promise<Cached<RouteView>> {
-  return request('/v1/route', { from, to, fuel, ...(has.length > 0 && { has }) });
+  return request(`/v1/route?${countries}`, { from, to, fuel, ...(has.length > 0 && { has }) });
 }
 
 /** The key of this server's scorer, which a pledge has to name. */
@@ -141,11 +144,11 @@ export function getScorer(): Promise<ScorerView> {
 }
 
 export function getPledges(by: { station: string } | { pledger: string }): Promise<Cached<PledgeView[]>> {
-  return request(`/v1/pledges?${new URLSearchParams(by)}`);
+  return request(`/v1/pledges?${new URLSearchParams(by)}&${countries}`);
 }
 
 export function getClaims(by: { pledger: string } | { reporter: string }): Promise<Cached<ClaimView[]>> {
-  return request(`/v1/claims?${new URLSearchParams(by)}`);
+  return request(`/v1/claims?${new URLSearchParams(by)}&${countries}`);
 }
 
 export function getPerson(pubkey: string): Promise<Cached<PersonView>> {
@@ -163,7 +166,7 @@ export function getPledger(pubkey: string): Promise<Cached<PledgerRecord>> {
 
 /** What a person last reported, newest first. */
 export function getPastReports(pubkey: string): Promise<Cached<PastReport[]>> {
-  return request(`/v1/reporters/${pubkey}/reports`);
+  return request(`/v1/reporters/${pubkey}/reports?${countries}`);
 }
 
 export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
@@ -173,12 +176,12 @@ export function getReporter(pubkey: string): Promise<Cached<ReporterView>> {
 /** Stations whose name, brand, address or chain has every word of `q`, nearest to `near` first */
 export function searchStations(q: string, near: LonLat | null): Promise<Cached<StationView[]>> {
   const query = new URLSearchParams({ q, ...(near && { near: near.map((n) => n.toFixed(3)).join(',') }) });
-  return request(`/v1/search?${query}`, undefined, false);
+  return request(`/v1/search?${query}&${countries}`, undefined, false);
 }
 
 /** Stations in a box that may be truck stops and still need a driver to say whether semis can fill up, most likely first */
 export function getTruckQuestions(bbox: Bbox): Promise<Cached<StationView[]>> {
-  return request(`/v1/truck-questions?bbox=${widen(bbox)}`);
+  return request(`/v1/truck-questions?bbox=${widen(bbox)}&${countries}`);
 }
 
 /** Rewards that were paid: how many, how much, and the last few. */
@@ -188,10 +191,10 @@ export function getPaidRewards(): Promise<Cached<PaidRewardsView>> {
 
 /** Every station with sats waiting, wherever it is, verified sats first. */
 export function getBounties(): Promise<Cached<StationView[]>> {
-  return request('/v1/bounties');
+  return request(`/v1/bounties?${countries}`);
 }
 
 /** The stations with these ids, in the same order, leaving out those the server does not know */
 export function getStationsById(ids: string[]): Promise<Cached<StationView[]>> {
-  return request('/v1/stations/by-id', { ids });
+  return request(`/v1/stations/by-id?${countries}`, { ids });
 }

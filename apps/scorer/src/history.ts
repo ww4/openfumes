@@ -25,10 +25,10 @@ export function pastReports(db: Db, names: Names): (pubkey: string) => PastRepor
     for (const { id, json } of reports.all(pubkey, SHOWN) as Row[]) {
       const parsed = parseReport(JSON.parse(json) as Event);
       if (!parsed.ok) continue; // only reports that passed are stored
-      const { stationId, observedAt, prices } = parsed.value;
+      const { stationId, observedAt, prices, currency, unit } = parsed.value;
       const results = lines.all(id) as Line[];
       found.push({
-        id, observedAt, place: names.station(stationId) ?? UNNAMED, points: points.get(id, pubkey) as number,
+        id, observedAt, place: names.station(stationId) ?? UNNAMED, points: points.get(id, pubkey) as number, currency, unit,
         prices: prices.map(({ fuel, payment, mills }) => {
           const result = results.find((l) => l.fuel === fuel && l.payment === payment);
           return { fuel, payment, mills, rejected: result?.accepted === 0 ? (result.reason as PastReport['prices'][number]['rejected']) : null };

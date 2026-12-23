@@ -1,5 +1,6 @@
 import ngeohash from 'ngeohash';
 import type { Event, EventTemplate } from 'nostr-tools/pure';
+import { readUnits, unitsIn, unitTags, type Country } from './country.js';
 import { describePrice } from './describe.js';
 import { KIND_REPORT } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
@@ -18,11 +19,14 @@ export function buildReportTemplate(input: {
   observedAt: number;
   createdAt: number;
   prices: PriceLine[];
+  /** Where the station is, which decides the currency and unit. The United States when left out. */
+  country?: Country | undefined;
   /** When given, the event also says in words what it reports, for apps that do not know this kind */
   stationName?: string | undefined;
   /** For an anonymous report, the pass for the key that will sign it */
   pass?: Pass | undefined;
 }): EventTemplate {
+  const country = input.country ?? 'US';
   return {
     kind: KIND_REPORT,
     created_at: input.createdAt,
@@ -37,14 +41,13 @@ export function buildReportTemplate(input: {
         formatMills(p.mills),
         ...(p.payment === 'cash' ? ['cash'] : []),
       ]),
-      ['currency', 'USD'],
-      ['unit', 'gal'],
+      ...unitTags(unitsIn(country)),
       ...evidenceTags(input.prices),
       ...input.prices.flatMap((p) => (p.evidence === 'receipt' && p.pumpMills !== undefined ? [['pump', p.fuel, formatMills(p.pumpMills)]] : [])),
       ...(input.pass ? [passTag(input.pass)] : []),
       ['client', 'openfumes'],
       topicTag,
-      ...(input.stationName ? [['alt', `Fuel prices at ${input.stationName}: ${input.prices.map(describePrice).join(', ')}`]] : []),
+      ...(input.stationName ? [['alt', `Fuel prices at ${input.stationName}: ${input.prices.map((p) => describePrice(p, country)).join(', ')}`]] : []),
     ],
   };
 }
@@ -52,8 +55,7 @@ export function buildReportTemplate(input: {
 export function parseReport(event: Event): Result<Report> {
   return parseEvent(event, KIND_REPORT, () => {
     const stationId = stationOf(event);
-    if (one(event, 'currency') !== 'USD') fail('currency is not USD');
-    if (one(event, 'unit') !== 'gal') fail('unit is not gal');
+    const units = readUnits(event);
 
     const evidence = parseEvidence(event);
     const pumps = parsePumps(event);
@@ -78,6 +80,7 @@ export function parseReport(event: Event): Result<Report> {
       stationId,
       geohash: geohashTag(event),
       observedAt: integer(one(event, 'observed_at'), 'observed_at'),
+      ...units,
       prices,
       ...(pass && { pass }),
     };

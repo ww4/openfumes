@@ -14,7 +14,7 @@ const ctx: ScoringContext = {
 
 let nextId = 0;
 const report = (pubkey: string, observedAt: number, line: Partial<PriceLine> & { mills: number }, createdAt = observedAt): Report => ({
-  id: String(++nextId).padStart(64, '0'), pubkey, createdAt, observedAt, stationId: 'osm:node/1', geohash: 'zzzzzz',
+  id: String(++nextId).padStart(64, '0'), pubkey, createdAt, observedAt, stationId: 'osm:node/1', geohash: 'zzzzzz', currency: 'USD', unit: 'gal',
   prices: [{ fuel: 'regular', payment: 'credit', ...line }],
 });
 const photo = { evidence: 'photo' } as const;

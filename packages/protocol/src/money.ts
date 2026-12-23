@@ -1,4 +1,4 @@
-/** Parse a decimal dollar string into mills, or null if it is not a plain amount with up to three decimals. */
+/** Parse a decimal string of dollars, of either country, into mills, or null if it is not a plain amount with up to three decimals. */
 export function parseMills(s: string): number | null {
   const match = /^([0-9]{1,9})(?:\.([0-9]{1,3}))?$/.exec(s);
   if (!match) return null;

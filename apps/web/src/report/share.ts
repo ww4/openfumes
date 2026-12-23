@@ -1,4 +1,4 @@
-import { describePrice } from '@openfumes/protocol';
+import { countryOf, describePrice } from '@openfumes/protocol';
 import { config } from '../config.js';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { formatSats, unixNow } from '../format.js';
@@ -10,12 +10,12 @@ import { findWriteRelays } from '../relay/profile.js';
 const HASHTAGS = '#OpenFumes #gasprices';
 
 /** What a shared report looks like in a feed. */
-export function shareText({ stationName, place, prices }: Pick<ReportDraft, 'stationName' | 'place' | 'prices'>, url: string | null): string {
+export function shareText({ stationName, place, prices, country }: Pick<ReportDraft, 'stationName' | 'place' | 'prices' | 'country'>, url: string | null): string {
   const station = [stationName ?? 'a gas station', place && `(${place})`].filter(Boolean).join(' ');
   const lines = [
     `⛽ Just updated the ${prices.length === 1 ? 'price' : 'prices'} at ${station}`,
     '',
-    ...prices.map(describePrice),
+    ...prices.map((p) => describePrice(p, countryOf({ country }))),
     '',
     HASHTAGS,
   ];

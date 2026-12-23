@@ -1,10 +1,10 @@
 import { MessageTo, MessageToRefused } from './messageTo.js';
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
-import { FACILITIES, FUELS, isFacility, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
+import { COUNTRIES, countryOf, countryPricedIn, FACILITIES, FUELS, isCountry, isFacility, unitsIn, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Country, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
 import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
-import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { Db } from './db.js';
 import { pastReports } from './history.js';
 import type { Scorer } from './ingest.js';
@@ -110,6 +110,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   type Pots = ReturnType<typeof scorer.pots>;
   function view(station: Station, pots: Pots): StationView {
+    const country = countryOf(station);
     const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address, chain, pricePage } = station;
     const { facilities, suggestions: facilitySuggestions, trucksFrom } = scorer.facilities(id);
     const { name, source, suggestions, links } = scorer.naming(id);
@@ -134,7 +135,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     };
     const question = truckQuestionAt(station, facilities);
     return {
-      id, name: name ?? station.name, nameSource: source, ...(source === 'list' && station.listedAs && { nameFrom: station.listedAs.from }), nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, ...optional, prices, pumps, estimate,
+      id, name: name ?? station.name, nameSource: source, ...(source === 'list' && station.listedAs && { nameFrom: station.listedAs.from }), nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, country, ...unitsIn(country), ...optional, prices, pumps, estimate,
       potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}),
       ...(question && { truckQuestion: { sources: question.sources } }), ...(pot?.truckSats ? { truckSats: pot.truckSats } : {}),
     };
@@ -153,8 +154,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
    * The stations in a box that have everything asked for. Pumps that belong to another station are left out, so that a
    * truck stop is on the map once, unless someone has reported a price or pledged sats at exactly those.
    */
-  function stationsIn(box: Bbox, has: Facility[], pots: Pots): Station[] {
-    return index.within(box).filter((s) => (has.length === 0 || hasAll(s, has)) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)) && !notThere(s));
+  function stationsIn(box: Bbox, has: Facility[], pots: Pots, asked: Asked): Station[] {
+    return index.within(box).filter((s) => asked.shows(s) && (has.length === 0 || hasAll(s, has)) && (!s.partOf || scorer.station(s.id) !== null || pots.has(s.id)) && !notThere(s));
   }
 
   /** A truck stop known only from a chain's list, where drivers agree that semis do not fill up: there is nothing to show. */
@@ -187,17 +188,20 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: RULES_VERSION }));
 
-  // The same for everyone and slow to change, so it is worked out at most every few minutes.
-  let active: { view: ActivityView; at: number } | null = null;
-  api.get('/v1/activity', (_req, reply) => {
+  // The same for everyone who asks for the same countries and slow to change, so it is worked out at most every few minutes.
+  const activeIn = new Map<string, { view: ActivityView; at: number }>();
+  api.get('/v1/activity', (req, reply) => {
     const time = now();
+    const asked = countriesAsked(req);
+    let active = activeIn.get(asked.key);
     if (!active || time - active.at >= ACTIVITY_CACHE_S) {
       const places = [...scorer.pricedStations()].flatMap((id) => {
         const station = deps.stations.get(id);
         const newest = Math.max(0, ...(scorer.station(id)?.prices ?? []).map((p) => p.observedAt));
-        return station && station.gone === undefined && newest > 0 ? [{ lat: station.lat, lon: station.lon, newest }] : [];
+        return station && station.gone === undefined && asked.shows(station) && newest > 0 ? [{ lat: station.lat, lon: station.lon, newest }] : [];
       });
       active = { view: activity(places, time), at: time };
+      activeIn.set(asked.key, active);
     }
     return reply.header('cache-control', `public, max-age=${ACTIVITY_CACHE_S}`).send(active.view);
   });
@@ -208,7 +212,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const has = req.query.has ? req.query.has.split(',') : [];
     if (!has.every(isFacility)) return reply.code(400).send({ message: `has must be one or more of ${FACILITIES.join(', ')}` });
     const pots = scorer.pots(now());
-    const found = stationsIn(box, has, pots);
+    const found = stationsIn(box, has, pots, countriesAsked(req));
     if (found.length > MAX_STATIONS) {
       // Keep the ones with reports, then the ones nearest the middle.
       const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
@@ -227,7 +231,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const pots = scorer.pots(now());
     // Names drivers agreed on change as reports come in, so they are looked up each time.
     const agreed = scorer.confirmedNames().map(({ stationId, name }) => ({ id: stationId, name }));
-    return reply.send(search.find(q, near, MAX_SEARCH, agreed).map((s) => view(s, pots)));
+    return reply.send(search.find(q, near, MAX_SEARCH, agreed, countriesAsked(req).shows).map((s) => view(s, pots)));
   });
 
   // Stations in a box that may be truck stops and still need a driver's answer, most likely first.
@@ -235,7 +239,8 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const box = parseBbox(req.query.bbox);
     if (typeof box === 'string') return reply.code(400).send({ message: box });
     const pots = scorer.pots(now());
-    const asked = index.within(box).flatMap((s) => {
+    const { shows } = countriesAsked(req);
+    const asked = index.within(box).filter(shows).flatMap((s) => {
       const question = truckQuestionAt(s, scorer.facilities(s.id).facilities);
       return question ? [{ s, rank: question.priority + Math.min(10, (pots.get(s.id)?.truckSats ?? 0) / 100) }] : [];
     });
@@ -248,9 +253,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     { schema: { body: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', maxItems: MAX_STATIONS, items: { type: 'string', maxLength: 40 } } } } } },
     (req): StationView[] => {
       const pots = scorer.pots(now());
+      const { shows } = countriesAsked(req);
       return req.body.ids.flatMap((id) => {
         const station = isStationId(id) ? deps.stations.get(id) : undefined;
-        return station ? [view(station, pots)] : [];
+        return station && shows(station) ? [view(station, pots)] : [];
       });
     },
   );
@@ -271,12 +277,11 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       const route = await findRoute(from, to, reply);
       if (!route) return reply;
       const pots = scorer.pots(now());
-      const nearby = stationsIn(corridorBox(route.line, CORRIDOR_M), has, pots);
+      const nearby = stationsIn(corridorBox(route.line, CORRIDOR_M), has, pots, countriesAsked(req));
       const stations: RouteStation[] = stationsAlongRoute(route.line, nearby, CORRIDOR_M).map(
         ({ station, alongM, offsetM }) => ({ ...view(station, pots), alongM, offsetM, cheapest: false }),
       );
-      const cheapest = findCheapest(stations, fuel);
-      if (cheapest) cheapest.cheapest = true;
+      for (const cheapest of findCheapest(stations, fuel)) cheapest.cheapest = true;
       return { ...route, credit: deps.router.credit, stations };
     },
   );
@@ -351,7 +356,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     station: (id) => scorer.naming(id).name ?? deps.stations.get(id)?.name ?? null,
     charger: (id) => deps.chargers?.get(id)?.name ?? null,
   });
-  api.get<{ Params: { pubkey: string } }>('/v1/reporters/:pubkey/reports', pubkeyParam, (req): PastReport[] => history(req.params.pubkey));
+  api.get<{ Params: { pubkey: string } }>('/v1/reporters/:pubkey/reports', pubkeyParam, (req): PastReport[] => {
+    const asked = countriesAsked(req);
+    return history(req.params.pubkey).filter((r) => r.charge !== null || asked.includes(countryPricedIn(r)));
+  });
 
   api.get<{ Querystring: { station?: string; pledger?: string } }>('/v1/pledges', (req, reply): PledgeView[] | object => {
     const { station, pledger } = req.query;
@@ -361,9 +369,10 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     else if (pledger && !station && new RegExp(PUBKEY).test(pledger)) found = scorer.pledges.openBy(pledger, time);
     else return reply.code(400).send({ statusCode: 400, message: 'Give a station id or a pledger key' });
     const pots = scorer.pots(time);
+    const { shows } = countriesAsked(req);
     const stationOf = (id: StationId) => {
       const known = deps.stations.get(id);
-      return known ? view(known, pots) : null;
+      return known && shows(known) ? view(known, pots) : null;
     };
     return found
       .map((p) => ({ ...p, record: scorer.pledges.record(p.pubkey, time), station: stationOf(p.stationId) }))
@@ -371,12 +380,13 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   });
 
   // Every station with sats waiting, wherever it is, for people who go looking for them. Verified sats first, automatic rewards last.
-  api.get('/v1/bounties', (): StationView[] => {
+  api.get('/v1/bounties', (req): StationView[] => {
     const pots = scorer.pots(now());
+    const { shows } = countriesAsked(req);
     const found: Station[] = [];
     for (const id of pots.keys()) {
       const station = deps.stations.get(id);
-      if (station && station.gone === undefined) found.push(station);
+      if (station && station.gone === undefined && shows(station)) found.push(station);
     }
     return found
       .map((s) => view(s, pots))
@@ -411,9 +421,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       const totals = scorer.totals();
       const points = (pubkey: string) => totals.get(pubkey)?.points ?? 0;
       const nameOf = (id: StationId) => scorer.naming(id).name ?? UNNAMED;
-      return pledger
+      const claims = pledger
         ? scorer.pledges.claims('pledger', pledger, now(), points, nameOf)
         : scorer.pledges.claims('reporter', reporter!, now(), points, nameOf);
+      // What is owed is owed, whatever the app. Only a price that it would show wrong is left out.
+      const { shows } = countriesAsked(req);
+      return claims.map(({ price, ...claim }) => ({ ...claim, ...(price && shows(deps.stations.get(claim.stationId)) && { price }) }));
     },
   );
 
@@ -532,23 +545,28 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const listed = entry.stationId.startsWith('atp:') ? { name, ...(address && { address }), ...(chain && { chain: chain.chain, ...(chain.url && { url: chain.url }) }) } : {};
     return { ...entry, lat, lon, ...listed };
   }
-  api.get('/v1/station-names', () => scorer.confirmedNames().map(withPlace));
-  api.get('/v1/station-facilities', () => scorer.confirmedFacilities().map(withPlace));
-  api.get('/v1/station-overruled', () => scorer.overruled().map(withPlace));
+  const listed = <T extends { stationId: StationId }>(req: FastifyRequest, entries: T[]) => {
+    const { shows } = countriesAsked(req);
+    return entries.filter((e) => shows(deps.stations.get(e.stationId))).map(withPlace);
+  };
+  api.get('/v1/station-names', (req) => listed(req, scorer.confirmedNames()));
+  api.get('/v1/station-facilities', (req) => listed(req, scorer.confirmedFacilities()));
+  api.get('/v1/station-overruled', (req) => listed(req, scorer.overruled()));
 
-  // Together these are everything needed to replay the scoring, besides the station list.
+  // Together these are everything needed to replay the scoring, besides the station list. Reports from other countries than
+  // the US are left out unless asked for, like their stations.
   const reportPage = db.prepare('SELECT seq, json FROM reports WHERE seq > ? AND id NOT IN (SELECT id FROM blocked) AND pubkey NOT IN (SELECT id FROM blocked) ORDER BY seq LIMIT ?');
-  function* reports() {
+  function* reports(asked: Asked) {
     // In pages, because an open query would block the scorer from storing reports while a slow client downloads.
     for (let after = 0; ; ) {
       const rows = reportPage.all(after, EXPORT_PAGE) as { seq: number; json: string }[];
       if (rows.length === 0) return;
-      yield rows.map(({ seq, json }) => `{"seq":${seq},"event":${json}}\n`).join('');
+      yield rows.filter(({ json }) => asked.all || asked.includes(pricedIn(json))).map(({ seq, json }) => `{"seq":${seq},"event":${json}}\n`).join('');
       after = rows.at(-1)!.seq;
     }
   }
-  api.get('/v1/export/reports.ndjson', (_req, reply) =>
-    reply.type('application/x-ndjson').send(Readable.from(reports())),
+  api.get('/v1/export/reports.ndjson', (req, reply) =>
+    reply.type('application/x-ndjson').send(Readable.from(reports(countriesAsked(req)))),
   );
 
   const halves = db.prepare(`
@@ -592,6 +610,37 @@ function fastestFirst<T extends Charger>(chargers: T[], away: (charger: T) => nu
   return [...chargers].sort((a, b) => Number(hasPort(b, undefined, true)) - Number(hasPort(a, undefined, true)) || away(a) - away(b));
 }
 
+/** The countries that a request asks for */
+interface Asked {
+  /** The same for the same countries */
+  key: string;
+  all: boolean;
+  includes: (country: Country | null) => boolean;
+  /** Whether to send a station. One that is not known is in no other country. */
+  shows: (station: Station | undefined) => boolean;
+}
+
+/**
+ * Which countries' stations and prices to send. A client names those whose currency and unit it can show, such as
+ * `countries=US,CA`. One that names none is from before there was more than one, and would show 1.599 Canadian dollars a
+ * litre as $1.599 a gallon, so it gets the US only. `countries=all` is for copying the data without showing it.
+ */
+function countriesAsked(req: FastifyRequest): Asked {
+  const { countries } = req.query as { countries?: unknown };
+  const names = typeof countries === 'string' && countries !== '' ? countries.split(',') : ['US'];
+  const all = names.includes('all');
+  const asked = new Set(all ? (Object.keys(COUNTRIES) as Country[]) : names.filter(isCountry));
+  const includes = (country: Country | null) => country !== null && asked.has(country);
+  return { key: [...asked].sort().join(), all, includes, shows: (station) => includes(countryOf(station)) };
+}
+
+/** The country whose units a stored report is in */
+function pricedIn(json: string): Country | null {
+  const { tags } = JSON.parse(json) as Event;
+  const tag = (name: string) => tags.find((t) => t[0] === name)?.[1];
+  return countryPricedIn({ currency: tag('currency'), unit: tag('unit') });
+}
+
 /** The box, or what is wrong with it. */
 function parseBbox(text: string | undefined): Bbox | string {
   const parts = (text ?? '').split(',');
@@ -603,16 +652,18 @@ function parseBbox(text: string | undefined): Bbox | string {
   return east - west > MAX_BBOX_DEGREES || north - south > MAX_BBOX_DEGREES ? 'Zoom in' : [west, south, east, north];
 }
 
-function findCheapest(stations: RouteStation[], fuel: Fuel): RouteStation | undefined {
-  let best: { station: RouteStation; mills: number } | undefined;
+/** The cheapest station in each country. Amounts in different units cannot be compared. */
+function findCheapest(stations: RouteStation[], fuel: Fuel): RouteStation[] {
+  const cheapest = new Map<Country, { station: RouteStation; mills: number }>();
   for (const station of stations) {
+    const country = countryOf(station);
     for (const p of station.prices) {
       const recent = p.freshness === 'fresh' || p.freshness === 'aging';
       if (p.fuel !== fuel || p.payment !== 'credit' || !recent) continue;
-      if (!best || p.mills < best.mills) best = { station, mills: p.mills };
+      if (p.mills < (cheapest.get(country)?.mills ?? Infinity)) cheapest.set(country, { station, mills: p.mills });
     }
   }
-  return best?.station;
+  return [...cheapest.values()].map((best) => best.station);
 }
 
 /** A station as the public map gets it: without the keys of the drivers who suggested its name or what it has. */

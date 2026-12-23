@@ -1,4 +1,4 @@
-import type { Fuel } from '@openfumes/protocol';
+import { countryOf, type Fuel } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { formatAge, unixNow } from '../format.js';
 import { bestPrice } from '../prices.js';
@@ -32,7 +32,7 @@ export function StationRow({ station, fuel, place, badge, onSelect, onReport }: 
       </button>
       {price ? (
         <button type="button" className="row-price" onClick={() => onSelect(station)}>
-          <Price mills={price.mills} />
+          <Price mills={price.mills} country={countryOf(station)} />
           <span className="row-detail">{formatAge(price.observedAt, unixNow())}{price.payment === 'cash' && ', cash'}</span>
         </button>
       ) : (

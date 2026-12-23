@@ -1,5 +1,5 @@
 import type { RouteStation } from '@openfumes/scorer/views';
-import { stationMark } from './marks.js';
+import { stationMark, stationMarks } from './marks.js';
 
 const stop = (cheapest: boolean, freshness: 'fresh' | 'aging' | 'expired' = 'fresh'): RouteStation => ({
   id: 'osm:node/1', name: 'Corner Fuel', nameSource: 'osm', nameSuggestions: [], nameLinks: [], brand: null, lat: 38.5, lon: -89.8,
@@ -19,4 +19,21 @@ test('only the cheapest on a route stands out, and an old price still shows its 
 test('a truck stop that only a chain has is flagged under its name', () => {
   expect(stationMark({ ...stop(false), prices: [], unconfirmed: true }, 'regular')).toMatchObject({ unconfirmed: true, flag: '\nUnconfirmed' });
   expect(stationMark(stop(false), 'regular')).toMatchObject({ unconfirmed: false, flag: '' });
+});
+
+const priced = (id: number, mills: number | null, country?: 'CA') => ({
+  ...stop(false), id: `osm:node/${id}`, ...(country && { country }), prices: mills === null ? [] : [{ ...stop(false).prices[0]!, mills }],
+});
+
+test('a Canadian price is on the map in cents, with nothing raised', () => {
+  expect(stationMark(priced(1, 1599, 'CA'), 'regular')).toMatchObject({ price: '159.9¢', tenths: '' });
+  expect(stationMark(priced(1, null, 'CA'), 'regular')).toMatchObject({ price: '- - -', tenths: '' });
+  expect(stationMark(priced(1, 2989), 'regular')).toMatchObject({ price: '$2.98', tenths: '9' });
+});
+
+test('across the border, neither country goes first on the map for having smaller numbers', () => {
+  const us = [priced(1, 3099), priced(2, 2899), priced(3, null)];
+  expect(stationMarks(us, 'regular')).toEqual(us.map((s) => stationMark(s, 'regular')));
+  const marks = stationMarks([...us, priced(4, 1649, 'CA'), priced(5, 1599, 'CA'), priced(6, 1599, 'CA')], 'regular');
+  expect(marks.map((m) => m.order)).toEqual([1, 0, 1e6, 1, 0, 0]);
 });

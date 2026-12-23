@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Db } from './db.js';
-import type { Charger, ChargerId, StationId } from '@openfumes/protocol';
+import { countryOf, isCountry, type Charger, type ChargerId, type StationId } from '@openfumes/protocol';
 import { addChainStops, addPricePages, type ChainStop, type PricedStore, type Station } from '@openfumes/scoring';
 
 function readLines<T>(path: string): T[] {
@@ -11,6 +11,8 @@ function readLines<T>(path: string): T[] {
 export function loadStations(path: string): Map<StationId, Station> {
   const stations = new Map(readLines<Station>(path).map((s) => [s.id, s]));
   if (stations.size === 0) throw new Error(`${path} has no stations`);
+  // Without its currency and unit, no price there could be judged or shown.
+  for (const s of stations.values()) if (!isCountry(countryOf(s))) throw new Error(`${path}: ${s.id} is in ${s.country}, a country this version does not know`);
   return stations;
 }
 

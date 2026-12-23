@@ -1,4 +1,4 @@
-import type { Facilities, Facility, Fuel, NameEvidence, StationId } from '@openfumes/protocol';
+import type { Country, Facilities, Facility, Fuel, NameEvidence, StationId } from '@openfumes/protocol';
 
 export interface Station {
   id: StationId;
@@ -6,7 +6,12 @@ export interface Station {
   brand: string | null;
   lat: number;
   lon: number;
-  /** EIA petroleum district, such as `PADD2` */
+  /** Left out in the United States. It decides the currency and unit of every price here. */
+  country?: Country;
+  /**
+   * Whose reference prices count here. In the US an EIA petroleum district, such as `PADD2`. Another country must have names
+   * of its own, such as `CA-QC`, since a reference price is in the units of its region.
+   */
   region: string;
   /** What OpenStreetMap says the place has, counting its truck pumps and the rest of the truck stop */
   facilities?: Facilities;
@@ -68,7 +73,7 @@ export interface ScoringContext {
   scorerPubkey: string;
 }
 
-export type Rejection = 'unknown_station' | 'future' | 'too_old' | 'out_of_band' | 'throttled' | 'pass_used';
+export type Rejection = 'unknown_station' | 'wrong_units' | 'future' | 'too_old' | 'out_of_band' | 'throttled' | 'pass_used';
 export type Freshness = 'fresh' | 'aging' | 'stale' | 'expired';
 
 /** A page on a chain's own website with one store's prices */

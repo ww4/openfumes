@@ -1,4 +1,4 @@
-import { buildChargeReportTemplate, buildFacilitiesTemplate, buildReportTemplate, buildStationNameTemplate, type ChargeCost, type ChargerId, type Facilities, type NameEvidence, type PriceLine, type Speed, type StationId } from '@openfumes/protocol';
+import { buildChargeReportTemplate, buildFacilitiesTemplate, buildReportTemplate, buildStationNameTemplate, type ChargeCost, type ChargerId, type Country, type Facilities, type NameEvidence, type PriceLine, type Speed, type StationId } from '@openfumes/protocol';
 import { MAX_OBSERVED_AGE_S } from '@openfumes/scoring';
 import { get, update } from 'idb-keyval';
 import { finalizeEvent, type Event } from 'nostr-tools/pure';
@@ -13,6 +13,8 @@ export interface ReportDraft {
   lon: number;
   observedAt: number;
   prices: PriceLine[];
+  /** Where the station is, which says what the prices are in. Left out in the United States. */
+  country?: Country;
   stationName?: string;
   /** Where the station is, such as "Main Street, Springfield" */
   place?: string | null;
@@ -96,19 +98,19 @@ function toTemplate(draft: Draft, createdAt: number) {
   if ('cost' in draft) return buildChargeReportTemplate({ ...draft, createdAt });
   if ('facilities' in draft) return buildFacilitiesTemplate({ ...draft, createdAt });
   if ('name' in draft) return buildStationNameTemplate({ ...draft, createdAt });
-  const { stationId, lat, lon, observedAt, prices, stationName } = draft;
-  return buildReportTemplate({ stationId, lat, lon, observedAt, prices, stationName, createdAt });
+  const { stationId, lat, lon, observedAt, prices, country, stationName } = draft;
+  return buildReportTemplate({ stationId, lat, lon, observedAt, prices, country, stationName, createdAt });
 }
 
 /** Sign a report with a key that is used once. Without a pass it waits, and is never signed as the person instead. */
 async function sendAnonymously(draft: ReportDraft, publish: (event: Event, apart: boolean) => Promise<boolean>, now: () => number): Promise<boolean> {
   const spare = await takePass(now());
   if (!spare) return false;
-  const { stationId, lat, lon, observedAt, prices, stationName } = draft;
+  const { stationId, lat, lon, observedAt, prices, country, stationName } = draft;
   const createdAt = now();
   // To the minute. The second could be compared with something else the person did at that moment.
   const seen = Math.min(observedAt - (observedAt % 60), createdAt);
-  const event = finalizeEvent(buildReportTemplate({ stationId, lat, lon, observedAt: seen, prices, stationName, createdAt, pass: spare.pass }), spare.secretKey);
+  const event = finalizeEvent(buildReportTemplate({ stationId, lat, lon, observedAt: seen, prices, country, stationName, createdAt, pass: spare.pass }), spare.secretKey);
   const sent = await publish(event, true).catch(() => false);
   if (!sent) await giveBack(spare);
   return sent;

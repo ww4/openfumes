@@ -1,6 +1,6 @@
 import {
-  FUELS, stationGeohash,
-  type ChargeCost, type Facility, type Fuel, type Payment, type PointsAward, type PriceLine, type Report, type StationId, type StationState,
+  countryOf, FUELS, stationGeohash, unitsIn,
+  type ChargeCost, type Country, type Facility, type Fuel, type Payment, type PointsAward, type PriceLine, type Report, type StationId, type StationState,
 } from '@openfumes/protocol';
 import { Map as ImmutableMap, Set as ImmutableSet } from 'immutable';
 import { judgeLine, priceBand } from './accept.js';
@@ -28,6 +28,8 @@ export interface ScoringState {
   /** By `trackKey` and public key */
   readonly history: ImmutableMap<string, KeyHistory>;
   readonly geohashes: ImmutableMap<StationId, string>;
+  /** Where each station with a price is, which says what its prices are in */
+  readonly countries: ImmutableMap<StationId, Country>;
   /** `accepted` counts reports with at least one accepted line */
   readonly totals: ImmutableMap<string, { points: number; accepted: number }>;
   /** Keys that have moved, by the key each moved to */
@@ -58,7 +60,7 @@ const PAYMENTS: readonly Payment[] = ['credit', 'cash'];
 
 export function emptyState(): ScoringState {
   return {
-    tracks: ImmutableMap(), history: ImmutableMap(), geohashes: ImmutableMap(), totals: ImmutableMap(), movedTo: ImmutableMap(), earlier: ImmutableMap(), names: ImmutableMap(), facilities: ImmutableMap(), pumps: ImmutableMap(),
+    tracks: ImmutableMap(), history: ImmutableMap(), geohashes: ImmutableMap(), countries: ImmutableMap(), totals: ImmutableMap(), movedTo: ImmutableMap(), earlier: ImmutableMap(), names: ImmutableMap(), facilities: ImmutableMap(), pumps: ImmutableMap(),
     charging: ImmutableMap(), chargingHistory: ImmutableMap(), usedPasses: ImmutableSet(),
   };
 }
@@ -107,11 +109,12 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
     return { state, accepted: [], rejected: report.prices.map((line) => ({ line, reason: 'pass_used' })), awards: [], station: null };
   }
   const keys = keysOf(state, report.pubkey);
-  let { tracks, history, geohashes, totals, pumps } = state;
+  let { tracks, history, geohashes, countries, totals, pumps } = state;
   const accepted: PriceLine[] = [];
   const rejected: ApplyResult['rejected'] = [];
   const awards: PointsAward[] = [];
   let isChanged = false;
+  const country = countryOf(ctx.stations.get(report.stationId));
 
   for (const line of report.prices) {
     const key = trackKey(report.stationId, line.fuel, line.payment);
@@ -129,11 +132,11 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
     const before = tracks.get(key);
     const warning = pumps.get(key);
     const entry = { value: line, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter: report.pubkey, ...(anonymous && { anonymous }) };
-    const result = follow(before, entry, past?.confirmedAt ?? null, { same: sameAmount, age: freshness, person, wins: rank(entry, before, warning) });
-    tracks = tracks.set(key, withoutWrong(result.track, entry));
-    const [low, high] = priceBand(ctx.reference(ctx.stations.get(report.stationId)!.region, line.fuel, report.createdAt));
+    const result = follow(before, entry, past?.confirmedAt ?? null, { same: (a, b) => sameMills(a.mills, b.mills, country), age: freshness, person, wins: rank(entry, before, warning, country) });
+    tracks = tracks.set(key, withoutWrong(result.track, entry, country));
+    const [low, high] = priceBand(ctx.reference(ctx.stations.get(report.stationId)!.region, line.fuel, report.createdAt), country);
     // A warning says a station charges more than its pump shows. That takes someone who can be asked about it.
-    const checked = anonymous ? warning : checkPump(entry, before, result.track, warning, { person, isPlausible: (mills) => mills >= low && mills <= high });
+    const checked = anonymous ? warning : checkPump(entry, before, result.track, warning, { person, isPlausible: (mills) => mills >= low && mills <= high, country });
     pumps = checked ? pumps.set(key, checked) : pumps.delete(key);
     if (!anonymous) history = history.set(`${key} ${report.pubkey}`, {
       acceptedAt: report.createdAt,
@@ -152,7 +155,10 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
   if (accepted.length === 0) return { state: anonymous ? { ...state, usedPasses } : state, accepted, rejected, awards, station: null };
 
   const station = ctx.stations.get(report.stationId);
-  if (station) geohashes = geohashes.set(station.id, stationGeohash(station.lat, station.lon));
+  if (station) {
+    geohashes = geohashes.set(station.id, stationGeohash(station.lat, station.lon));
+    countries = countries.set(station.id, country);
+  }
 
   const add = (pubkey: string, points: number, reports: number) => {
     const t = totals.get(pubkey) ?? { points: 0, accepted: 0 };
@@ -161,7 +167,7 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
   if (!anonymous) add(report.pubkey, 0, 1);
   for (const a of awards) add(a.pubkey, a.points, 0);
 
-  const next = { ...state, tracks, history, geohashes, totals, pumps, usedPasses };
+  const next = { ...state, tracks, history, geohashes, countries, totals, pumps, usedPasses };
   return { state: next, accepted, rejected, awards, station: isChanged ? stationState(next, report.stationId) : null };
 }
 
@@ -184,7 +190,7 @@ export function stationState(state: ScoringState, id: StationId): StationState |
       return { fuel, payment, pumpMills, paidMills, observedAt, people: new Set(reporters.map((r) => currentKey(state, r))).size };
     }),
   );
-  return { stationId: id, geohash, prices, pumps };
+  return { stationId: id, geohash, ...unitsIn(state.countries.get(id) ?? 'US'), prices, pumps };
 }
 
 export function totals(state: ScoringState): Map<string, { points: number; accepted: number }> {
@@ -193,8 +199,4 @@ export function totals(state: ScoringState): Map<string, { points: number; accep
 
 function trackKey(id: StationId, fuel: Fuel, payment: Payment): string {
   return `${id} ${fuel} ${payment}`;
-}
-
-function sameAmount(a: PriceLine, b: PriceLine): boolean {
-  return sameMills(a.mills, b.mills);
 }

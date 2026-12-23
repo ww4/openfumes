@@ -1,8 +1,8 @@
-import type { Fuel } from '@openfumes/protocol';
+import { countryOf, type Fuel } from '@openfumes/protocol';
 import type { LonLat, PaidRewardsView, StationView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { getPaidRewards } from '../api/client.js';
-import { formatAge, formatMiles, formatSats, unixNow } from '../format.js';
+import { formatAge, formatDistance, formatSats, unixNow } from '../format.js';
 import { direction, distanceM } from '../position.js';
 import { StationRow } from '../ui/StationRow.js';
 
@@ -46,7 +46,7 @@ export function BountyList({ bounties, here, isDevice, fuel, onSelect, onReport 
             key={station.id}
             station={station}
             fuel={fuel}
-            place={here && awayM !== null ? `${formatMiles(awayM)} ${direction(here, [station.lon, station.lat])}` : station.address ?? ''}
+            place={here && awayM !== null ? `${formatDistance(awayM, countryOf(station))} ${direction(here, [station.lon, station.lat])}` : station.address ?? ''}
             onSelect={onSelect}
             onReport={onReport}
           />

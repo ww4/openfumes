@@ -1,13 +1,20 @@
-import type { AwardReason, ChargeCost, ChargePoints, Charger, Facilities, Facility, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
+import type { AwardReason, ChargeCost, ChargePoints, Charger, Country, Facilities, Facility, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PriceUnits, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
 import type { Freshness, PricePage, Rejection } from '@openfumes/scoring';
 
 // What the HTTP API returns. Types only, so the web app can share them.
 
 export type LonLat = [lon: number, lat: number];
 
+/**
+ * What amounts are in: `mills` are thousandths of this currency's dollar for one of this unit. The server always says so.
+ * Left out by a server from before it could be anything but US dollars per gallon.
+ */
+export type SaysUnits = Partial<PriceUnits>;
+
 /** OpenStreetMap, a chain's own store list, or two or more drivers who agree */
 export type TrucksFrom = 'osm' | 'chain' | 'drivers';
 
+/** A price at a station, in the units that the station gives */
 export interface PriceView {
   fuel: Fuel;
   payment: Payment;
@@ -36,8 +43,11 @@ export interface PassesView {
   signatures: string[];
 }
 
-export interface StationView {
+/** Its units are those of `prices`, `pumps` and `estimate`. */
+export interface StationView extends SaysUnits {
   id: StationId;
+  /** Left out like the units. A station outside the US is sent only to who asked for its country. */
+  country?: Country;
   /** `Gas station` when nobody knows better */
   name: string;
   /** Where the name is from: OpenStreetMap, a chain's store list (`chain` for a stop only a list has, `list` for a station OpenStreetMap has without a name), two or more drivers who agree, or one driver. Null when there is none. */
@@ -101,6 +111,7 @@ export interface StationView {
 export interface RouteStation extends StationView {
   alongM: number;
   offsetM: number;
+  /** The lowest recent price on the route among the stations in the same country, since other prices are in other units */
   cheapest: boolean;
 }
 
@@ -150,7 +161,7 @@ export interface ReporterView {
 }
 
 /** One report a person made, of gas prices or of what charging costs */
-export interface PastReport {
+export interface PastReport extends SaysUnits {
   id: string;
   observedAt: number;
   /** The name of the station or charger */
@@ -196,8 +207,8 @@ export type ClaimStatus = 'unpaid' | 'paid' | 'lapsed';
 /** A claim with what its pledger needs to decide whether to pay. */
 export interface ClaimView extends PublishedClaim {
   stationName: string;
-  /** The reported price that won it. Left out when an answer won it by settling a question (see `settled`). */
-  price?: { fuel: Fuel; payment: Payment; mills: number };
+  /** The reported price that won it. Left out when an answer won it by settling a question (see `settled`), and for a station in a country that was not asked for. */
+  price?: { fuel: Fuel; payment: Payment; mills: number } & SaysUnits;
   /** Whether a second person has reported the same price */
   confirmed: boolean;
   /** Whether one who did is established: had reports accepted on several days, over a week or more. False once it is paid. */

@@ -49,7 +49,7 @@ test('looks further out where there are few stations', async () => {
   vi.stubGlobal('fetch', fetch);
   show();
   await screen.findByText('Regular near you');
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/v1/stations?bbox=-89.9,38.4,-89.7,38.6', '/v1/stations?bbox=-90.2,38.1,-89.4,38.9']);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/v1/stations?bbox=-89.9,38.4,-89.7,38.6&countries=US,CA', '/v1/stations?bbox=-90.2,38.1,-89.4,38.9&countries=US,CA']);
 });
 
 test('in truck mode it asks only for truck stops', async () => {
@@ -73,4 +73,16 @@ test('with gasoline chosen it does not offer truck mode', async () => {
   show();
   await screen.findByText('Regular near you');
   expect(screen.queryByRole('button', { name: 'Show truck stops only' })).toBeNull();
+});
+
+test('prices in another country are listed after those in the nearest station\'s, never ranked against them', async () => {
+  const canadian = (n: number, lat: number, mills?: number): StationView => ({ ...station(n, lat, mills), country: 'CA', currency: 'CAD', unit: 'l', estimate: {} });
+  vi.stubGlobal('fetch', async () => Response.json([station(1, 38.6, 2899), station(2, 38.51), station(3, 38.45, 3099), canadian(4, 38.55, 1649), canadian(5, 38.56, 1599), canadian(6, 38.57)]));
+  const { user } = show();
+  expect(await screen.findByText('5.6 km north')).toBeTruthy();
+  expect(screen.queryByText(/are not compared/)).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'price');
+  expect(names()).toEqual(['Stop 1', 'Stop 3', 'Stop 5', 'Stop 4', 'Stop 2', 'Stop 6']);
+  expect(screen.getByText(/are not compared/)).toBeTruthy();
+  expect(screen.getByText('159.9 cents a litre')).toBeTruthy();
 });

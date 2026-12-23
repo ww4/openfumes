@@ -23,6 +23,8 @@ function report(pubkey: string, mills: number, observedAt: number, opts: Partial
     stationId: 'osm:node/1',
     geohash: 'zzzzzz',
     observedAt,
+    currency: 'USD',
+    unit: 'gal',
     prices: [{ fuel: 'regular', mills, payment }],
     ...rest,
   };

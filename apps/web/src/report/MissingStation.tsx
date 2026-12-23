@@ -1,7 +1,8 @@
+import { countryOf } from '@openfumes/protocol';
 import type { LonLat, StationView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { nearestStations } from '../api/nearest.js';
-import { formatMiles } from '../format.js';
+import { formatDistance } from '../format.js';
 import { currentPosition } from '../position.js';
 import { AT_STATION_M } from './StationPicker.js';
 
@@ -58,7 +59,7 @@ export function MissingStation({ trucks = false, onPick, onClose }: Props) {
             <li key={station.id}>
               <button type="button" onClick={() => onPick(station)}>
                 <span>{station.name}</span>
-                <span className="muted">{formatMiles(awayM)}</span>
+                <span className="muted">{formatDistance(awayM, countryOf(station))}</span>
               </button>
             </li>
           ))}

@@ -156,3 +156,12 @@ test('with only a To, goes there on the map instead of asking for a start', asyn
   expect(screen.queryByRole('alert')).toBeNull();
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/v1/route'))).toBe(false);
 });
+
+test('a route across the border names the cheapest in each country, with distances as on the signs there', async () => {
+  server(() => Response.json(result([stop(1, { ...priced(2899), cheapest: true }), stop(2, { ...priced(1599), cheapest: true, country: 'CA' })])));
+  await search();
+  expect(await screen.findByText('Cheapest on route in the United States')).toBeTruthy();
+  expect(screen.getByText('Cheapest on route in Canada')).toBeTruthy();
+  expect(screen.getByText('32 km along')).toBeTruthy();
+  expect(screen.getByText('10 mi along')).toBeTruthy();
+});

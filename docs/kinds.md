@@ -16,6 +16,8 @@ Every Nostr event has a kind, a number that says what it is. Nobody hands these 
 | 33668 | Events the scorer vouches for | |
 | 33669 | Watch list with a reward | |
 
+The first and 33660 say in their `currency` and `unit` tags what the prices are in. Another country needs no kind of its own: a relay is asked for an area, and the area says which country.
+
 3668, 3669 and 33661 to 33666 are kept for later. 33667 has a few events from a post scheduler.
 
 ## What was checked on 2026-12-11

@@ -39,6 +39,7 @@ test('a station without reports has estimates for every fuel', async () => {
     id: expect.any(String), name: expect.any(String), brand: null, lat: 38.5, lon: expect.any(Number),
     prices: [], pumps: [], estimate: { regular: 3000, midgrade: 3400, premium: 3800, diesel: 4000 },
     potSats: 0, verifiedSats: 0, pledgeCount: 0, nameSource: 'osm', nameSuggestions: [], nameLinks: [],
+    country: 'US', currency: 'USD', unit: 'gal',
   });
 });
 
@@ -192,11 +193,11 @@ test('a person can look back at what they reported, with what did not count', as
   const past = async (key: Uint8Array) => (await api.inject(`/v1/reporters/${getPublicKey(key)}/reports`)).json();
   expect(await past(keys.a)).toEqual([
     {
-      id: expect.any(String), observedAt: NOW, place: 'Station osm:node/2', points: 30, charge: null,
+      id: expect.any(String), observedAt: NOW, place: 'Station osm:node/2', points: 30, charge: null, currency: 'USD', unit: 'gal',
       prices: [{ fuel: 'regular', payment: 'cash', mills: 2999, rejected: null }, { fuel: 'diesel', payment: 'credit', mills: 9000, rejected: 'out_of_band' }],
     },
     // 30 for the price, and 5 when someone else confirmed it
-    { id: expect.any(String), observedAt: NOW - 7200, place: 'Station osm:node/1', points: 35, charge: null, prices: [{ fuel: 'regular', payment: 'credit', mills: 2899, rejected: null }] },
+    { id: expect.any(String), observedAt: NOW - 7200, place: 'Station osm:node/1', points: 35, charge: null, currency: 'USD', unit: 'gal', prices: [{ fuel: 'regular', payment: 'credit', mills: 2899, rejected: null }] },
   ]);
   expect(await past(keys.c)).toEqual([]);
   expect((await api.inject('/v1/reporters/npub1x/reports')).statusCode).toBe(400);

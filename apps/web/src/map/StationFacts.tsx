@@ -1,3 +1,4 @@
+import { countryOf } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { useState, type ReactNode } from 'react';
 import { formatClearance } from '../format.js';
@@ -70,7 +71,7 @@ export function StationFacts({ station, trucks = false, linked, editor }: Props)
           ) : (
             <p className="muted">Nobody has said what is here yet. Tap the pencil if you know.</p>
           )}
-          {clearanceIn !== undefined && <p>{truckPumps ? 'Truck pump' : 'Pump'} clearance {formatClearance(clearanceIn)}</p>}
+          {clearanceIn !== undefined && <p>{truckPumps ? 'Truck pump' : 'Pump'} clearance {formatClearance(clearanceIn, countryOf(station))}</p>}
           {truckPumps && (
             <p>
               The truck pumps are apart from the car pumps. <a href={directionsUrl(truckPumps.lat, truckPumps.lon, `${name} truck pumps`)}>Directions to the truck pumps</a>

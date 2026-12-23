@@ -1,11 +1,12 @@
 import type { ChargerId } from './charger.js';
 import type { Speed } from './chargeReport.js';
+import type { PriceUnits } from './country.js';
 import type { Pass } from './pass.js';
 
 /**
  * What prices are kept for. DEF, diesel exhaust fluid, is not a fuel, but trucks fill up with it at the same pumps.
  * `taxfree_diesel` is off-road diesel: dyed red and sold without road tax, for farm equipment and machines that stay off
- * public roads. `propane` is the price per gallon to fill a tank, never the price to swap one. New names follow the `fuel:*`
+ * public roads. `propane` is the price to fill a tank, per gallon or litre, never the price to swap one. New names follow the `fuel:*`
  * keys of OpenStreetMap; `def` and `unl88` came first and stay.
  */
 export const FUELS = ['regular', 'midgrade', 'premium', 'diesel', 'def', 'taxfree_diesel', 'ethanol_free', 'e85', 'unl88', 'kerosene', 'propane'] as const;
@@ -24,7 +25,7 @@ export type PriceEvidence = (typeof PRICE_EVIDENCE)[number];
 
 export interface PriceLine {
   fuel: Fuel;
-  /** Thousandths of a dollar per gallon */
+  /** Thousandths of a dollar for one gallon or litre. The report or station it belongs to says which, and which dollar. */
   mills: number;
   payment: Payment;
   /** Left out when the person typed the price */
@@ -33,7 +34,7 @@ export interface PriceLine {
   pumpMills?: number;
 }
 
-export interface Report {
+export interface Report extends PriceUnits {
   id: string;
   pubkey: string;
   createdAt: number;
@@ -86,7 +87,7 @@ export interface PumpMismatch {
   people: number;
 }
 
-export interface StationState {
+export interface StationState extends PriceUnits {
   stationId: StationId;
   geohash: string;
   prices: CurrentPrice[];

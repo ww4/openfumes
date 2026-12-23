@@ -26,7 +26,7 @@ Version one is a web app, a scorer service and a relay, covering every US gas st
 
 ### Left out of version one on purpose
 
-Each of these is designed for and has a place reserved in the event format, but no code: station owners posting their own prices, challenge windows, staking and slashing, a project-funded bounty pool, the AI operator, native apps, any legal entity, and countries other than the United States. The Later phases section says what triggers each.
+Each of these is designed for and has a place reserved in the event format, but no code: station owners posting their own prices, challenge windows, staking and slashing, a project-funded bounty pool, the AI operator, native apps, any legal entity, and stations outside the United States. The format and the rules cover Canada, but no station there is listed yet: see [Countries](#countries). The Later phases section says what triggers each.
 
 ## Event spec
 
@@ -67,8 +67,8 @@ One event per station visit, with one `price` tag per fuel grade the reporter sa
 - A truck stop that OpenStreetMap does not have, known only from a chain's store list in [All The Places](https://www.alltheplaces.xyz), is `atp:<list>:<store>` in `i`, such as `atp:loves_us:382`, with `k` = `atp`. In the API it is `atp:loves_us/382`. It is the same everywhere an event names a station.
 - `g`: required. Six-character geohash of the station's coordinates, so relays can filter by area. An event may add shorter ones, each the start of the six-character one, so that a larger area can be asked for with one filter.
 - `observed_at`: required. Unix seconds when the reporter saw the price. This can be earlier than `created_at` when a report was queued offline.
-- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `taxfree_diesel` (off-road diesel: dyed and untaxed, for machines that stay off public roads), `ethanol_free`, `e85`, `unl88` (88 octane with 15% ethanol, also sold as E15), `kerosene` or `propane` (filling a tank by the gallon, never a tank exchange). Names added later follow OpenStreetMap's `fuel:*` keys. Amount is a decimal string in dollars per gallon with up to three decimals. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
-- `currency` and `unit`: required, fixed to `USD` and `gal` in version one. Parsers reject other values.
+- `price`: one or more. Fuel is `regular`, `midgrade`, `premium`, `diesel`, `def` (diesel exhaust fluid, from the pump), `taxfree_diesel` (off-road diesel: dyed and untaxed, for machines that stay off public roads), `ethanol_free`, `e85`, `unl88` (88 octane with 15% ethanol, also sold as E15), `kerosene` or `propane` (filling a tank by the gallon or litre, never a tank exchange). Names added later follow OpenStreetMap's `fuel:*` keys. Amount is a decimal string with up to three decimals, in dollars per gallon, or for a station in Canada, in Canadian dollars per litre: `1.599` where the sign says 159.9. A fourth element `cash` marks a cash-only price; without it the price is the credit or posted price.
+- `currency` and `unit`: required, `USD` with `gal` or `CAD` with `l`. Parsers reject anything else, also `USD` with `l`. They follow from the station's country. See [Countries](#countries).
 - `alt`: optional. What the report says in words, for Nostr apps that do not know this kind. Not read by the scorer. Pledges may carry one too.
 - `t`: optional, always `openfumes`. It is how reports are found on relays that carry everything, even if another app should pick the same numbers. Names, pledges, charging prices and account moves have it too.
 - `pass`: only in an anonymous report. See [Anonymous reports](#anonymous-reports).
@@ -97,7 +97,7 @@ The scorer publishes one per station, replacing the previous one whenever the st
 }
 ```
 
-Each `price` tag is: fuel, amount, `credit` or `cash`, status (`reported` or `confirmed`), observed-at time, and the id of the report it came from. A price read from a receipt or a photo ends with `receipt`, `photo` or `sign`.
+Each `price` tag is: fuel, amount, `credit` or `cash`, status (`reported` or `confirmed`), observed-at time, and the id of the report it came from. A price read from a receipt or a photo ends with `receipt`, `photo` or `sign`. `currency` and `unit` say what every amount in the event is in, as in a report.
 
 A `["pump", "regular", "3.899", "credit", "3.099", "1796850000", "1"]` tag warns of a pump that showed the first amount and charged the second. It ends with when that was last seen and how many people have reported it. Ignore it once it is 7 days old.
 
@@ -128,7 +128,7 @@ Since v1, a report has to be sent, and not only observed, before a pledge expire
 
 Scoring is a pure function of three inputs: the reports in order, the station list, and a dated table of reference prices. The scorer processes reports in order of `created_at`, then event id. "Now" for any rule is the `created_at` of the report being processed, so a replay gives identical results.
 
-The numbers below are starting values. They live in one constants file and changing any of them means a new `rules` version.
+The numbers below are starting values. They live in one constants file and changing any of them means a new `rules` version. Adding a country's own numbers does not, as long as every result for the stations of the others stays the same. Amounts are for the US. [Countries](#countries) has those that differ in Canada.
 
 ### Ingest guard
 
@@ -141,6 +141,7 @@ Each `price` line is judged separately. A line is rejected with the first reason
 | Reason | Rule |
 | --- | --- |
 | `unknown_station` | The station id is not in the station list |
+| `wrong_units` | `currency` and `unit` are not those of the station's country |
 | `future` | `observed_at` is more than 600 seconds after `created_at` |
 | `too_old` | `observed_at` is more than 24 hours before `created_at` |
 | `out_of_band` | Amount is outside 0.5 to 1.6 times the reference price for that fuel and region; with no reference, outside $1.00 to $9.99 |
@@ -153,7 +154,7 @@ The reference price is the EIA weekly regional average in effect at `created_at`
 
 A cash price and a credit price for the same fuel are tracked separately. For each station, fuel and payment type, the current price is the accepted line with the latest `observed_at`; ties go to the later `created_at`, then the higher event id.
 
-Two amounts match when they differ by no more than $0.011. That treats 2.89 and 2.899 as the same price.
+Two amounts match when they differ by no more than $0.011. That treats 2.89 and 2.899 as the same price. In Canada it is 0.2 cents a litre.
 
 A current price is `confirmed` when two people have accepted lines that match it, observed within 24 hours of it. Anonymous reports do not count. Otherwise it is `reported`.
 
@@ -187,6 +188,28 @@ The staleness multiplier is the demand signal that later becomes bounties: 1 whe
 - **Restart.** Scoring state lives in memory and is rebuilt at startup by replaying every stored report in order.
 
 **Order of live reports.** The scorer scores live reports in the order it receives them and stores that sequence number with each one. Its own replay and the public export use the stored sequence. Someone replaying from relays alone orders by `created_at`, then event id; their result can differ only for reports made within 600 seconds of each other at the same station.
+
+## Countries
+
+A station has a country, which is the United States when the station list does not say. Everything about its prices follows from that, and nobody picks a currency or unit.
+
+| | United States | Canada |
+| --- | --- | --- |
+| `currency`, `unit` | `USD`, `gal` | `CAD`, `l` |
+| Shown as | $2.89⁹. The last 9 is not typed | 159.9¢/L. Every digit is typed |
+| Distances | Miles | Kilometres |
+| Two amounts match within | $0.011 a gallon | 0.2 cents a litre |
+| Accepted without a reference price | $1.00 to $9.99 a gallon | 50.0 to 350.0 cents a litre |
+| Reference price | EIA, for four fuels | None yet, so the fixed limits are for every fuel |
+| Reading prices from photos | Yes | No |
+
+Only stations in the United States are listed today.
+
+A cent a litre is about four cents a gallon, which is why the American tolerance is far too wide there. The Canadian limits are about a third of an ordinary price and a bit over twice one. Gas in the dearest places has been about $2.50 a litre. A price per gallon, about $6, is above them, and one with a digit missing is below.
+
+Amounts in different units are never compared. The cheapest on a route is the cheapest in each country, and a list by price has one country after the other. Comparing them needs exchange rates, which are not built.
+
+**In the API.** Each station has `country`, `currency` and `unit`, which hold for its `prices`, `pumps` and `estimate`. A price elsewhere, as in a claim or a past report, has its own `currency` and `unit`. A client names the countries whose prices it can show, such as `countries=US,CA`. Without that, it gets the United States only, because an app that does not look at the units would show C$1.599 a litre as $1.599 a gallon. This goes for every request that gives stations: on the map, along a route, by id, by name, with rewards, with pledges, and those that still need a name or an answer. It also goes for past reports, for `GET /v1/activity` and for `GET /v1/export/reports.ndjson`. Claims are always given, but without the `price` when the station's country was not asked for. `countries=all` gives everything, for copying the data. The exports of names, facilities, moves and charging prices have no fuel prices and are always whole.
 
 ## Receipts and photos
 
@@ -553,7 +576,7 @@ Each later phase gets its own plan, written when its trigger is met. None change
 | 3. Challenges and stakes | A challenge window before a claim is issued, staked reporters, slashing for disproved reports, a points threshold to win pledges | Pots are large enough that someone tries to cheat them |
 | 4. Funding and entity | An LLC, a paid bulk API with uptime terms, a project-funded bounty pool held in multisig | An organisation asks to pay for data, or pooled funds are needed |
 | 5. AI operator | An agent handling disputes, support and fraud review, with prompts, policies and replay tests in the repository, and spending limits enforced in code | The workload is more than a few hours a week |
-| Other countries | Litres, other currencies, and official price feeds where governments publish them | Someone outside the US wants to run it there |
+| Other countries | Canada first. Litres and Canadian dollars are built. See [Countries](#countries). Canadian stations, official price feeds where governments publish them, and exchange rates are not | Started at the owner's request |
 | Station names | Reports of a station's name, sent back to OpenStreetMap. Built. See below | Enough names are confirmed to make a batch worth reviewing |
 | EV charging | Charging stations and price reports from drivers are built. Pledges on chargers and prices by the time of day are not. See below | Started at the owner's request |
 | Any time | A draft NIP for the event kinds | A second client reads or writes the events |

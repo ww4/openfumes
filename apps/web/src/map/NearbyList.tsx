@@ -1,8 +1,8 @@
-import type { Fuel } from '@openfumes/protocol';
+import { countryOf, type Fuel } from '@openfumes/protocol';
 import type { LonLat, StationView } from '@openfumes/scorer/views';
 import { useEffect, useState } from 'react';
 import { nearestStations, type NearbyStation } from '../api/nearest.js';
-import { formatAge, FUEL_NAMES, formatMiles, unixNow } from '../format.js';
+import { formatAge, formatDistance, FUEL_NAMES, unixNow } from '../format.js';
 import { direction } from '../position.js';
 import { bestPrice } from '../prices.js';
 import { loadSetting, saveSetting } from '../settings.js';
@@ -68,6 +68,9 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
         <button type="button" className="truck-link" onClick={onTrucks}>Show truck stops only</button>
       )}
       {found.fromCache && <p className="notice">Showing saved prices from {formatAge(found.fetchedAt, unixNow())}.</p>}
+      {sort === 'price' && new Set(found.stations.flatMap(({ station }) => (bestPrice(station, fuel) ? [countryOf(station)] : []))).size > 1 && (
+        <p className="muted">Prices in the United States and Canada are not compared. Those in the country of the nearest station come first.</p>
+      )}
       {rows.length === 0 && <p>{trucks ? 'No truck stops found within about 25 miles.' : 'No stations within about 25 miles.'}</p>}
       <ol className="rows">
         {rows.map(({ station, awayM }) => (
@@ -75,7 +78,7 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
             key={station.id}
             station={station}
             fuel={fuel}
-            place={`${formatMiles(awayM)} ${direction(here, [station.lon, station.lat])}`}
+            place={`${formatDistance(awayM, countryOf(station))} ${direction(here, [station.lon, station.lat])}`}
             onSelect={onSelect}
             onReport={onReport}
           />
@@ -85,12 +88,18 @@ export function NearbyList({ here, isDevice, fuel, trucks, onTrucks, version, on
   );
 }
 
-/** By distance as given. By price, stations without one go last, still by distance. */
+/**
+ * By distance as given. By price, stations without one go last, still by distance. Amounts in different units cannot be
+ * compared, so the prices in the nearest station's country come first, and then those in the other.
+ */
 function sortStations(stations: NearbyStation[], sort: Sort, fuel: Fuel): NearbyStation[] {
   if (sort === 'distance') return stations;
   const mills = ({ station }: NearbyStation) => bestPrice(station, fuel)?.mills ?? Infinity;
+  const home = countryOf(stations[0]?.station);
+  const abroad = (s: NearbyStation) => Number(mills(s) !== Infinity && countryOf(s.station) !== home);
+  const unpriced = (s: NearbyStation) => Number(mills(s) === Infinity);
   return [...stations].sort((a, b) => {
     const [x, y] = [mills(a), mills(b)];
-    return x === y ? a.awayM - b.awayM : x - y;
+    return unpriced(a) - unpriced(b) || abroad(a) - abroad(b) || (x === y ? a.awayM - b.awayM : x - y);
   });
 }

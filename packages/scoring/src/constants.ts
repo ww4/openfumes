@@ -1,5 +1,8 @@
-// Every number in the scoring rules lives here. Changing one means a new RULES_VERSION.
-// Times are in seconds and prices in mills (thousandths of a dollar).
+// Every number in the scoring rules lives here. Changing one means a new RULES_VERSION. Adding a country does not, as long
+// as nothing changes for the stations of the others: every result there stays the same.
+// Times are in seconds and prices in mills (thousandths of a dollar), per gallon in the US and per litre in Canada.
+
+import type { Country } from '@openfumes/protocol';
 
 export const RULES_VERSION = 'v2';
 
@@ -8,13 +11,24 @@ export const MAX_OBSERVED_AGE_S = 86_400;
 /** Accepted range as a multiple of the regional reference price */
 export const BAND_LOW = 0.5;
 export const BAND_HIGH = 1.6;
-/** Accepted range when there is no reference price */
+/** Accepted range when there is no reference price, in the US */
 export const ABS_MIN_MILLS = 1000;
 export const ABS_MAX_MILLS = 9990;
+/**
+ * The same by country. Canada has no reference prices yet, so there these are the only limits, for every fuel: 50.0 to
+ * 350.0 cents a litre. That is about a third of an ordinary price and a bit over twice one. It leaves room for the
+ * dearest places, where gas has been about 2.50 a litre, and stops one per gallon, about 6.00, and one with a digit missing.
+ */
+export const ABS_LIMITS_MILLS: Record<Country, readonly [low: number, high: number]> = { US: [ABS_MIN_MILLS, ABS_MAX_MILLS], CA: [500, 3500] };
 export const THROTTLE_S = 1800;
 
 /** 2.89 and 2.899 are the same price */
 export const MATCH_TOLERANCE_MILLS = 11;
+/**
+ * The same by country. A cent a litre is a real difference in Canada, and signs there show every digit, so only two
+ * tenths of a cent either way is the same price.
+ */
+export const MATCH_TOLERANCE_BY_COUNTRY: Record<Country, number> = { US: MATCH_TOLERANCE_MILLS, CA: 2 };
 export const CONFIRM_WINDOW_S = 86_400;
 export const CONFIRM_REPEAT_S = 43_200;
 

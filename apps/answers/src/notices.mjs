@@ -27,10 +27,14 @@ export function forwardDelay(claimId) {
 
 const FUEL = { regular: 'regular', midgrade: 'midgrade', premium: 'premium', diesel: 'diesel', def: 'DEF', e85: 'E85', ethanol_free: 'ethanol-free' };
 
+/** The server says which currency a price is in, and gives one outside the US only when asked for that country. */
+const COUNTRIES = 'US,CA';
+const priceText = ({ mills, currency }) => (currency === 'CAD' ? `${(mills / 10).toFixed(1)}¢/L` : `$${(mills / 1000).toFixed(3)}`);
+
 /** The message for a claim. `reminder` is the second one. */
 export function noticeText(claim, appUrl, reminder = false) {
   const fuel = FUEL[claim.price?.fuel] ?? String(claim.price?.fuel ?? 'fuel').replace(/_/g, ' ');
-  const price = claim.price ? ` at $${(claim.price.mills / 1000).toFixed(3)}` : '';
+  const price = claim.price ? ` at ${priceText(claim.price)}` : '';
   const where = claim.stationName || 'a station';
   const what = claim.listMaxSats !== undefined ? `the automatic reward on your watch list (${claim.sats} sats)` : `the ${claim.sats} sats you pledged there`;
   const lead = reminder ? 'A reminder: ' : '';
@@ -94,7 +98,7 @@ export function makeClaimNotices({
       if (first !== undefined && (sent.has(`${id} reminder`) || now() - first < REMIND_AFTER_S)) continue;
       const recipient = to.get(pledger) ?? pledger;
       if (first === undefined && recipient !== pledger && now() - createdAt < forwardDelay(id)) continue;
-      if (!views.has(pledger)) views.set(pledger, await getJson(`/v1/claims?pledger=${pledger}`).catch(() => []));
+      if (!views.has(pledger)) views.set(pledger, await getJson(`/v1/claims?pledger=${pledger}&countries=${COUNTRIES}`).catch(() => []));
       const claim = views.get(pledger).find((c) => c.id === id);
       if (!claim || claim.status !== 'unpaid') continue;
       try {

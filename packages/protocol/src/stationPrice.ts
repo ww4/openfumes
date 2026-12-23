@@ -1,4 +1,5 @@
 import type { Event, EventTemplate } from 'nostr-tools/pure';
+import { readUnits, unitTags } from './country.js';
 import { KIND_STATION_PRICE, OLD_KINDS } from './kinds.js';
 import { formatMills, parseMills } from './money.js';
 import { fail, geohashTag, hex64, integer, one, parseEvent, stationTags, toStationId } from './tags.js';
@@ -17,8 +18,7 @@ export function buildStationPriceTemplate(s: StationState, createdAt: number, ru
         'price', p.fuel, formatMills(p.mills), p.payment, p.status, String(p.observedAt), p.reportId, ...(p.evidence ? [p.evidence] : []),
       ]),
       ...s.pumps.map((p) => ['pump', p.fuel, formatMills(p.pumpMills), p.payment, formatMills(p.paidMills), String(p.observedAt), String(p.people)]),
-      ['currency', 'USD'],
-      ['unit', 'gal'],
+      ...unitTags(s),
       ['rules', rules],
     ],
   };
@@ -34,7 +34,7 @@ export function parseStationPrice(event: Event): Result<StationState> {
     const prices = event.tags
       .filter((t) => t[0] === 'price')
       .map((t) => parsePriceTag(t, event.created_at));
-    return { stationId, geohash: geohashTag(event), prices, pumps: event.tags.filter((t) => t[0] === 'pump').map(parsePumpTag) };
+    return { stationId, geohash: geohashTag(event), ...readUnits(event), prices, pumps: event.tags.filter((t) => t[0] === 'pump').map(parsePumpTag) };
   });
 }
 

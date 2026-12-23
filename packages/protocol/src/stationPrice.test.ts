@@ -7,6 +7,8 @@ const id2 = 'b'.repeat(64);
 const state: StationState = {
   stationId: 'osm:way/123',
   geohash: 'dngy5k',
+  currency: 'USD',
+  unit: 'gal',
   prices: [
     { fuel: 'regular', payment: 'credit', mills: 2899, observedAt: 1796850000, createdAt: 1796850060, reportId: id1, reporter: 'c'.repeat(64), status: 'confirmed' },
     { fuel: 'diesel', payment: 'cash', mills: 3459, observedAt: 1796840000, createdAt: 1796840060, reportId: id2, reporter: 'd'.repeat(64), status: 'reported' },

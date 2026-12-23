@@ -1,11 +1,11 @@
-import { formatMills, parseMills, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
+import { COUNTRIES, countryOf, formatMills, type Country, type Facility, type Fuel, type PriceEvidence, type PriceLine } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import { priceBand, sameMills } from '@openfumes/scoring';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { findAddress } from '../api/geocode.js';
 import { signInAgain } from '../api/session.js';
 import type { Identity } from '../identity/identity.js';
-import { EXTRA_FUELS, formatAge, formatMiles, FUEL_NAMES, fuelWord } from '../format.js';
+import { EXTRA_FUELS, formatAge, formatDistance, FUEL_NAMES, fuelWord } from '../format.js';
 import type { ReportDraft } from '../outbox/outbox.js';
 import { currentPosition, distanceM } from '../position.js';
 import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
@@ -18,7 +18,7 @@ import { Price } from '../ui/Price.js';
 import { Anonymously } from './Anonymously.js';
 import { ScanPhoto } from './ScanPhoto.js';
 import { useTrail } from './useTrail.js';
-import { formatPriceInput, validatePriceInput } from './validate.js';
+import { formatPriceInput, readPriceInput, validatePriceInput } from './validate.js';
 
 /** Further than this from the pump, someone may have picked the wrong station */
 const FAR_M = 800;
@@ -74,6 +74,14 @@ const ABOUT: Partial<Record<Fuel, ReactNode>> = {
   ethanol_free: <>Ethanol-free: gasoline without ethanol, for boats, small engines and older cars.</>,
 };
 
+/** The same, where it differs by country */
+const ABOUT_IN: Partial<Record<Country, typeof ABOUT>> = {
+  CA: {
+    taxfree_diesel: <>Off-road diesel is dyed and sold without road tax, for farm equipment and machines that stay off public roads.</>,
+    propane: <>Propane: the price per litre when they fill your tank. A tank exchange has no price here.</>,
+  },
+};
+
 interface Paid extends Seen {
   fuel: Fuel;
   /** Whether something such as a discount explains a difference from the pump. Null until answered. */
@@ -81,6 +89,11 @@ interface Paid extends Seen {
 }
 
 export function ReportForm({ station, selectedFuel, trucks = false, onSells = async () => {}, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation, loginEnded = false }: Props) {
+  const country = countryOf(station);
+  const { finalNine } = COUNTRIES[country];
+  /** Photos are read as US signs, pumps and receipts show prices, so elsewhere prices are typed. */
+  const readsPhotos = country === 'US';
+  const about = { ...ABOUT, ...ABOUT_IN[country] };
   const [fields, setFields] = useState<Partial<Record<Fuel, Field>>>({});
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   /** Fuels such as DEF that this person just said the station sells */
@@ -108,15 +121,15 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const { driving } = useTrail();
   const [first, setFirst] = useState<string | null>(null);
   const id = useId();
-  useEffect(() => { if (early) setFirst(takeIn(early)); }, []);
+  useEffect(() => { if (early && readsPhotos) setFirst(takeIn(early)); }, []);
   /** Prices the driver typed over what the last photo said. The pump or sign was likely read wrong. */
   const corrected = Object.entries(filled).flatMap(([fuel, read]) => {
     const field = fields[fuel as Fuel];
-    const typed = field && !field.from && /^\d\.\d\d$/.test(field.text) ? parseMills(`${field.text}9`) : null;
+    const typed = field && !field.from ? readPriceInput(field.text, country) : null;
     return typed !== null && Math.floor(typed / 10) !== Math.floor(read / 10) ? [{ fuel: fuel as Fuel, mills: typed }] : [];
   });
   const pumpSaid = paid ? shown[paid.fuel] : undefined;
-  const differs = paid !== null && pumpSaid !== undefined && !sameMills(paid.mills, pumpSaid.mills);
+  const differs = paid !== null && pumpSaid !== undefined && !sameMills(paid.mills, pumpSaid.mills, country);
 
   useEffect(() => {
     let current = true;
@@ -135,7 +148,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const fill = (fuel: Fuel, mills: number, from: NonNullable<Field['from']>, cash = false) => {
     if (!sells(fuel)) return setUnsure({ fuel, mills, from, cash });
     if (EXTRA_FUELS.includes(fuel)) setExtras((e) => (e.includes(fuel) ? e : [...e, fuel]));
-    change(fuel, { text: formatPriceInput(formatMills(mills)), from, cash });
+    change(fuel, { text: formatPriceInput(formatMills(mills), country), from, cash });
   };
 
   /** Say that the station sells a fuel such as DEF, and ask for its price. */
@@ -160,7 +173,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const usualReading = (fuel: Fuel, mills: number, digits?: number): { mills: number; usual: boolean } => {
     if (isUsual(fuel, mills)) return { mills, usual: true };
     const known = station.estimate[fuel] ?? station.prices.find((p) => p.fuel === fuel && p.freshness !== 'expired')?.mills ?? null;
-    const [low, high] = priceBand(known);
+    const [low, high] = priceBand(known, country);
     if (mills >= low && mills <= high) return { mills, usual: false };
     const instead = likelyInstead(mills, (m) => isUsual(fuel, m), digits);
     return { mills: instead ?? mills, usual: false };
@@ -234,7 +247,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
     for (const fuel of fuelOrder(trucks)) {
       const field = fields[fuel];
       if (!field?.text.trim()) continue;
-      const check = validatePriceInput(field.text, station.estimate[fuel] ?? null);
+      const check = validatePriceInput(field.text, station.estimate[fuel] ?? null, country);
       if (!check.ok) {
         found[fuel] = check.message;
         continue;
@@ -257,7 +270,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
     try {
       if (canShare) saveSetting('share', share ? 'yes' : 'no');
       const { left, shared } = await onSubmit({
-        localId: crypto.randomUUID(), stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon,
+        localId: crypto.randomUUID(), stationId: station.id, stationName: station.name, lat: station.lat, lon: station.lon, ...(country !== 'US' && { country }),
         observedAt, prices, share: canShare && share && !anonymous, ...(anonymous && { anonymous }),
       });
       if (left === 0 && anonymous) setResult('Sent without your name. Thanks for reporting.');
@@ -299,12 +312,13 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
           {onOtherStation ? <button type="button" className="link" onClick={onOtherStation}>Choose another station</button> : 'If it is another one, cancel and choose it.'}
         </p>
       )}
-      {awayM > FAR_M && !early && <p className="warning" role="status">Is this the right station? You are {formatMiles(awayM)} away.</p>}
+      {awayM > FAR_M && !early && <p className="warning" role="status">Is this the right station? You are {formatDistance(awayM, country)} away.</p>}
       {otherStreet && <p className="warning" role="status">Is this the right station? Your receipt says {otherStreet}.</p>}
-      <ScanPhoto key={first} corrected={corrected} hint="Of the pump, your receipt, or one after the other. Photos are read on this device, and sent only if you choose to." driving={driving} first={first} onScanned={takeIn} scan={scan} />
+      {early && !readsPhotos && <p className="notice">The app reads photos only for stations in the United States. Type the prices you saw.</p>}
+      {readsPhotos && <ScanPhoto key={first} corrected={corrected} hint="Of the pump, your receipt, or one after the other. Photos are read on this device, and sent only if you choose to." driving={driving} first={first} onScanned={takeIn} scan={scan} />}
       {differs && (
         <section className="claim" aria-label="Receipt and pump differ">
-          <p>The pump showed <Price mills={pumpSaid.mills} /> for {FUEL_NAMES[paid.fuel]}, but your receipt says <Price mills={paid.mills} />. Is there a reason, such as a discount, rewards or a cash price?</p>
+          <p>The pump showed <Price mills={pumpSaid.mills} country={country} /> for {FUEL_NAMES[paid.fuel]}, but your receipt says <Price mills={paid.mills} country={country} />. Is there a reason, such as a discount, rewards or a cash price?</p>
           <div className="actions">
             <button type="button" className="button secondary" aria-pressed={paid.explained === true} onClick={() => explain(true)}>Yes</button>
             <button type="button" className="button secondary" aria-pressed={paid.explained === false} onClick={() => explain(false)}>No</button>
@@ -317,24 +331,24 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
         const field = fields[fuel] ?? { text: '', cash: false };
         const error = errors[fuel];
         const current = station.prices.find((p) => p.fuel === fuel && p.payment === (field.cash ? 'cash' : 'credit'));
-        const typed = /^\d\.\d\d$/.test(field.text) ? Number(field.text.replace('.', '')) * 10 + 9 : null;
-        const wrongPump = station.pumps.find((p) => p.fuel === fuel && typed !== null && field.from?.evidence !== 'receipt' && sameMills(typed, p.pumpMills));
+        const typed = readPriceInput(field.text, country);
+        const wrongPump = station.pumps.find((p) => p.fuel === fuel && typed !== null && field.from?.evidence !== 'receipt' && sameMills(typed, p.pumpMills, country));
         return (
           <div className="price-field" key={fuel}>
-            <label htmlFor={`${id}-${fuel}`}>{FUEL_NAMES[fuel]}</label>
-            <div className="pump-price">
-              <span aria-hidden="true">$</span>
+            <label htmlFor={`${id}-${fuel}`}>{FUEL_NAMES[fuel]}{!finalNine && <span className="visually-hidden">, cents a litre</span>}</label>
+            <div className={finalNine ? 'pump-price' : 'pump-price cents'}>
+              {finalNine && <span aria-hidden="true">$</span>}
               <input
                 id={`${id}-${fuel}`}
                 value={field.text}
-                onChange={(e) => change(fuel, { text: formatPriceInput(e.target.value) })}
+                onChange={(e) => change(fuel, { text: formatPriceInput(e.target.value, country) })}
                 inputMode="numeric"
                 autoComplete="off"
-                placeholder="-.--"
+                placeholder={finalNine ? '-.--' : '---.-'}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${id}-${fuel}-error` : undefined}
               />
-              <sup aria-hidden="true">9</sup>
+              {finalNine ? <sup aria-hidden="true">9</sup> : <span aria-hidden="true">¢/L</span>}
             </div>
             <label className="check">
               <input
@@ -346,12 +360,12 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
               Cash
             </label>
             {current && current.freshness !== 'expired' && !field.text && (
-              <button type="button" className="link hint" onClick={() => change(fuel, { text: formatPriceInput(formatMills(current.mills)) })}>
-                Still <Price mills={current.mills} /> (seen {formatAge(current.observedAt, now())})
+              <button type="button" className="link hint" onClick={() => change(fuel, { text: formatPriceInput(formatMills(current.mills), country) })}>
+                Still <Price mills={current.mills} country={country} /> (seen {formatAge(current.observedAt, now())})
               </button>
             )}
             {field.from && !field.from.sure && <p className="hint">This was hard to read. Check it.</p>}
-            {wrongPump && <p className="hint">A pump here showed this but charged <Price mills={wrongPump.paidMills} />. Check the sign.</p>}
+            {wrongPump && <p className="hint">A pump here showed this but charged <Price mills={wrongPump.paidMills} country={country} />. Check the sign.</p>}
             {error && <p className="error hint" id={`${id}-${fuel}-error`}>{error}</p>}
           </div>
         );
@@ -360,12 +374,12 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
         <section className="claim" aria-label="Is it sold here?">
           <p>This photo shows {fuelWord(unsure.fuel)}. Does this station sell it?</p>
           <div className="actions">
-            <button type="button" className="button secondary" onClick={() => { const { fuel, mills, from, cash } = unsure; setUnsure(null); markSold(fuel); change(fuel, { text: formatPriceInput(formatMills(mills)), from, cash }); }}>Yes</button>
+            <button type="button" className="button secondary" onClick={() => { const { fuel, mills, from, cash } = unsure; setUnsure(null); markSold(fuel); change(fuel, { text: formatPriceInput(formatMills(mills), country), from, cash }); }}>Yes</button>
             <button type="button" className="button secondary" onClick={() => setUnsure(null)}>No</button>
           </div>
         </section>
       )}
-      {extras.filter((fuel) => ABOUT[fuel]).map((fuel) => <p className="hint" key={fuel}>{ABOUT[fuel]}</p>)}
+      {extras.filter((fuel) => about[fuel]).map((fuel) => <p className="hint" key={fuel}>{about[fuel]}</p>)}
       {EXTRA_FUELS.some((fuel) => !extras.includes(fuel) && sells(fuel)) && (
         <div className="add-fuel">
           <span>Add fuel type</span>

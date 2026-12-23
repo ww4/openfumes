@@ -51,6 +51,8 @@ test('parses what it builds', () => {
       stationId: 'osm:node/123',
       geohash: event.tags.find((t) => t[0] === 'g')?.[1],
       observedAt: 1796850000,
+      currency: 'USD',
+      unit: 'gal',
       prices,
     },
   });

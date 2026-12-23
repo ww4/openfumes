@@ -20,7 +20,7 @@ const REPORTS: PastReport[] = [
 async function show(answers: { claims?: ClaimView[]; reports?: PastReport[] | null }) {
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
   vi.stubGlobal('fetch', async (url: string) => {
-    if (url.endsWith('/reports')) return answers.reports ? Response.json(answers.reports) : new Response(null, { status: 502 });
+    if (url.split('?')[0]!.endsWith('/reports')) return answers.reports ? Response.json(answers.reports) : new Response(null, { status: 502 });
     if (url.startsWith('/v1/claims')) return Response.json(answers.claims ?? []);
     if (url.startsWith('/v1/reporters/')) return Response.json({ points: 30, accepted: 3, days: 2 });
     if (url.startsWith('/v1/pledgers/')) return Response.json({ open: 0, paid: 0, lapsed: 0, verified: false });
@@ -53,6 +53,12 @@ test('the history shows what was reported, why something did not count, and only
   expect(await screen.findByText('Marathon')).toBeTruthy();
   expect(screen.getByText(/Not counted, because it was far from the usual price there/)).toBeTruthy();
   expect(screen.getByText('48¢/kWh')).toBeTruthy();
+});
+
+test('a Canadian price in the history is in cents a litre', async () => {
+  await show({ reports: [{ ...REPORTS[0]!, currency: 'CAD', unit: 'l', prices: [{ fuel: 'regular', payment: 'credit', mills: 1599, rejected: null }] }] });
+  await goTo('#you/history');
+  expect(await screen.findByText('159.9 cents a litre')).toBeTruthy();
 });
 
 test('the history says so when the server does not answer, instead of looking empty', async () => {

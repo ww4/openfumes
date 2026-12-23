@@ -1,4 +1,4 @@
-import { buildClaimTemplate, type Claim, type FacilityReport, isPledgeFacility, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type PledgeFacility, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
+import { buildClaimTemplate, countryOf, unitsIn, type Claim, type Country, type FacilityReport, isPledgeFacility, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type PledgeFacility, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
 import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, isForEngines, judgePledge, matchPledges, matchSettled, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
 import { getEventHash, type Event } from 'nostr-tools/pure';
 import type { BountyOffer } from './bountyLists.js';
@@ -68,6 +68,10 @@ export class PledgeBook {
     this.#db = db;
     this.#ctx = ctx;
     this.#renamed = renamed;
+  }
+
+  #countryOf(station: StationId): Country {
+    return countryOf(this.#ctx.stations.get(station));
   }
 
   has(id: string): boolean {
@@ -220,7 +224,7 @@ export class PledgeBook {
     return others.some(({ pubkey, json }) => {
       const report = parseReport(JSON.parse(json) as Event);
       const line = report.ok ? report.value.prices.find((l) => l.fuel === claim.fuel && l.payment === claim.payment) : undefined;
-      return line !== undefined && claim.mills !== null && sameMills(line.mills, claim.mills) && this.isEstablished(pubkey);
+      return line !== undefined && claim.mills !== null && sameMills(line.mills, claim.mills, this.#countryOf(claim.station_id)) && this.isEstablished(pubkey);
     });
   }
 
@@ -310,7 +314,7 @@ export class PledgeBook {
     return rows.map((row) => ({
       ...toClaim(row),
       stationName: nameOf(row.station_id),
-      ...(row.fuel !== null && row.payment !== null && row.mills !== null ? { price: { fuel: row.fuel, payment: row.payment, mills: row.mills } } : {}),
+      ...(row.fuel !== null && row.payment !== null && row.mills !== null ? { price: { fuel: row.fuel, payment: row.payment, mills: row.mills, ...unitsIn(this.#countryOf(row.station_id)) } } : {}),
       confirmed: row.confirmed === 1,
       confirmedByEstablished: row.paid_at === null && row.confirmed === 1 && this.#confirmedByEstablished(row),
       reporterPoints: points(row.reporter),

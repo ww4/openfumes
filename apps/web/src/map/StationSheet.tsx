@@ -1,3 +1,4 @@
+import { countryOf } from '@openfumes/protocol';
 import type { StationView } from '@openfumes/scorer/views';
 import type { ReactNode } from 'react';
 import { EXTRA_FUELS, formatAge, FUEL_NAMES } from '../format.js';
@@ -33,6 +34,7 @@ interface Props {
 export function StationSheet({ station, trucks = false, onReport, onPledge, onWatch, watched = false, onLeave, onClose, now, children, question, facts }: Props) {
   const prices = station.prices.filter((p) => p.freshness !== 'expired');
   const pricePage = pricePageFor(station);
+  const country = countryOf(station);
   return (
     <section className="stack" aria-label={station.name}>
       <header className="sheet-header">
@@ -49,7 +51,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
 
       {station.pumps.map((p) => (
         <p key={`${p.fuel} ${p.payment}`} className="warning">
-          Check the pump. It showed <Price mills={p.pumpMills} /> for {FUEL_NAMES[p.fuel]} but charged <Price mills={p.paidMills} />, {p.people === 1 ? 'one driver says' : `${p.people} drivers say`} ({formatAge(p.observedAt, now())}).
+          Check the pump. It showed <Price mills={p.pumpMills} country={country} /> for {FUEL_NAMES[p.fuel]} but charged <Price mills={p.paidMills} country={country} />, {p.people === 1 ? 'one driver says' : `${p.people} drivers say`} ({formatAge(p.observedAt, now())}).
         </p>
       ))}
       <PotDetails station={station} />
@@ -72,7 +74,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
             <div key={`${fuel} ${p.payment}`} className={`price-row ${p.freshness}`}>
               <dt>{FUEL_NAMES[fuel]}{p.payment === 'cash' && ', cash'}</dt>
               <dd>
-                <Price mills={p.mills} />
+                <Price mills={p.mills} country={country} />
                 <span className="age">
                   {p.status === 'confirmed' ? 'Confirmed, ' : p.evidence === 'receipt' ? 'From a receipt, ' : p.evidence === 'sign' ? 'From the sign, ' : ''}{p.anonymous && p.status !== 'confirmed' && (p.evidence === 'receipt' || p.evidence === 'sign' ? 'anonymous driver, ' : 'Anonymous driver, ')}{formatAge(p.observedAt, now())}
                 </span>

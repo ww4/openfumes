@@ -1,4 +1,4 @@
-import type { Fuel } from '@openfumes/protocol';
+import { COUNTRIES, countryOf, type Fuel } from '@openfumes/protocol';
 import type { ChargerRouteView, ChargerView, LonLat, RouteView as RouteResult, StationView } from '@openfumes/scorer/views';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, getChargerRoute, getRoute, type Cached, type ChargerFilter } from '../api/client.js';
@@ -6,7 +6,7 @@ import { findPlaces, type Place } from '../api/geocode.js';
 import { ChargerFilters } from '../charge/ChargerFilters.js';
 import { hasOf } from '../truckMode.js';
 import { ChargerRow } from '../charge/ChargerRow.js';
-import { formatAge, formatDuration, formatMiles, unixNow } from '../format.js';
+import { formatAge, formatDistance, formatDuration, formatMiles, unixNow } from '../format.js';
 import { currentPosition } from '../position.js';
 import { bestPrice } from '../prices.js';
 import { StationRow } from '../ui/StationRow.js';
@@ -116,6 +116,7 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
 
   const stations = result && 'stations' in result.data ? result.data.stations : [];
   const chargers = result && 'chargers' in result.data ? result.data : null;
+  const countries = new Set(stations.map((s) => countryOf(s)));
   const shown = reportedOnly ? stations.filter((s) => bestPrice(s, fuel)) : stations;
 
   return (
@@ -136,7 +137,7 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
       {result && (
         <>
           <p ref={answer} className="trip">
-            <strong>{formatMiles(result.data.distanceM)}</strong>, about {formatDuration(result.data.durationS)}
+            <strong>{formatDistance(result.data.distanceM, countryOf(stations[0]))}</strong>, about {formatDuration(result.data.durationS)}
           </p>
           {trucks && !charging && <p className="notice">This route is planned for cars. It does not avoid low bridges, weight limits or roads closed to trucks.</p>}
           {result.data.credit && <p className="muted">Route: {result.data.credit}</p>}
@@ -166,8 +167,8 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
                     key={s.id}
                     station={s}
                     fuel={fuel}
-                    place={`${formatMiles(s.alongM)} along`}
-                    badge={s.cheapest ? 'Cheapest on route' : undefined}
+                    place={`${formatDistance(s.alongM, countryOf(s))} along`}
+                    badge={s.cheapest ? (countries.size > 1 ? `Cheapest on route in ${COUNTRIES[countryOf(s)].name}` : 'Cheapest on route') : undefined}
                     onSelect={onSelect}
                     onReport={onReport}
                   />

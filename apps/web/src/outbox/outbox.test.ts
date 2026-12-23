@@ -89,3 +89,15 @@ test('one draft that fails does not hold up the next, and a draft added meanwhil
   expect(result.sent).toBe(1);
   expect((await pending()).map((d) => d.localId)).toEqual(['one', 'three']);
 });
+
+test('a draft goes out in the currency and unit of its station, and one from before countries in dollars per gallon', async () => {
+  const identity = await loadIdentity();
+  const units = async (over: Partial<ReportDraft>) => {
+    await enqueue(draft(over));
+    const sent: Event[] = [];
+    await flush(identity, async (e) => sent.push(e) > 0, now);
+    return [tag(sent[0]!, 'currency'), tag(sent[0]!, 'unit')];
+  };
+  expect(await units({})).toEqual(['USD', 'gal']);
+  expect(await units({ country: 'CA', prices: [{ fuel: 'regular', mills: 1599, payment: 'credit' }] })).toEqual(['CAD', 'l']);
+});

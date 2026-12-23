@@ -1,4 +1,4 @@
-import { formatMills, FUELS, type Fuel } from '@openfumes/protocol';
+import { centsWithTenth, COUNTRIES, formatMills, FUELS, type Country, type Fuel } from '@openfumes/protocol';
 import { npubEncode } from 'nostr-tools/nip19';
 
 export { FUEL_NAMES, fuelWord } from '@openfumes/protocol';
@@ -8,8 +8,12 @@ export const EXTRA_FUELS: readonly Fuel[] = FUELS.filter((f) => !['regular', 'mi
 
 const METRES_PER_MILE = 1609.344;
 
-/** US pump prices end in nine tenths of a cent, so that is shown even when a report left it out. */
-export function formatPrice(mills: number): string {
+/**
+ * A price as the signs show it, without its unit. US pump prices end in nine tenths of a cent, so that is shown even when
+ * a report left it out. In Canada it is cents, such as `159.9`.
+ */
+export function formatPrice(mills: number, country: Country): string {
+  if (!COUNTRIES[country].finalNine) return centsWithTenth(mills);
   return `$${formatMills(Math.floor(mills / 10) * 10 + 9)}`;
 }
 
@@ -37,6 +41,13 @@ export function formatMiles(metres: number): string {
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`;
 }
 
+/** A distance the way the road signs at a station give it */
+export function formatDistance(metres: number, country: Country): string {
+  if (COUNTRIES[country].distance === 'mi') return formatMiles(metres);
+  const km = metres / 1000;
+  return `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+}
+
 export function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
@@ -45,6 +56,7 @@ export function formatDuration(seconds: number): string {
 export const unixNow = () => Math.floor(Date.now() / 1000);
 
 /** A height in inches, the way signs on bridges and canopies show it. */
-export function formatClearance(inches: number): string {
+export function formatClearance(inches: number, country: Country): string {
+  if (COUNTRIES[country].distance === 'km') return `${(Math.floor(inches * 0.254) / 10).toFixed(1)} m`; // never more than it is
   return `${Math.floor(inches / 12)}′ ${inches % 12}″`;
 }
