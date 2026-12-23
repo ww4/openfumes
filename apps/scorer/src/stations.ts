@@ -30,7 +30,7 @@ export function withChainStops(stations: Map<StationId, Station>, path: string):
   return all;
 }
 
-/** Link stations to where their chain posts their prices, from `price-pages.ndjson`. Without the file, only truck stops have such links. */
+/** Link stations to where their owner posts their prices, from `price-pages.ndjson`. Without the file, only truck stops have such links. */
 export function withPricePages(stations: Map<StationId, Station>, path: string): Map<StationId, Station> {
   if (!existsSync(path)) return stations;
   const { stations: all, linked } = addPricePages(stations, readLines<PricedStore>(path));

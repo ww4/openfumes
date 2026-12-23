@@ -210,3 +210,11 @@ test("with a price from the last day, the store's page is only the small link lo
   expect(screen.queryByRole('link', { name: /See prices on/ })).toBeNull();
   expect(screen.getByRole('link', { name: 'Store page' }).getAttribute('href')).toBe(LOVES);
 });
+
+test('says when the prices are one tap further, or on a page with all stations', () => {
+  show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'details' } });
+  expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain('Tap “View Details” there.');
+  cleanup();
+  show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'all' } });
+  expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain("Love's posts the prices of all its stations on one page. Look for this one there.");
+});

@@ -11,11 +11,14 @@ export function pricePageFor({ pricePage, prices }: StationView): PricePage | nu
  * A box that opens the store's own page with its prices. All of it is the link, for thumbs. It opens beside the app, so
  * the app stays as it was, and nothing asks the chain's website for anything before the tap.
  */
-export function PricePageLink({ page: { chain, site, url }, onLeave }: { page: PricePage; onLeave?: (() => void) | undefined }) {
+export function PricePageLink({ page: { chain, site, url, kind }, onLeave }: { page: PricePage; onLeave?: (() => void) | undefined }) {
   return (
     <a className="price-page" href={url} target="_blank" rel="noopener noreferrer" onClick={onLeave}>
-      <strong>See prices on {site} <span aria-hidden="true">↗</span></strong>{' '}
-      <span>{chain} posts this station's prices on its own website.</span>{' '}
+      <strong>See prices on {site}{'\u00a0'}<span aria-hidden="true">↗</span></strong>{' '}
+      <span>
+        {kind === 'all' ? `${chain} posts the prices of all its stations on one page. Look for this one there.` : `${chain} posts this station's prices on its own website.`}
+        {kind === 'details' && ' Tap “View Details” there.'}
+      </span>{' '}
       <span className="visually-hidden">Opens in a new tab</span>
     </a>
   );

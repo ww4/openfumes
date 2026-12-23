@@ -78,6 +78,8 @@ export interface PricePage {
   /** The website's name, such as `loves.com` */
   site: string;
   url: string;
+  /** `details`: the prices are one tap further. `all`: the page has the prices of all the chain's stations. */
+  kind?: 'details' | 'all';
 }
 
 /** Where a store list from All The Places says a chain has a truck stop */

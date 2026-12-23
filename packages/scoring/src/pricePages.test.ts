@@ -43,3 +43,34 @@ test("a warehouse club's gas station gets its page by name and place", () => {
   expect(stations.get('osm:node/2')?.chain).toBeUndefined();
   expect([stations.get('osm:node/1')?.pricePage, stations.get('osm:node/3')?.pricePage]).toEqual([undefined, undefined]);
 });
+
+test('each store goes to the nearest station of its chain, and no page or station is used twice', () => {
+  const page = (n: number) => `https://www.kwiktrip.com/locator/store?id=${n}`;
+  const store = (n: number, metres: number) => ({ list: 'kwik_trip', lat: at(metres), lon: -89.8, url: page(n) });
+  const { stations, linked } = addPricePages(byId(station('osm:node/1', 0, { name: 'Kwik Star' }), station('osm:node/2', 300, { name: 'Kwik Trip' }), station('osm:node/3', 20, { name: 'Kwik Shop' })), [store(2, 260), store(1, 10)]);
+  expect(linked).toBe(2);
+  expect([stations.get('osm:node/1')?.pricePage?.url, stations.get('osm:node/2')?.pricePage?.url, stations.get('osm:node/3')?.pricePage]).toEqual([page(1), page(2), undefined]);
+});
+
+test('a page looked up by hand goes to its station, also after a mapper redrew it, and says so when it has several', () => {
+  const own = { list: 'own', chain: 'Corner Fuel', url: 'https://fuel.example/prices' };
+  const { stations } = addPricePages(byId(station('osm:way/9', 0, { was: ['osm:node/1'] }), station('osm:node/2', 500)), [{ ...own, station: 'osm:node/1' }, { ...own, station: 'osm:node/2', kind: 'all' }, { ...own, station: 'osm:node/404' }]);
+  expect(stations.get('osm:way/9')?.pricePage).toEqual({ chain: 'Corner Fuel', site: 'fuel.example', url: own.url });
+  expect(stations.get('osm:node/2')?.pricePage?.kind).toBe('all');
+});
+
+test('a chain with one page for all its stations gives it to each of them, by brand', () => {
+  const { stations } = addPricePages(byId(station('osm:node/1', 0, { brand: 'Road Ranger' }), station('osm:node/2', 500, { name: 'Fast Stop' })), []);
+  expect(stations.get('osm:node/1')?.pricePage).toMatchObject({ site: 'roadrangerusa.com', kind: 'all' });
+  expect(stations.get('osm:node/2')?.pricePage).toBeUndefined();
+});
+
+test('an address of EG America without the number at its end is one tap short of the prices', () => {
+  const url = 'https://www.cumberlandfarms.com/stores-directory/ma/town/1-main-st/';
+  expect(pricePageOf({ list: 'cumberland_farms', url })?.kind).toBe('details');
+  expect(pricePageOf({ list: 'cumberland_farms', url: `${url}000001/` })?.kind).toBeUndefined();
+});
+
+test('the website is named the way people know it', () => {
+  expect(pricePageOf({ list: 'maverik', url: 'https://locations.maverik.com/ut/town/1-main-st' })?.site).toBe('maverik.com');
+});

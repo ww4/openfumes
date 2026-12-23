@@ -10,26 +10,47 @@ and not in it.
 
 ## Which stations have one
 
-| Chain | Page | Where the address is from | Stations (December 2026) |
+7,135 stations, December 2026:
+
+| Owner | Page | Where the address is from | Stations |
 | --- | --- | --- | --- |
-| Pilot Flying J | `pilotcompany.com/locations/<store>` | `data/chain-stops.ndjson.xz` | 671 |
-| Love's | `loves.com/locations/<state>/<town>/<store>` | `data/chain-stops.ndjson.xz` | 611 |
-| TA, Petro | `ta-petro.com/location/<state>/<store>` | `data/chain-stops.ndjson.xz` | 329 |
-| Sam's Club | `samsclub.com/club/<club>-<city>-<state>/fuel-center` | `data/price-pages.ndjson.xz` | 445 |
+| Pilot Flying J | the store | `chain-stops` | 671 |
+| Love's | the store | `chain-stops` | 611 |
+| TA, Petro | the store | `chain-stops` | 329 |
+| 7-Eleven | the store | store list | 1,302 |
+| Casey's | the store | store list | 1,002 |
+| Kwik Trip, Kwik Star | the store | store list | 772 |
+| RaceTrac | the store | store list | 507 |
+| Maverik | the store | store list, and Maverik's sitemap for the address | 449 |
+| Sam's Club | the club's fuel center | store list | 445 |
+| EG America: Cumberland Farms, Turkey Hill, Kwik Shop, Loaf 'N Jug, Quik Stop, Fastrac, Certified, Sprint | the store, for most with the prices one tap further, under "View Details" | store list, or the station's website in OpenStreetMap | 861 |
+| Parker's Kitchen, Sapp Bros., 24/7 Travel Stores, GetGo, Enmarket | the store | by hand | 84 |
+| Road Ranger, FAST STOP | one page for all stations | the brand in OpenStreetMap | 86 |
+| Stations with a website of their own | theirs | by hand | 16 |
 
-Both files come from the chains' store lists in [All The Places](https://www.alltheplaces.xyz) (CC0) and are made by
-`pnpm --filter @openfumes/import-stations chain`. The scorer reads the second from `PRICE_PAGES_PATH`, by default
-`price-pages.ndjson` beside the station list. Without the file, Sam's Club has no links.
+The store lists are from [All The Places](https://www.alltheplaces.xyz) (CC0). Three files hold the addresses:
 
-A wrong link would say that one store's prices are another's, so the rule is stricter than for truck stops
+- `data/chain-stops.ndjson.xz`, the truck stops ([truck-stops.md](truck-stops.md)).
+- `data/price-pages.seed.json`, looked up by hand: `list`, `url`, and either `station` or `lat` and `lon`. A station with
+  its own website has `"list": "own"` and the owner's name as `chain`, with `"kind": "all"` when the page is for several.
+- `data/price-pages.ndjson.xz`, the stores of the other chains together with those by hand.
+  `pnpm --filter @openfumes/import-stations chain` makes it. The scorer reads it from `PRICE_PAGES_PATH`, by default
+  `price-pages.ndjson` beside the station list. Without the file, only truck stops and one-page chains have links.
+
+A wrong link would say that one store's prices are another's, so the rules are strict
 (`packages/scoring/src/pricePages.ts`):
 
-- The address has to be that of one store on the chain's own site, never a home page or a search.
-- The station has the chain's name, or it is within 100 m of the store on the list and does not have the name of another
+- The address has to look like that of one store on the chain's own site, never a home page or a search. For the few
+  owners with one page for all their stations, the box says so.
+- A truck stop has the chain's name, or it is within 100 m of the store on the list and does not have the name of another
   chain. Many TAs are a Shell or a BP on the map, after the gas they sell.
-- A Sam's Club has to have that name, within 600 m of the club.
+- Any other store goes to the nearest station within 600 m that has the chain's name. No page and no station is used twice.
 
-To stop linking to a chain, remove its line from `PRICE_SITES` in that file.
+**To add a chain**, open a few of its store pages in a browser. Only a page seen showing prices counts, not one with a
+"check gas prices" title. Then add a line to `PRICE_SITES`, and its store list to
+`tools/import-stations/src/pricedStores.ts` or its stations to `price-pages.seed.json`. Do not collect store addresses from
+a site whose terms forbid that; All The Places and OpenStreetMap have most of them. **To stop linking to a chain**, remove
+its line.
 
 ## The prices are not imported
 

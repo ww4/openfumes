@@ -1,4 +1,4 @@
-import type { ChainStop, PricedStore } from '@openfumes/scoring';
+import type { ChainStop } from '@openfumes/scoring';
 import { STATE_REGION } from './regions.js';
 
 // Which of All The Places' store lists are truck stops, and which stores on them. https://www.alltheplaces.xyz (CC0)
@@ -67,17 +67,4 @@ export function chainStops(list: List, features: readonly AtpFeature[]): ChainSt
   });
 }
 
-/** The gas stations on the list of Sam's Club, each with the club's fuel center page, which has its prices. */
-export function samsClubFuel(features: readonly AtpFeature[]): PricedStore[] {
-  return features.flatMap(({ geometry, properties: p }) => {
-    const club = /^(\d+)_fuel$/.exec(p.ref ?? '')?.[1];
-    const state = (p['addr:state'] ?? '').toLowerCase();
-    const city = (p['addr:city'] ?? '').toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (geometry?.type !== 'Point' || p.amenity !== 'fuel' || !club || !city || !STATE_REGION[state.toUpperCase()]) return [];
-    const [lon, lat] = geometry.coordinates;
-    if (lon === undefined || lat === undefined) return [];
-    return [{ list: 'sams_club', ref: club, lat: round(lat), lon: round(lon), url: `https://www.samsclub.com/club/${club}-${city}-${state}/fuel-center` }];
-  });
-}
-
-const round = (n: number) => Math.round(n * 1e6) / 1e6;
+export const round = (n: number) => Math.round(n * 1e6) / 1e6;
