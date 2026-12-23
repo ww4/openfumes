@@ -237,6 +237,29 @@ try {
     const top = read.getBoundingClientRect().top, end = field.getBoundingClientRect().bottom;
     return { x: 0, y: top - 8, width: 390, height: Math.round(end - top + 13) };`));
 
+  // With a station open, the map is a strip above it. Its buttons, the map credits and the station must not overlap on
+  // any common phone: the credits once sat on the location button there.
+  for (const [width, height] of [[360, 640], [375, 667], [412, 820]]) {
+    await screen(width, height, 2, true);
+    await go('/');
+    const overlaps = await page(`await until('the map', () => document.querySelector('canvas.maplibregl-canvas'));
+      (await button('List')).click();
+      (await until('a station', () => all('.row-main')[0])).click();
+      await until('the station', () => withText('button', 'Close'));
+      await sleep(600);
+      const box = (e) => e.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const buttons = all('.maplibregl-ctrl-top-right button');
+      const credits = all('.maplibregl-ctrl-attrib-button')[0];
+      const sheet = box(document.querySelector('.panel'));
+      return [
+        ...buttons.filter((b) => credits && hit(box(credits), box(b))).map((b) => 'the credits cover ' + b.getAttribute('aria-label')),
+        ...buttons.filter((b) => box(b).bottom > sheet.top).map((b) => b.getAttribute('aria-label') + ' is under the station'),
+        ...(credits && box(credits).bottom > sheet.top ? ['the credits are under the station'] : []),
+      ];`);
+    if (overlaps.length) throw new Error(`At ${width}x${height} with a station open: ${overlaps.join(', ')}`);
+  }
+
   await screen(1200, 630, 1, false);
   await go('/card.html');
   await settled();

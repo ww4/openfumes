@@ -1,6 +1,6 @@
 import type { ActivityCell, ActivityView, LonLat } from '@openfumes/scorer/views';
 import type { FeatureCollection } from 'geojson';
-import { Map as MapLibre, Marker, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
+import { AttributionControl, Map as MapLibre, Marker, NavigationControl, type IControl, type ExpressionSpecification, type GeoJSONSource, type LngLat, type SymbolLayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
@@ -236,7 +236,8 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
       container: container.current!,
       style: dark ? config.mapStyleDarkUrl : config.mapStyleUrl,
       ...(view.current ?? { bounds: COUNTRY }),
-      attributionControl: { compact: true, customAttribution: TRUCK_STOP_CREDIT },
+      // The credits go bottom left, away from the column of buttons on the right.
+      attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
       cooperativeGestures: cooperative,
@@ -267,6 +268,7 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
 
     // MapLibre opens the map credits at first and folds them only after the first drag. Start them folded: the i
     // button still opens them.
+    m.addControl(new AttributionControl({ compact: true, customAttribution: TRUCK_STOP_CREDIT }), 'bottom-left');
     const foldCredits = () => container.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
     m.once('idle', foldCredits);
 
