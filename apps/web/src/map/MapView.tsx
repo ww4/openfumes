@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { config } from '../config.js';
 import type { Mark } from './marks.js';
 import { Follower, locationPermission } from './follow.js';
+import type { Look } from './comeBack.js';
 import { useDark } from '../theme.js';
 import { AUTO_COIN, COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS, type CoinLook } from '../ui/coin.js';
 
@@ -17,8 +18,10 @@ interface Props {
   selectedId: string | null;
   /** Where to look first, or null for the whole country */
   start: LonLat | null;
+  /** Exactly where the map was before the app had to start again. Read once. */
+  resume?: Look | null;
   onSelect: (id: string) => void;
-  onMove: (bbox: Bbox) => void;
+  onMove: (bbox: Bbox, look: Look) => void;
   /** Truck mode: on, off, or null where it does not apply, as with chargers */
   trucks?: boolean | null;
   onTrucks?: (on: boolean) => void;
@@ -136,13 +139,13 @@ function drawCoin(name: CoinLook, size: number): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export default function MapView({ marks, line, selectedId, start, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false, mayFollow = true, locate = 0, onLocate, onPosition }: Props) {
+export default function MapView({ marks, line, selectedId, start, resume = null, onSelect, onMove, trucks = null, onTrucks, bounties = null, onBounties, focus = null, pin = null, activity = null, cooperative = false, mayFollow = true, locate = 0, onLocate, onPosition }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(null);
   const ready = useRef(false);
   const dark = useDark();
   /** Where the last map was looking, for the one that replaces it when the theme changes */
-  const view = useRef<{ center: LngLat; zoom: number } | null>(null);
+  const view = useRef<{ center: LngLat | LonLat; zoom: number } | null>(resume);
   // What the map shows and calls, readable from event handlers set up once.
   const latest = useRef({ marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity });
   latest.current = { marks, line, selectedId, onSelect, onMove, trucks, onTrucks, bounties, onBounties, activity };
@@ -354,7 +357,8 @@ export default function MapView({ marks, line, selectedId, start, onSelect, onMo
 
     const report = () => {
       const b = m.getBounds();
-      latest.current.onMove([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+      const { lng, lat } = m.getCenter();
+      latest.current.onMove([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], { center: [lng, lat], zoom: m.getZoom() });
     };
     m.on('moveend', report);
     m.on('click', (e) => {

@@ -23,6 +23,7 @@ test('reads required values and fills in defaults', () => {
     stationsPath: '../../data/stations.ndjson',
     chargersPath: '../../data/chargers.ndjson',
     chainStopsPath: '../../data/chain-stops.ndjson',
+    pricePagesPath: '../../data/price-pages.ndjson',
     truckQuestionsPath: '../../data/truck-questions.ndjson',
     blockedPath: null,
     messageToPath: null,

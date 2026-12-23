@@ -1,5 +1,5 @@
 import type { AwardReason, ChargeCost, ChargePoints, Charger, Facilities, Facility, Fuel, NameAward, Payment, Pledge, PriceEvidence, PriceStatus, PublishedClaim, PumpMismatch, Speed, StationId } from '@openfumes/protocol';
-import type { Freshness, Rejection } from '@openfumes/scoring';
+import type { Freshness, PricePage, Rejection } from '@openfumes/scoring';
 
 // What the HTTP API returns. Types only, so the web app can share them.
 
@@ -60,6 +60,11 @@ export interface StationView {
    * have the station at all yet, and only the list says it is here.
    */
   chain?: { name: string; url?: string };
+  /**
+   * The station's own page on its chain's website, which shows its prices. A link for people: the server never reads the
+   * page, and what is on it is not in `prices`.
+   */
+  pricePage?: PricePage;
   unconfirmed?: true;
   /** What single drivers say that is not confirmed, newest first. A station has it, or not, once two agree. */
   facilitySuggestions?: { facility: Facility; has: boolean; by: string }[];

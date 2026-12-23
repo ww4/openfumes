@@ -1,4 +1,4 @@
-import { chainStops, LISTS, type AtpFeature } from './chainStops.js';
+import { chainStops, LISTS, samsClubFuel, type AtpFeature } from './chainStops.js';
 
 const list = (name: string) => LISTS.find((l) => l.list === name)!;
 const feature = (properties: AtpFeature['properties'], coordinates = [-84.5, 38.2]): AtpFeature => ({
@@ -39,4 +39,11 @@ test('stores outside the states, or without a place or a number, are left out', 
   expect(chainStops(pilot, [{ ...feature({}), geometry: null }])).toEqual([]);
   expect(chainStops(pilot, [feature({ ref: null })])).toEqual([]);
   expect(chainStops(pilot, [feature({ website: 'http://insecure.example' })])[0]).not.toHaveProperty('url');
+});
+
+test("a Sam's Club gas station gets its fuel center page, and the club itself and other countries are left out", () => {
+  const club = (properties: AtpFeature['properties']) => feature({ ref: '12_fuel', 'addr:city': "St. Mary's Grove", ...properties });
+  expect(samsClubFuel([club({}), club({ ref: '12', amenity: null }), club({ 'addr:state': 'PR' })])).toEqual([
+    { list: 'sams_club', ref: '12', lat: 38.2, lon: -84.5, url: 'https://www.samsclub.com/club/12-st-marys-grove-ky/fuel-center' },
+  ]);
 });

@@ -20,6 +20,8 @@ export interface Config {
   chargersPath: string;
   /** Truck stops from the chains' own store lists. Without the file there are none. */
   chainStopsPath: string;
+  /** Stores of other chains that post their prices online. Without the file there are no links to them. */
+  pricePagesPath: string;
   /** Stations that may be truck stops, for asking drivers. Without the file there are no such questions. */
   truckQuestionsPath: string;
   /** A list of keys and events to ignore, if there is one */
@@ -62,6 +64,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     stationsPath,
     chargersPath: env.CHARGERS_PATH || join(dirname(shipped), 'chargers.ndjson'),
     chainStopsPath: env.CHAIN_STOPS_PATH || join(dirname(shipped), 'chain-stops.ndjson'),
+    pricePagesPath: env.PRICE_PAGES_PATH || join(dirname(shipped), 'price-pages.ndjson'),
     truckQuestionsPath: env.TRUCK_QUESTIONS_PATH || join(dirname(shipped), 'truck-questions.ndjson'),
     blockedPath: env.BLOCKED_PATH || null,
     messageToPath: env.MESSAGE_TO_PATH || null,

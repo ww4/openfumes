@@ -18,7 +18,7 @@ import { fetchPublicJson } from './publicHttp.js';
 import { makePublisher } from './publish.js';
 import { fetchReferences, makeReferenceLookup, saveReferences, saveSeedIfEmpty } from './reference.js';
 import { orsRouter, osrmRouter, rememberRoutes } from './router.js';
-import { loadChargers, loadStations, moveStations, renamesOf, withChainStops } from './stations.js';
+import { loadChargers, loadStations, moveStations, renamesOf, withChainStops, withPricePages } from './stations.js';
 import { loadTruckQuestions, withListedNames } from './truckQuestions.js';
 import { subscribe } from './subscribe.js';
 
@@ -32,7 +32,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const secretKey = Uint8Array.from(Buffer.from(config.scorerSecretKeyHex, 'hex'));
 const scorerPubkey = getPublicKey(secretKey);
 
-const stations = withChainStops(loadStations(config.stationsPath), config.chainStopsPath);
+const stations = withPricePages(withChainStops(loadStations(config.stationsPath), config.chainStopsPath), config.pricePagesPath);
 const chargers = loadChargers(config.chargersPath);
 const db = openDb(config.dbPath);
 saveSeedIfEmpty(db);

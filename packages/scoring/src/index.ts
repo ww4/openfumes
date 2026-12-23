@@ -1,11 +1,12 @@
 export * from './accept.js';
-export * from './chain.js';
+export { addChainStops, chainStationId, isUnnamedStation, NEAR_M, nameWords, SAME_PLACE_M, type ChainStop } from './chain.js';
 export * from './charging.js';
 export * from './constants.js';
 export * from './facilities.js';
 export * from './freshness.js';
 export * from './names.js';
 export * from './pledges.js';
+export { addPricePages, pricePageOf, type PricedStore } from './pricePages.js';
 export { isWarned, sameMills } from './pump.js';
 export * from './state.js';
 export * from './types.js';

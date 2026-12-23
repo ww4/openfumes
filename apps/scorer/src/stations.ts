@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Db } from './db.js';
 import type { Charger, ChargerId, StationId } from '@openfumes/protocol';
-import { addChainStops, type ChainStop, type Station } from '@openfumes/scoring';
+import { addChainStops, addPricePages, type ChainStop, type PricedStore, type Station } from '@openfumes/scoring';
 
 function readLines<T>(path: string): T[] {
   return readFileSync(path, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
@@ -27,6 +27,14 @@ export function withChainStops(stations: Map<StationId, Station>, path: string):
   if (!existsSync(path)) return stations;
   const { stations: all, attached, added } = addChainStops(stations, readLines<ChainStop>(path));
   console.log(`Chain store lists: ${attached} stations marked as truck stops, ${added} truck stops added that OpenStreetMap does not have`);
+  return all;
+}
+
+/** Link stations to where their chain posts their prices, from `price-pages.ndjson`. Without the file, only truck stops have such links. */
+export function withPricePages(stations: Map<StationId, Station>, path: string): Map<StationId, Station> {
+  if (!existsSync(path)) return stations;
+  const { stations: all, linked } = addPricePages(stations, readLines<PricedStore>(path));
+  console.log(`Price pages: ${linked} more stations link to their chain's own prices`);
   return all;
 }
 

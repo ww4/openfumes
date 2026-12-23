@@ -32,6 +32,8 @@ export interface Station {
    * known only from such a list.
    */
   chain?: ChainListing;
+  /** Where the station's chain posts its prices, for people to open. Never read by the server. */
+  pricePage?: PricePage;
   /**
    * For a station OpenStreetMap has no name for: the name a store list in All The Places (CC0) gives it, and whose list
    * that is, such as `Valero`. Shown until drivers agree on a name, and never sent to OpenStreetMap.
@@ -68,6 +70,15 @@ export interface ScoringContext {
 
 export type Rejection = 'unknown_station' | 'future' | 'too_old' | 'out_of_band' | 'throttled' | 'pass_used';
 export type Freshness = 'fresh' | 'aging' | 'stale' | 'expired';
+
+/** A page on a chain's own website with one store's prices */
+export interface PricePage {
+  /** Whose page it is, as people say it, such as `Love's` */
+  chain: string;
+  /** The website's name, such as `loves.com` */
+  site: string;
+  url: string;
+}
 
 /** Where a store list from All The Places says a chain has a truck stop */
 export interface ChainListing {

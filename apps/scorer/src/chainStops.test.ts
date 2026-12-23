@@ -73,3 +73,15 @@ test('a new stop that drivers say has no room for trucks leaves the map', async 
   await s.says(keys.b, NEW, { trucks: false });
   expect(await s.view(NEW)).toBeUndefined();
 });
+
+test("the page with a store's prices is a link in the station's answer, and nothing in the prices or the export", async () => {
+  const url = 'https://www.loves.com/locations/il/town/loves-travel-stop-town-9';
+  const { stations } = addChainStops(new Map([[SILENT, station(SILENT, 38.5, -89.5)]]), [{ ...stop(38.5, -89.5, '9'), url }]);
+  const db = openDb(':memory:');
+  const scorer = new Scorer({ db, ctx: context([...stations.values()]), now: () => NOW, publish: recorder().publish });
+  scorer.replay();
+  const api = buildApi({ scorer, db, stations, reference, router: noRouter, now: () => NOW });
+  const [view] = (await api.inject('/v1/stations?bbox=-90,38,-89,39')).json() as unknown[];
+  expect(view).toMatchObject({ prices: [], pricePage: { chain: "Love's", site: 'loves.com', url } });
+  expect((await api.inject('/v1/export/reports.ndjson')).body).toBe('');
+});

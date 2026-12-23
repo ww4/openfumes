@@ -5,6 +5,7 @@ import { PotDetails } from '../pledge/PotDetails.js';
 import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
 import { directionsUrl } from '../position.js';
 import { Address } from '../ui/Address.js';
+import { PricePageLink, pricePageFor } from './PricePageLink.js';
 import { StationFacts } from './StationFacts.js';
 import { NoPrice, Price } from '../ui/Price.js';
 
@@ -23,12 +24,15 @@ interface Props {
   question?: ReactNode;
   /** For correcting what the station has, or with `confirm`, confirming a truck stop from a chain's list */
   facts?: ((done: (note: string | null) => void, confirm: boolean) => ReactNode) | undefined;
+  /** The person is about to open the chain's page with prices, beside the app */
+  onLeave?: (() => void) | undefined;
   onClose: () => void;
   now: () => number;
 }
 
-export function StationSheet({ station, trucks = false, onReport, onPledge, onWatch, watched = false, onClose, now, children, question, facts }: Props) {
+export function StationSheet({ station, trucks = false, onReport, onPledge, onWatch, watched = false, onLeave, onClose, now, children, question, facts }: Props) {
   const prices = station.prices.filter((p) => p.freshness !== 'expired');
+  const pricePage = pricePageFor(station);
   return (
     <section className="stack" aria-label={station.name}>
       <header className="sheet-header">
@@ -50,6 +54,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
       ))}
       <PotDetails station={station} />
       {prices.length === 0 && <p>No reports yet</p>}
+      {pricePage && <PricePageLink page={pricePage} onLeave={onLeave} />}
       <dl className="prices">
         {fuelOrder(trucks).flatMap((fuel) => {
           const reported = prices.filter((p) => p.fuel === fuel);
@@ -84,7 +89,7 @@ export function StationSheet({ station, trucks = false, onReport, onPledge, onWa
         <a className="button secondary" href={directionsUrl(station.lat, station.lon, station.name)}>Directions</a>
       </div>
       {question}
-      <StationFacts station={station} trucks={trucks} editor={facts} />
+      <StationFacts station={station} trucks={trucks} editor={facts} linked={pricePage?.url} />
       {children}
     </section>
   );

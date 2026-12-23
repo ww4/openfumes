@@ -110,7 +110,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
 
   type Pots = ReturnType<typeof scorer.pots>;
   function view(station: Station, pots: Pots): StationView {
-    const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address, chain } = station;
+    const { id, brand, lat, lon, region, truckPumps, clearanceIn, phone, hours, address, chain, pricePage } = station;
     const { facilities, suggestions: facilitySuggestions, trucksFrom } = scorer.facilities(id);
     const { name, source, suggestions, links } = scorer.naming(id);
     const time = now();
@@ -129,7 +129,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const optional = {
       ...(Object.keys(facilities).length > 0 && { facilities }), ...(facilitySuggestions.length > 0 && { facilitySuggestions }),
       ...(phone && { phone }), ...(hours && { hours }), ...(address && { address }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }),
-      ...(trucksFrom && { trucksFrom }), ...(chain && { chain: { name: chain.chain, ...(chain.url && { url: chain.url }) } }),
+      ...(trucksFrom && { trucksFrom }), ...(chain && { chain: { name: chain.chain, ...(chain.url && { url: chain.url }) } }), ...(pricePage && { pricePage }),
       ...(id.startsWith('atp:') && trucksFrom !== 'drivers' && { unconfirmed: true as const }),
     };
     const question = truckQuestionAt(station, facilities);

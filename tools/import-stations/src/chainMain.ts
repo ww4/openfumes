@@ -2,9 +2,10 @@ import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ChainStop } from '@openfumes/scoring';
-import { chainStops, LISTS, type AtpFeature } from './chainStops.js';
+import { chainStops, LISTS, samsClubFuel, type AtpFeature } from './chainStops.js';
 
-// Builds data/chain-stops.ndjson: truck stops from the chains' own store lists, as All The Places collects them every
+// Builds data/chain-stops.ndjson, and data/price-pages.ndjson with the stores of other chains that post their prices
+// online (docs/price-pages.md). The first has truck stops from the chains' own store lists, as All The Places collects them every
 // week (https://www.alltheplaces.xyz, CC0). The scorer matches them to the station list when it starts. About 5 MB to
 // download. Run it now and then; the stores change slowly.
 
@@ -13,6 +14,7 @@ const runs = (process.env.ATP_URL ?? 'https://data.alltheplaces.xyz/runs/latest.
 const agent = { 'user-agent': 'openfumes-import/0.1 (+https://openfumes.org)' };
 /** Fewer than this means the download or its format is wrong */
 const MIN_STOPS = 2_000;
+const MIN_CLUBS = 400;
 
 async function get(url: string): Promise<unknown> {
   const res = await fetch(url, { headers: agent, signal: AbortSignal.timeout(300_000) });
@@ -32,8 +34,15 @@ for (const list of LISTS) {
 }
 if (stops.length < MIN_STOPS) throw new Error(`Only ${stops.length} truck stops found, expected ${MIN_STOPS}`);
 
+const clubs = samsClubFuel(((await get(`${base}/sams_club.geojson`)) as { features: AtpFeature[] }).features);
+if (clubs.length < MIN_CLUBS) throw new Error(`Only ${clubs.length} Sam's Club gas stations found, expected ${MIN_CLUBS}`);
+
 await mkdir(dataDir, { recursive: true });
-const output = join(dataDir, 'chain-stops.ndjson');
-await writeFile(`${output}.tmp`, stops.map((s) => JSON.stringify(s) + '\n').join(''));
-await rename(`${output}.tmp`, output);
-console.log(`Wrote ${stops.length} truck stops to ${output}. Then: xz -9ek ${output}`);
+async function save(name: string, lines: readonly object[]): Promise<void> {
+  const output = join(dataDir, name);
+  await writeFile(`${output}.tmp`, lines.map((l) => JSON.stringify(l) + '\n').join(''));
+  await rename(`${output}.tmp`, output);
+  console.log(`Wrote ${lines.length} lines to ${output}. Then: xz -9ek -f ${output}`);
+}
+await save('chain-stops.ndjson', stops);
+await save('price-pages.ndjson', clubs);

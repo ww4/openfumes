@@ -9,6 +9,8 @@ interface Props {
   station: StationView;
   /** Puts what trucks need first */
   trucks?: boolean;
+  /** A page the sheet links to already, so that it is not here again */
+  linked?: string | undefined;
   /**
    * The editor, when this person can send answers. `done` closes it, with a note on how it went. With `confirm`, it opens
    * to confirm a truck stop that a chain's store list has.
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** What a station has besides gas, and how to reach it, in a box with a pencil for correcting it. */
-export function StationFacts({ station, trucks = false, editor }: Props) {
+export function StationFacts({ station, trucks = false, linked, editor }: Props) {
   const { id, name, facilities = {}, facilitySuggestions = [], truckPumps, clearanceIn, phone, hours, chain, trucksFrom, unconfirmed } = station;
   const [editing, setEditing] = useState<false | 'edit' | 'confirm'>(false);
   const inOsm = id.startsWith('osm:');
@@ -51,7 +53,7 @@ export function StationFacts({ station, trucks = false, editor }: Props) {
         <p className="chain-note">
           {unconfirmed ? <><strong>Unconfirmed truck stop.</strong> It's on {fromList}, but not on OpenStreetMap yet.</> : <>Truck stop info from {fromList}.</>}
           {editor && <> Been here? <button type="button" className="link" onClick={() => setEditing('confirm')}>Confirm it</button></>}
-          {chain?.url && <>{' · '}<a href={chain.url} target="_blank" rel="noopener noreferrer">Store page</a></>}
+          {chain?.url && chain.url !== linked && <>{' · '}<a href={chain.url} target="_blank" rel="noopener noreferrer">Store page</a></>}
         </p>
       )}
       {editing && editor ? editor((said) => { setEditing(false); setNote(said); }, editing === 'confirm') : (

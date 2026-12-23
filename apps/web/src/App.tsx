@@ -22,6 +22,7 @@ import { WatchPicker } from './watch/WatchPicker.js';
 import { ActivityNote } from './map/ActivityNote.js';
 import { NearbyList } from './map/NearbyList.js';
 import { TabIcon } from './ui/TabIcon.js';
+import { cameBack, leave, type Look } from './map/comeBack.js';
 import { StationSheet } from './map/StationSheet.js';
 import { TruckQuestion } from './map/TruckQuestion.js';
 import { MapSearch } from './map/MapSearch.js';
@@ -99,7 +100,9 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   /** Whether only stations that semis can use are shown */
   const [trucks, setTrucks] = useState(() => loadSetting('trucks') === 'yes');
   const [chargers, setChargers] = useState<ChargerView[]>([]);
-  const [open, setOpen] = useState<Open>(null);
+  /** Set when the app was closed while the person was on a chain's price page, so it opens where they left it */
+  const [left] = useState(() => (preview ? null : cameBack()));
+  const [open, setOpen] = useState<Open>(left && { kind: 'station', station: left.station });
   const page = useYouPage();
   useEffect(() => { if (page !== null) { setTab('profile'); setOpen(null); } }, [page]);
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -169,6 +172,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   // And when someone starts a report, which is when it matters.
   useEffect(() => { if (open?.kind === 'report' || open?.kind === 'pick') void checkLogin(config.apiUrl); }, [open?.kind]);
   const view = useRef<Bbox | null>(null);
+  const look = useRef<Look | null>(null);
   const panel = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
   // Otherwise a form opened from far down a page starts halfway.
@@ -245,10 +249,10 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
       setOpen({ kind: 'welcome' });
     });
     const stop = onIdentityChange(load);
-    currentPosition().then(setStart, () => {});
+    if (!left) currentPosition().then(setStart, () => {});
     void hasConnection().then(setWalletConnected);
     return stop;
-  }, [adopt, preview]);
+  }, [adopt, left, preview]);
 
   /** In the preview, whether the prices are examples, because no place has enough real ones yet */
   const [example, setExample] = useState(false);
@@ -459,8 +463,9 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             line={onRoute ? route.line : null}
             selectedId={open && 'station' in open ? open.station.id : open && 'charger' in open ? open.charger.id : null}
             start={start}
+            resume={left?.look ?? null}
             onSelect={select}
-            onMove={loadStations}
+            onMove={(bbox, at) => { look.current = at; void loadStations(bbox); }}
             trucks={electric ? null : trucks}
             onTrucks={chooseTrucks}
             bounties={electric ? null : bounties}
@@ -537,6 +542,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onPledge={() => setOpen(held ?? { kind: 'pledge', station: open.station })}
             onWatch={() => setOpen(preview ? { kind: 'join' } : { kind: 'watch', station: open.station })}
             watched={watchLists.some((l) => l.stations.some((s) => s.id === open.station.id))}
+            onLeave={preview ? undefined : () => leave({ station: refreshed(open.station), look: look.current })}
             onClose={() => setOpen(null)}
             question={held === null && mine !== null && (refreshed(open.station).truckQuestion || refreshed(open.station).truckSats !== undefined) && (
               <TruckQuestion

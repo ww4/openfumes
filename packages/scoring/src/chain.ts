@@ -1,4 +1,5 @@
 import { UNNAMED, type StationId } from '@openfumes/protocol';
+import { isSameStore, pricePageOf } from './pricePages.js';
 import type { ChainListing, Station } from './types.js';
 
 /**
@@ -37,7 +38,6 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
   const out = new Map(stations);
   const grid = new Grid<Station>();
   for (const s of stations.values()) if (s.gone === undefined) grid.add(s);
-  const main = (s: Station): Station => (s.partOf && out.get(s.partOf)) || out.get(s.id) || s;
   const added = new Grid<Station>();
   let attached = 0;
   let addedCount = 0;
@@ -46,12 +46,13 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
     const close = near.filter((n) => n.metres <= SAME_PLACE_M);
     const named = near.filter((n) => sameName(stop, n.site));
     // In OpenStreetMap a truck stop is often two stations, one for the car pumps and one for the truck pumps.
-    const found = close.find((n) => main(n.site).facilities?.trucks === true) ?? close.find((n) => sameName(stop, n.site)) ?? close[0] ?? named[0];
+    const found = close.find((n) => main(out, n.site).facilities?.trucks === true) ?? close.find((n) => sameName(stop, n.site)) ?? close[0] ?? named[0];
     if (found) {
-      const station = main(found.site);
+      const station = main(out, found.site);
       const listedAs = isUnnamedStation(station) && !station.listedAs ? { listedAs: { name: stop.name, from: stop.chain } } : {};
       if (!station.chain) {
-        out.set(station.id, { ...station, ...listedAs, chain: listing(stop) });
+        const pricePage = isSameStore(stop, station, found.metres) ? pricePageOf(stop) : null;
+        out.set(station.id, { ...station, ...listedAs, chain: listing(stop), ...(pricePage && { pricePage }) });
         attached++;
       } else if (listedAs.listedAs) {
         out.set(station.id, { ...station, ...listedAs });
@@ -61,10 +62,11 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
     // Two lists can name the same stop, such as a chain's and the truck scales'.
     if (added.near(stop, SAME_PLACE_M).length > 0) continue;
     const id = chainStationId(stop);
+    const pricePage = pricePageOf(stop);
     if (out.has(id)) continue;
     const station: Station = {
       id, name: stop.name, brand: stop.brand, lat: stop.lat, lon: stop.lon, region: stop.region, chain: listing(stop),
-      ...(stop.address && { address: stop.address }), ...(stop.phone && { phone: stop.phone }),
+      ...(stop.address && { address: stop.address }), ...(stop.phone && { phone: stop.phone }), ...(pricePage && { pricePage }),
     };
     out.set(id, station);
     added.add(station);
@@ -72,6 +74,9 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
   }
   return { stations: out, attached, added: addedCount };
 }
+
+/** The station that stands for a whole truck stop, when `s` is one of the parts it is drawn in */
+export const main = (stations: ReadonlyMap<StationId, Station>, s: Station): Station => (s.partOf && stations.get(s.partOf)) || stations.get(s.id) || s;
 
 /** OpenStreetMap has neither a name nor a brand for it */
 export const isUnnamedStation = (s: Pick<Station, 'name' | 'brand'>): boolean => s.name === UNNAMED && s.brand === null;
@@ -110,7 +115,8 @@ function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }
   return Math.hypot(x, y);
 }
 
-class Grid<T extends { lat: number; lon: number }> {
+/** Finds what is near a place */
+export class Grid<T extends { lat: number; lon: number }> {
   readonly #cells = new Map<string, T[]>();
 
   add(site: T): void {

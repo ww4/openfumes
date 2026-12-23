@@ -499,6 +499,10 @@ There are no points for this, so making up answers earns nothing. `GET /v1/stati
 
 In the extract of 2026-12-11, 2,681 of 110,966 stations are part of another, and 2,895 are for trucks. Not every truck stop is tagged: 70 of 648 Love's and 30 of 481 Pilots are not marked as having room for trucks. A brand alone is not taken as proof, because the chains also run stations that trucks cannot use.
 
+### A chain's own price page
+
+Some chains post each store's prices on their website. The API gives such a station `pricePage`: `chain`, `site` and the `url` of that store's page. It is a link for people to open and nothing more. The scorer does not read the page, and what it says is never a report: it is not in `prices`, not in any event or export, earns no points, wins no pledge, and neither confirms nor replaces what a driver reported. The app offers it while the station has no `fresh` price.
+
 ## Charging prices
 
 What charging costs at a public charger is reported in an event of kind 3666, one for each price the reporter saw.

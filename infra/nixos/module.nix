@@ -222,6 +222,8 @@ in
           MESSAGE_TO_PATH = "${state}/openfumes-access-requests/message-to.jsonl";
           CHARGERS_PATH = "${cfg.package}/data/chargers.ndjson";
           CHAIN_STOPS_PATH = "${cfg.package}/data/chain-stops.ndjson";
+          # Stores that post their prices online, to link to (docs/price-pages.md)
+          PRICE_PAGES_PATH = "${cfg.package}/data/price-pages.ndjson";
           # Stations that may be truck stops, to ask drivers about (docs/truck-stops.md)
           TRUCK_QUESTIONS_PATH = "${cfg.package}/data/truck-questions.ndjson";
           HOST = "127.0.0.1";

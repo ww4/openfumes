@@ -184,3 +184,29 @@ test("a name from a store list says whose list it is", () => {
   expect(screen.getByText("Name from Valero's store list")).toBeTruthy();
   expect(screen.queryByText('Name not confirmed yet')).toBeNull();
 });
+
+const LOVES = 'https://www.loves.com/locations/il/town/loves-travel-stop-town-1';
+const loves: StationView = { ...base, name: "Love's", brand: "Love's", facilities: { trucks: true }, trucksFrom: 'chain', chain: { name: "Love's", url: LOVES }, pricePage: { chain: "Love's", site: 'loves.com', url: LOVES } };
+const priced = (hours: number, freshness: 'fresh' | 'aging'): StationView => ({ ...loves, prices: [{ fuel: 'diesel', payment: 'credit', mills: 3999, observedAt: NOW - hours * 3600, status: 'reported', freshness, evidence: null }] });
+
+test("without a price from the last day, one link goes to the store's own page, beside the app", async () => {
+  for (const station of [loves, priced(30, 'aging')]) {
+    const onLeave = vi.fn();
+    const { container } = render(<StationSheet station={station} onLeave={onLeave} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => NOW} />);
+    const link = screen.getByRole('link', { name: "See prices on loves.com Love's posts this station's prices on its own website. Opens in a new tab" });
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual([LOVES, '_blank', 'noopener noreferrer']);
+    expect(container.querySelectorAll(`a[href="${LOVES}"]`)).toHaveLength(1);
+    // Before the prices, for eyes and screen readers alike
+    expect(link.compareDocumentPosition(container.querySelector('.prices')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    link.addEventListener('click', (e) => e.preventDefault());
+    await userEvent.click(link);
+    expect(onLeave).toHaveBeenCalledOnce();
+    cleanup();
+  }
+});
+
+test("with a price from the last day, the store's page is only the small link lower down", () => {
+  show(priced(2, 'fresh'));
+  expect(screen.queryByRole('link', { name: /See prices on/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Store page' }).getAttribute('href')).toBe(LOVES);
+});

@@ -80,9 +80,12 @@ This downloads the US Department of Energy's list of public EV chargers (about 2
 ```sh
 pnpm --filter @openfumes/import-stations chain
 xz -9ek -f data/chain-stops.ndjson
+xz -9ek -f data/price-pages.ndjson
 ```
 
 Many truck stops are in OpenStreetMap with nothing that says semis fill up there, and a few are not in it at all. This downloads the truck stop chains' own store lists from the latest weekly run of [All The Places](https://www.alltheplaces.xyz) (CC0, about 5 MB): Pilot Flying J, Love's, TravelCenters of America, Road Ranger, Roady's, the Kwik Trip, Maverik, Speedway, RaceTrac, 7-Eleven, Sheetz and Thorntons stores marked for trucks, and the truck stops that CAT Scale lists its scales at. It writes `data/chain-stops.ndjson`. The scorer matches them to the station list each time it starts: a station within 300 m, or within 1 km with the same name or brand, counts as a truck stop where OpenStreetMap says nothing about trucks, and any other stop shows as an unconfirmed truck stop until drivers confirm it. Nothing from these lists goes to OpenStreetMap by itself; see [docs/osm.md](docs/osm.md#truck-stops-from-the-chains-store-lists). Without the file, there are no such truck stops and everything else works.
+
+It also writes `data/price-pages.ndjson`: the Sam's Club gas stations, each with the club's page that shows its prices. The app links to such pages where no driver has reported a price lately, and never reads them: [docs/price-pages.md](docs/price-pages.md).
 
 ### Possible truck stops
 
