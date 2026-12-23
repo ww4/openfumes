@@ -1,5 +1,6 @@
 import { formatSats } from '../format.js';
-import { AUTO_COIN, COIN_BOLT, COIN_BOX, COIN_LOOKS, COIN_RINGS } from './coin.js';
+import { AUTO_COIN, COIN_BOLT, COIN_BOX } from './coin.js';
+import { RewardCoin } from './RewardCoin.js';
 
 type Kind = 'verified' | 'pledge' | 'auto';
 
@@ -15,19 +16,12 @@ export function Reward({ sats, verified, auto = false }: { sats: number; verifie
     <span className={`reward reward-${kind}`}>
       <span className="visually-hidden">{formatSats(sats)} {said}</span>
       <span aria-hidden="true">
-        <svg viewBox={`0 0 ${COIN_BOX} ${COIN_BOX}`}>
-          {kind === 'auto' ? (
-            <>
-              <circle cx={middle} cy={middle} r={AUTO_COIN.r} fill="none" stroke={AUTO_COIN.color} strokeWidth={AUTO_COIN.width} />
-              <polygon points={COIN_BOLT.join(' ')} fill={AUTO_COIN.color} />
-            </>
-          ) : (
-            <>
-              {COIN_RINGS.map(({ r, part }) => <circle key={r} cx={middle} cy={middle} r={r} fill={COIN_LOOKS[kind === 'verified' ? 'gold' : 'grey'][part]} />)}
-              <polygon points={COIN_BOLT.join(' ')} fill={COIN_LOOKS[kind === 'verified' ? 'gold' : 'grey'].bolt} />
-            </>
-          )}
-        </svg>
+        {kind === 'auto' ? (
+          <svg viewBox={`0 0 ${COIN_BOX} ${COIN_BOX}`}>
+            <circle cx={middle} cy={middle} r={AUTO_COIN.r} fill="none" stroke={AUTO_COIN.color} strokeWidth={AUTO_COIN.width} />
+            <polygon points={COIN_BOLT.join(' ')} fill={AUTO_COIN.color} />
+          </svg>
+        ) : <RewardCoin look={kind === 'verified' ? 'gold' : 'grey'} />}
         {sats.toLocaleString('en-US')}
       </span>
     </span>

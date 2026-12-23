@@ -21,13 +21,16 @@ import { Feedback } from './Feedback.js';
 import { History } from './History.js';
 import { Leaderboard } from './Leaderboard.js';
 import { LightningAddress } from './LightningAddress.js';
-import { RewardArrived } from './RewardArrived.js';
+import { RewardArrived } from '../reward/RewardArrived.js';
 
 interface Props {
   identity: Identity;
   waiting: number;
   walletConnected: boolean;
   onWallet: (connected: boolean) => void;
+  /** Rewards this person was paid and has not answered yet */
+  news?: ClaimView[];
+  onNewsSeen?: (claims: ClaimView[]) => void;
   /** Claims to pay, shown first */
   children?: ReactNode;
   onIdentity: (identity: Identity) => void;
@@ -51,7 +54,7 @@ const MENU: [address: string, name: string, about: string][] = [
 ];
 
 /** The You tab: a menu, and the pages behind it. */
-export function Profile({ identity, waiting, walletConnected, onWallet, onIdentity, onShowStation, fuel = 'regular', mapStations = [], routeStations = [], onReport = onShowStation, children }: Props) {
+export function Profile({ identity, waiting, walletConnected, onWallet, onIdentity, onShowStation, fuel = 'regular', mapStations = [], routeStations = [], onReport = onShowStation, news = [], onNewsSeen = () => {}, children }: Props) {
   const page = useYouPage();
   /** Goes up when a move has changed what this key holds */
   const [version, setVersion] = useState(0);
@@ -137,7 +140,7 @@ export function Profile({ identity, waiting, walletConnected, onWallet, onIdenti
   return (
     <div className="stack you-page">
       {children}
-      <RewardArrived key={`reward ${identity.pubkey}`} identity={identity} won={won} />
+      <RewardArrived key={`reward ${identity.pubkey}`} identity={identity} news={news} onSeen={onNewsSeen} />
       <EarlierKeys identity={identity} onMoved={() => setVersion((v) => v + 1)} />
       <div>
         <h2><Person pubkey={identity.pubkey} /></h2>

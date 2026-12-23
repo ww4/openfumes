@@ -308,6 +308,40 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .pot { padding: 0.75rem; background: var(--wash); border-radius: 8px; }
 .pot ul, .ledger { display: grid; gap: 0.25rem; }
+/* A reward was paid. Everything is in its place at rest, and moves only for people who like that. */
+.top:has(.reward-pill) { z-index: 5; }
+.reward-pill { position: absolute; top: calc(100% + 0.625rem); left: 0; right: 0; display: grid; justify-items: center; pointer-events: none; }
+.app:has(.map-search) .reward-pill { top: calc(100% + 4.25rem); left: 0.75rem; right: 4.75rem; } /* under the search box, clear of the buttons */
+.reward-pill button { pointer-events: auto; display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 1.25rem 0.5rem 0.625rem; text-align: left; color: var(--on-sign); background: var(--sign); border: 2px solid var(--on-sign); border-radius: 3rem; box-shadow: var(--lift); }
+.reward-pill strong { display: block; font-size: 1.5rem; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--best); }
+.reward-pill-note { font-size: 0.9375rem; }
+.reward-pill-coin { flex: none; width: 2.5rem; height: 2.5rem; }
+.reward-pill-coin svg, .flying-coins svg, .reward-card-coin > svg:first-child { display: block; width: 100%; height: 100%; }
+.flying-coins > span { position: fixed; top: 0; left: 0; z-index: 6; width: 1.625rem; height: 1.625rem; opacity: 0; pointer-events: none; }
+.reward-card { display: grid; }
+.reward-card > .claim { min-height: 0; }
+.reward-card-head { display: grid; grid-template-columns: 3.75rem 1fr; gap: 0.875rem; align-items: center; }
+.reward-card-coin { position: relative; height: 3.75rem; }
+.reward-card-sats { font-size: 2rem; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--aging); }
+.reward-card-sparks { position: absolute; inset: -50%; width: 200%; height: 200%; opacity: 0; pointer-events: none; fill: none; stroke: #ffb300; stroke-width: 3; stroke-linecap: round; }
+@media (prefers-reduced-motion: no-preference) {
+  .reward-pill button { animation: pill-in 0.35s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+  .reward-pill-coin { animation: coin-bump 0.13s 0.76s 4 alternate both; }
+  .reward-card { animation: card-open 0.32s ease-out both; }
+  .reward-card-coin > svg:first-child { animation: coin-flip 0.7s 0.26s ease-in-out both; }
+  .reward-card-sparks { animation: sparks 0.4s 0.94s ease-out; }
+}
+@keyframes pill-in { from { transform: translateY(-5rem); opacity: 0; } }
+@keyframes coin-bump { to { transform: scale(1.14); } }
+@keyframes card-open { from { transform: translateY(-0.75rem); opacity: 0; } }
+@keyframes coin-flip {
+  from { transform: rotateX(0); }
+  50% { transform: translateY(-2.25rem) rotateX(540deg); }
+  90% { transform: rotateX(1080deg); }
+  95% { transform: rotateX(1080deg) scale(1.1); }
+  to { transform: rotateX(1080deg); }
+}
+@keyframes sparks { from { transform: scale(0.75); opacity: 1; } to { transform: scale(1.05); opacity: 0; } }
 .post { margin: 0; padding: 0.75rem; white-space: pre-line; overflow-wrap: anywhere; background: var(--wash); border-radius: 8px; }
 .ledger li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .ledger li { padding: 0.5rem 0; border-top: 1px solid var(--line); }

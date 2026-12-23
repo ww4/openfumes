@@ -28,6 +28,8 @@ import { MapSearch } from './map/MapSearch.js';
 import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
 import { publish } from './outbox/publish.js';
 import { Claims } from './pledge/Claims.js';
+import { RewardPill } from './reward/RewardPill.js';
+import { useRewardNews } from './reward/useRewardNews.js';
 import { PledgeForm } from './pledge/PledgeForm.js';
 import { publishPledge } from './pledge/pledges.js';
 import { useOwedClaims } from './pledge/useOwedClaims.js';
@@ -139,6 +141,11 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
   const [pin, setPin] = useState<{ at: LonLat; label: string } | null>(null);
   const watchLists = useLists();
   const { owed, pay, resolve } = useOwedClaims(identity);
+  const { news, fresh: unannounced, onSeen: onNewsSeen, onAnnounced } = useRewardNews(preview ? null : identity);
+  /** The card says it on the You tab, and a form is no place to interrupt. */
+  const onCard = tab === 'profile' && page === null && !open;
+  useEffect(() => { if (onCard && unannounced.length > 0) onAnnounced(unannounced); }, [onCard, unannounced, onAnnounced]);
+  const announce = unannounced.length > 0 && !onCard && (open === null || open.kind === 'station' || open.kind === 'charger');
   const [backupPrompt, setBackupPrompt] = useState(false);
   /** While the server is in beta, whether this key may send. The preview has no key. */
   const { access, mayReport, ask: askToJoin, seen: seenApproval } = useAccess(identity, !preview);
@@ -435,6 +442,14 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
           />
         )}
         {showBounties && <BountyBanner onOff={() => chooseBounties(false)} />}
+        {announce && (
+          <RewardPill
+            key={unannounced.map((c) => c.id).join()}
+            rewards={unannounced}
+            onOpen={() => { onAnnounced(unannounced); choose('profile'); }}
+            onGone={() => onAnnounced(unannounced)}
+          />
+        )}
       </div>
 
       <main className="map-area">
@@ -622,6 +637,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
             onShowStation={goToStation}
             fuel={fuel}
             mapStations={nearby}
+            news={news}
+            onNewsSeen={onNewsSeen}
             routeStations={route && 'stations' in route ? route.stations : []}
             onReport={(station) => { closeYouPage(); setTab('map'); report(station); }}
           >
@@ -644,8 +661,8 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
           <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => choose(id)}>
             <TabIcon tab={id} />
             <span>{name}</span>
-            {id === 'profile' && waiting + owed.length > 0 && (
-              <span className="badge">{waiting + owed.length}<span className="visually-hidden"> waiting for you</span></span>
+            {id === 'profile' && waiting + owed.length + news.length > 0 && (
+              <span className="badge">{waiting + owed.length + news.length}<span className="visually-hidden"> waiting for you</span></span>
             )}
           </button>
         ))}
