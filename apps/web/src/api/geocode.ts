@@ -6,6 +6,12 @@ import { readCache, writeCache } from './cache.js';
 export interface Place {
   label: string;
   at: LonLat;
+  /** What the place search says it is, as OpenStreetMap's `key=value`, such as `amenity=fuel` or `place=city` */
+  kind?: string;
+  /** Its own name, without the town and state, when it has one */
+  name?: string;
+  /** Whether it is a street address with a house number */
+  address?: boolean;
 }
 
 const UNITED_STATES = '-180,15,-60,72';
@@ -24,7 +30,10 @@ export async function findPlaces(text: string, signal?: AbortSignal): Promise<Pl
   return features.map(({ geometry, properties: p }) => {
     const street = [p.housenumber, p.street].filter(Boolean).join(' ');
     const parts = [p.name ?? street, p.name ? street : '', p.city, p.state].filter(Boolean);
-    return { label: [...new Set(parts)].join(', '), at: geometry.coordinates };
+    return {
+      label: [...new Set(parts)].join(', '), at: geometry.coordinates,
+      ...(p.osm_key && { kind: `${p.osm_key}=${p.osm_value ?? ''}` }), ...(p.name && { name: p.name }), ...(p.housenumber && { address: true }),
+    };
   });
 }
 

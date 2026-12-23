@@ -51,7 +51,7 @@ test('a place goes to the map, and Enter takes the first answer', async () => {
   await user.type(box, 'frankfort');
   await screen.findByRole('button', { name: 'Frankfort, Kentucky' });
   await user.keyboard('{Enter}');
-  expect(onPlace).toHaveBeenCalledWith({ label: 'Frankfort, Kentucky', at: [-84.87, 38.2] });
+  expect(onPlace).toHaveBeenCalledWith(expect.objectContaining({ label: 'Frankfort, Kentucky', at: [-84.87, 38.2], kind: 'place=' }));
 });
 
 test('coordinates go straight there, without asking anyone', async () => {

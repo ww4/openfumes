@@ -9,14 +9,14 @@ const answer = (...features: object[]) => vi.stubGlobal('fetch', async () => Res
 test('a city comes before buildings named after it', async () => {
   answer(feature('Louisville Kentucky Temple', 'amenity', [-85.4, 38.3], { city: 'Pewee Valley' }), feature('Louisville', 'place', [-85.7, 38.2]));
   expect(await findPlaces('Louisville Kentucky')).toEqual([
-    { label: 'Louisville, Kentucky', at: [-85.7, 38.2] },
-    { label: 'Louisville Kentucky Temple, Pewee Valley, Kentucky', at: [-85.4, 38.3] },
+    { label: 'Louisville, Kentucky', at: [-85.7, 38.2], kind: 'place=', name: 'Louisville' },
+    { label: 'Louisville Kentucky Temple, Pewee Valley, Kentucky', at: [-85.4, 38.3], kind: 'amenity=', name: 'Louisville Kentucky Temple' },
   ]);
 });
 
 test('for a street address, the order is left alone', async () => {
   answer(feature(undefined, 'building', [-89, 38], { housenumber: '100', street: 'Main Street', city: 'Springfield' }), feature('Springfield', 'place'));
-  expect((await findPlaces('100 Main Street Springfield'))[0]?.label).toBe('100 Main Street, Springfield, Kentucky');
+  expect((await findPlaces('100 Main Street Springfield'))[0]).toMatchObject({ label: '100 Main Street, Springfield, Kentucky', kind: 'building=', address: true });
 });
 
 describe('station address', () => {

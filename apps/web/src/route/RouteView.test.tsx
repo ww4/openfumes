@@ -152,7 +152,7 @@ test('with only a To, goes there on the map instead of asking for a start', asyn
   render(view({ onShowPlace }));
   await user.type(screen.getByLabelText('To'), 'Springfield');
   await user.click(screen.getByRole('button', { name: 'Find gas' }));
-  await vi.waitFor(() => expect(onShowPlace).toHaveBeenCalledWith({ label: 'Springfield, Illinois', at: [-89.8, 38.5] }));
+  await vi.waitFor(() => expect(onShowPlace).toHaveBeenCalledWith(expect.objectContaining({ label: 'Springfield, Illinois', at: [-89.8, 38.5] })));
   expect(screen.queryByRole('alert')).toBeNull();
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/v1/route'))).toBe(false);
 });

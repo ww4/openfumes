@@ -26,6 +26,8 @@ import { cameBack, leave, type Look } from './map/comeBack.js';
 import { StationSheet } from './map/StationSheet.js';
 import { TruckQuestion } from './map/TruckQuestion.js';
 import { MapSearch } from './map/MapSearch.js';
+import type { Place } from './api/geocode.js';
+import { stationAt } from './map/placeStation.js';
 import { enqueue, flush, pending, type Draft, type ReportDraft } from './outbox/outbox.js';
 import { publish } from './outbox/publish.js';
 import { Claims } from './pledge/Claims.js';
@@ -364,6 +366,20 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
     setOpen({ kind: 'station', station });
     setFocus([[station.lon, station.lat]]);
   };
+  /**
+   * A place found by search: when it is clearly a station, such as a travel center by name, open that station; otherwise
+   * mark the place with a pin. The map moves there at once either way.
+   */
+  const showPlace = async (place: Place) => {
+    setFocus([place.at]);
+    const station = await stationAt(place);
+    if (station) {
+      setPin(null);
+      goToStation(station);
+    } else {
+      setPin({ at: place.at, label: place.label });
+    }
+  };
   const report = (station: StationView) => setOpen(held ?? { kind: 'report', station });
   const showStation = (station: StationView) => setOpen({ kind: 'station', station });
   // Prices reload after a report is sent, so show the newest copy of the open station.
@@ -493,7 +509,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
           <MapSearch
             near={() => (view.current ? [(view.current[0] + view.current[2]) / 2, (view.current[1] + view.current[3]) / 2] : null)}
             onStation={goToStation}
-            onPlace={(place) => { setPin({ at: place.at, label: place.label }); setFocus([place.at]); }}
+            onPlace={showPlace}
           />
         )}
         {!panelOpen && !electric && !preview && (
@@ -630,7 +646,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
 
         {/* Kept while hidden, so opening a station does not lose the route. */}
         <div hidden={tab !== 'route' || open !== null}>
-          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} onShowPlace={(place) => { setTab('map'); setListing(false); setPin({ at: place.at, label: place.label }); setFocus([place.at]); }} />
+          <RouteView fuel={fuel} trucks={trucks} charging={electric ? filter : null} onFilter={setFilter} onSelectCharger={showCharger} onSelect={showStation} onReport={report} onResult={setRoute} onShowPlace={(place) => { setTab('map'); setListing(false); void showPlace(place); }} />
         </div>
         {tab === 'profile' && !open && newcomer && <Welcome invited={invited} onIdentity={adopt} />}
         {tab === 'profile' && !open && identity && (
