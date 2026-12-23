@@ -50,12 +50,14 @@ export function addChainStops(stations: ReadonlyMap<StationId, Station>, stops: 
     if (found) {
       const station = main(out, found.site);
       const listedAs = isUnnamedStation(station) && !station.listedAs ? { listedAs: { name: stop.name, from: stop.chain } } : {};
+      // For finding it by address only, where OpenStreetMap has none
+      const listedAddress = !station.address && !station.listedAddress && stop.address ? { listedAddress: stop.address } : {};
       if (!station.chain) {
         const pricePage = isSameStore(stop, station, found.metres) ? pricePageOf(stop) : null;
-        out.set(station.id, { ...station, ...listedAs, chain: listing(stop), ...(pricePage && { pricePage }) });
+        out.set(station.id, { ...station, ...listedAs, ...listedAddress, chain: listing(stop), ...(pricePage && { pricePage }) });
         attached++;
-      } else if (listedAs.listedAs) {
-        out.set(station.id, { ...station, ...listedAs });
+      } else if (listedAs.listedAs || listedAddress.listedAddress) {
+        out.set(station.id, { ...station, ...listedAs, ...listedAddress });
       }
       continue;
     }

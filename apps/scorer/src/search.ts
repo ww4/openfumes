@@ -1,11 +1,12 @@
 import type { Station } from '@openfumes/scoring';
+import { knownAddress, parseAddress, sameAddress, type Address } from './address.js';
 
 /** Lower case, accents and punctuation gone, `&` as "and", so "Love's" finds "Loves" and "Exit 9 Travel Plaza" finds "exit 9 travel plaza". */
 export function normalize(text: string): string {
   return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-interface Entry { station: Station; text: string; name: string }
+interface Entry { station: Station; text: string; name: string; address: Address | null }
 
 /**
  * Words that say what kind of place it is rather than which one, as in "Space Age Travel Center" for a station OpenStreetMap
@@ -37,8 +38,25 @@ export class StationSearch {
     for (const station of stations) {
       if (station.gone !== undefined || station.partOf) continue;
       const parts = [station.name, station.listedAs?.name, station.brand, station.address, station.chain?.chain].filter((p): p is string => Boolean(p));
-      this.#entries.push({ station, text: ` ${normalize(parts.join(' '))}`, name: normalize(station.listedAs?.name ?? station.name) });
+      const address = station.address ?? station.listedAddress;
+      this.#entries.push({ station, text: ` ${normalize(parts.join(' '))}`, name: normalize(station.listedAs?.name ?? station.name), address: address ? knownAddress(address) : null });
     }
+  }
+
+  /**
+   * Stations at exactly the address typed: the same house number and street, written either way ("SE Harrison St" or
+   * "Southeast Harrison Street"), in a town that does not conflict. Nearest to `near` first. Empty when the text is not an
+   * address. OpenStreetMap's address counts, or else a chain's store list's.
+   */
+  atAddress(query: string, near: [lon: number, lat: number] | null, limit: number, shows: (station: Station) => boolean = () => true): Station[] {
+    const typed = parseAddress(query);
+    if (!typed) return [];
+    const away = (s: Station) => (near ? Math.hypot((s.lon - near[0]) * Math.cos((near[1] * Math.PI) / 180), s.lat - near[1]) : 0);
+    return this.#entries
+      .filter((e) => e.address !== null && shows(e.station) && sameAddress(typed, e.address))
+      .map((e) => e.station)
+      .sort((a, b) => away(a) - away(b))
+      .slice(0, limit);
   }
 
   /** `agreed` are names that drivers agreed on, which count beside the station's own. Only stations that `shows` allows are found. */

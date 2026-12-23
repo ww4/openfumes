@@ -80,6 +80,8 @@ export function MapSearch({ near, onStation, onPlace }: Props) {
     }
     const [station] = found.stations;
     const [place] = found.places;
+    // The same address in more than one town: the person picks from the list.
+    if (found.stations.filter((s) => s.addressMatch).length > 1) return;
     if (station) { onStation(station); done(); } else if (place) { onPlace(place); done(); }
   }
 
@@ -111,7 +113,8 @@ export function MapSearch({ near, onStation, onPlace }: Props) {
           {found.stations.map((s) => (
             <button type="button" key={s.id} onMouseDown={(e) => e.preventDefault()} onClick={() => { onStation(s); done(); }}>
               <span>{s.name}</span>
-              {s.nameSource === 'list' && s.nameFrom ? <small>{s.address ? `${s.address} · ` : ''}name from {s.nameFrom}'s store list</small>
+              {s.addressMatch ? <small>At the address you typed{s.address ? `: ${s.address}` : ''}</small>
+                : s.nameSource === 'list' && s.nameFrom ? <small>{s.address ? `${s.address} · ` : ''}name from {s.nameFrom}'s store list</small>
                 : (s.address || (s.brand && s.brand !== s.name)) && <small>{s.address ?? s.brand}</small>}
             </button>
           ))}

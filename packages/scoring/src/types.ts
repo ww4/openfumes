@@ -44,6 +44,11 @@ export interface Station {
    * that is, such as `Valero`. Shown until drivers agree on a name, and never sent to OpenStreetMap.
    */
   listedAs?: { name: string; from: string };
+  /**
+   * For a station OpenStreetMap has no address for: the address a chain's store list (All The Places, CC0) gives, in the
+   * same form, `791 10th St, Carlin`. Only for finding the station by its address; never sent to OpenStreetMap.
+   */
+  listedAddress?: string;
   /** When the nightly update saw OpenStreetMap change what it says about each facility, in Unix seconds */
   changed?: Partial<Record<Facility, number>>;
   /**

@@ -52,13 +52,35 @@ const live: Lookups = {
   around: async ([lon, lat]) => (await getStations([lon - 0.004, lat - 0.003, lon + 0.004, lat + 0.003])).data,
 };
 
+/** A station at exactly this address counts as the place this far away at most, which settles a town the address leaves out */
+export const ADDRESS_MATCH_M = 2000;
+
 /**
- * The station a place found by search stands for, or null when it is not clearly one. Its name must name a station close
+ * Of the stations at one address, the one it stands for: the named one, then the nearest. Two businesses with different
+ * names at one address are not clearly either.
+ */
+export function oneBusiness(atAddress: StationView[], from: Place['at']): StationView | null {
+  const named = atAddress.filter((s) => s.name !== 'Gas station');
+  if (new Set(named.map((s) => s.name.toLowerCase())).size > 1) return null;
+  const pool = named.length > 0 ? named : atAddress;
+  return [...pool].sort((a, b) => distanceM(from, [a.lon, a.lat]) - distanceM(from, [b.lon, b.lat]))[0] ?? null;
+}
+
+/**
+ * The station a place found by search stands for, or null when it is not clearly one. Its address may be exactly a
+ * station's (see `oneBusiness` for more than one); or its name must name a station close
  * by (the nearest such one wins, so a truck stop drawn as car and truck pumps opens by its name); or, with no name to go
  * by, it must be a fuel station or highway services with exactly one station close by. A town, an address or another
  * business beside a station is not one. Asks this app's own server only.
  */
 export async function stationAt(place: Place, lookups: Lookups = live): Promise<StationView | null> {
+  // An address that is exactly a station's: the station, from the server's list of all of them.
+  if (place.street) {
+    const atAddress = (await lookups.search(place.street, place.at).catch(() => []))
+      .filter((s) => s.addressMatch && distanceM(place.at, [s.lon, s.lat]) <= ADDRESS_MATCH_M);
+    const station = oneBusiness(atAddress, place.at);
+    if (station) return station;
+  }
   // A street address without a name of its own is not a station, whatever is next door.
   if (isArea(place) || (place.address && !place.name && !isFuelPlace(place))) return null;
   const away = (s: StationView) => distanceM(place.at, [s.lon, s.lat]);

@@ -1,6 +1,6 @@
 import type { StationView } from '@openfumes/scorer/views';
 import type { Place } from '../api/geocode.js';
-import { distinctWords, KIND_MATCH_M, NAME_MATCH_M, namesMatch, stationAt, type Lookups } from './placeStation.js';
+import { ADDRESS_MATCH_M, distinctWords, KIND_MATCH_M, NAME_MATCH_M, namesMatch, stationAt, type Lookups } from './placeStation.js';
 
 // 0.001 degrees of latitude is about 111 m.
 const north = (lat: number, metres: number) => lat + metres / 111_195;
@@ -70,4 +70,33 @@ test('a station not loaded on the map is found by asking the server, and a serve
   expect((await stationAt(place({ name: 'Space Age Travel Center', kind: 'landuse=retail' }), lookups))?.id).toBe('osm:way/9');
   const down: Lookups = { search: async () => { throw new Error('down'); }, around: async () => { throw new Error('down'); } };
   expect(await stationAt(place({ name: 'Space Age Travel Center', kind: 'amenity=fuel' }), down)).toBeNull();
+});
+
+describe('an address that is a station', () => {
+  const withAddress = (s: StationView): StationView => ({ ...s, addressMatch: true });
+  const lookups = (results: StationView[]): Lookups & { searched: string[] } => {
+    const searched: string[] = [];
+    return { searched, search: async (q) => { searched.push(q); return results; }, around: async () => [] };
+  };
+  const address = place({ kind: 'building=commercial', address: true, street: '4140 Southeast Harrison Street' });
+
+  test('opens the station at exactly that address, asking by the address', async () => {
+    const l = lookups([withAddress(station(1, 'Space Age', 30))]);
+    expect((await stationAt(address, l))?.id).toBe('osm:way/1');
+    expect(l.searched[0]).toBe('4140 Southeast Harrison Street'); // the town comes from where it is, not the place search's postal town
+  });
+
+  test('car and truck pumps at one address: the named one, then the nearest', async () => {
+    expect((await stationAt(address, lookups([withAddress(station(1, 'Gas station', 5)), withAddress(station(2, 'Space Age', 60))])))?.id).toBe('osm:way/2');
+    expect((await stationAt(address, lookups([withAddress(station(1, 'Gas station', 50)), withAddress(station(2, 'Gas station', 5))])))?.id).toBe('osm:way/2');
+  });
+
+  test('two different businesses at one address, or the same address in a far town, keep the pin', async () => {
+    expect(await stationAt(address, lookups([withAddress(station(1, 'Space Age', 5)), withAddress(station(2, 'Shell', 10))]))).toBeNull();
+    expect(await stationAt(address, lookups([withAddress(station(1, 'Space Age', ADDRESS_MATCH_M + 500))]))).toBeNull();
+  });
+
+  test('a neighbouring address near a station keeps the pin', async () => {
+    expect(await stationAt(address, lookups([station(1, 'Space Age', 20)]))).toBeNull(); // found by name words, not the address
+  });
 });

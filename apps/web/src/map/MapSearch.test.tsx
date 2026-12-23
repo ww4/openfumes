@@ -80,3 +80,17 @@ test("a station named from a store list says so in the results", async () => {
   await user.type(box, 'frankfort truck');
   expect((await screen.findByRole('button', { name: /Frankfort Truck Stop/ })).textContent).toContain("name from Valero's store list");
 });
+
+test('the same address in two towns: Enter waits for the person to pick', async () => {
+  serve([
+    station(1, 'Space Age', { address: '4140 Southeast Harrison Street, Milwaukie', addressMatch: true }),
+    station(2, 'Speedway', { address: '4140 Southeast Harrison Street, Frankfort', addressMatch: true }),
+  ], { features: [] });
+  const { user, box, onStation } = setup();
+  await user.type(box, '4140 SE Harrison St');
+  expect((await screen.findByRole('button', { name: /Space Age/ })).textContent).toContain('At the address you typed');
+  await user.keyboard('{Enter}');
+  expect(onStation).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: /Speedway/ }));
+  expect(onStation).toHaveBeenCalledWith(expect.objectContaining({ id: 'osm:node/2' }));
+});

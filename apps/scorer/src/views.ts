@@ -104,6 +104,8 @@ export interface StationView extends SaysUnits {
    * fill up here: what the signs are, for asking drivers nearby. Left out otherwise.
    */
   truckQuestion?: { sources: string[] };
+  /** Only in search results: the station is at exactly the address that was searched for */
+  addressMatch?: true;
   /** Sats in open pledges for whoever settles whether semis can fill up here. Left out when there are none. */
   truckSats?: number;
 }

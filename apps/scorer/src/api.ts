@@ -231,7 +231,15 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     const pots = scorer.pots(now());
     // Names drivers agreed on change as reports come in, so they are looked up each time.
     const agreed = scorer.confirmedNames().map(({ stationId, name }) => ({ id: stationId, name }));
-    return reply.send(search.find(q, near, MAX_SEARCH, agreed, countriesAsked(req).shows).map((s) => view(s, pots)));
+    // A station at exactly the address typed comes first, marked so the app can tell.
+    const { shows } = countriesAsked(req);
+    const atAddress = search.atAddress(q, near, MAX_SEARCH, shows);
+    const exact = new Set(atAddress.map((s) => s.id));
+    const named = search.find(q, near, MAX_SEARCH, agreed, shows).filter((s) => !exact.has(s.id));
+    return reply.send([
+      ...atAddress.map((s) => ({ ...view(s, pots), addressMatch: true as const })),
+      ...named.slice(0, Math.max(0, MAX_SEARCH - atAddress.length)).map((s) => view(s, pots)),
+    ]);
   });
 
   // Stations in a box that may be truck stops and still need a driver's answer, most likely first.

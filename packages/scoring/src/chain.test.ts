@@ -69,3 +69,10 @@ test("a station OpenStreetMap has no name for is listed as the store list's name
   // already on another list: keeps that listing, and still gets a name to go by
   expect(stations.get('osm:node/3')).toMatchObject({ chain: { list: 'x' }, listedAs: { name: 'Exit 9 Plaza' } });
 });
+
+test("a store list's address is kept for finding a station OpenStreetMap has no address for, and OpenStreetMap's wins", () => {
+  const { stations } = run([station('osm:node/1', 0), station('osm:node/2', 5000, { address: '1 Main Street, Here' })], [stop({ address: '791 10th St, Carlin' }), stop({ ref: '2', lat: at(5000), address: '9 Other Rd, There' })]);
+  expect(stations.get('osm:node/1')?.listedAddress).toBe('791 10th St, Carlin');
+  expect(stations.get('osm:node/1')?.address).toBeUndefined();
+  expect(stations.get('osm:node/2')?.listedAddress).toBeUndefined();
+});

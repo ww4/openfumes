@@ -12,6 +12,8 @@ export interface Place {
   name?: string;
   /** Whether it is a street address with a house number */
   address?: boolean;
+  /** Its house number and street, when it has a house number, as `4140 Southeast Harrison Street`. Where it is settles the town. */
+  street?: string;
 }
 
 const UNITED_STATES = '-180,15,-60,72';
@@ -33,6 +35,7 @@ export async function findPlaces(text: string, signal?: AbortSignal): Promise<Pl
     return {
       label: [...new Set(parts)].join(', '), at: geometry.coordinates,
       ...(p.osm_key && { kind: `${p.osm_key}=${p.osm_value ?? ''}` }), ...(p.name && { name: p.name }), ...(p.housenumber && { address: true }),
+      ...(p.housenumber && p.street && { street: `${p.housenumber} ${p.street}` }),
     };
   });
 }

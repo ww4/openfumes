@@ -53,3 +53,25 @@ test('generic words such as "travel center" are not needed, but rank a station t
   expect(ids('space age travel center')).toEqual(['osm:way/2', 'osm:way/1']);
   expect(ids('travel center')).toEqual(['osm:way/2', 'osm:way/3']); // only generic words: then they are all needed
 });
+
+test('a typed address finds the stations at exactly that address, nearest first, and the API puts them first', async () => {
+  const at = [
+    station('osm:way/10', 45.446, -122.62, { name: 'Space Age', address: '4140 Southeast Harrison Street, Milwaukie' }),
+    station('osm:way/11', 38.2, -84.87, { name: 'Speedway', address: '4140 Southeast Harrison Street, Frankfort' }),
+    station('osm:way/12', 45.447, -122.62, { name: 'Harrison Fuel', address: '4142 Southeast Harrison Street, Milwaukie' }),
+    station('osm:way/13', 40.72, -116.1, { name: 'ONE9 Travel Center', listedAddress: '791 10th St, Carlin' }),
+  ];
+  const search = new StationSearch(at);
+  expect(search.atAddress('4140 SE Harrison St', [-122.6, 45.4], 8).map((s) => s.id)).toEqual(['osm:way/10', 'osm:way/11']);
+  expect(search.atAddress('4140 SE Harrison St, Milwaukie, OR', null, 8).map((s) => s.id)).toEqual(['osm:way/10']);
+  expect(search.atAddress('791 10th Street, Carlin, NV', null, 8).map((s) => s.id)).toEqual(['osm:way/13']); // from a store list
+  expect(search.atAddress('Harrison', null, 8)).toEqual([]);
+
+  const db = openDb(':memory:');
+  const ctx = context(at);
+  const scorer = new Scorer({ db, ctx, now: () => NOW, publish: recorder().publish });
+  const api = buildApi({ scorer, db, stations: ctx.stations, reference, router: noRouter, now: () => NOW });
+  const found = (await api.inject('/v1/search?q=4140+SE+Harrison+St%2C+Milwaukie')).json() as { id: string; addressMatch?: true }[];
+  expect(found[0]).toMatchObject({ id: 'osm:way/10', addressMatch: true });
+  expect(found.filter((s) => s.addressMatch)).toHaveLength(1);
+});
