@@ -140,13 +140,26 @@ The scorer sends no reason back. To see whether a report counted, look up the dr
 | 3 | Reporting the same price as another driver, at most once in 12 hours for each station and fuel. Repeating your own price earns nothing |
 | 5 | The first driver's bonus, once someone confirms their price |
 
+### Limits on points and rewards
+
+From January 8, 2027 (UTC), a report earns no points and wins no rewards when either of these is true:
+
+- The driver's reports from the last 24 hours that could earn already cover 100 different stations, and this station is not one of them.
+- The station is too far from one of those reports for the time between them: more than 10 miles plus 100 miles for each hour between the two `observed_at` times, in a straight line.
+
+The price counts all the same. It shows on the map and can confirm another driver's. Send each report with the `observed_at` of that visit, so that reports sent together after a day offline are not taken for one moment. The [specification](spec/openfumes-v1.md#limits-on-what-one-person-earns) has the details.
+
 ## Rewards
 
 People can pledge Bitcoin, in sats, to whoever first reports a price at a station. A report from your app can win one, and your app has nothing to do for that. `potSats` in the station search says how much is waiting, if you want to show it.
 
 The first accepted price wins, from anyone but the pledger. The driver must have been at the pump after the pledge was made and before it ran out, and some pledges ask for one fuel. A second driver is not needed to win.
 
-Confirmation can bring the payment sooner. The pledger's own app pays from the pledger's wallet, the next time it is open. By default it pays without asking when the price is confirmed or the driver has 100 points, and otherwise asks the pledger first. OpenFumes cannot make anyone pay a pledge.
+The pledger's own app pays from the pledger's wallet, the next time it is open. It asks the pledger before every payment unless they turned on automatic payment. Then it pays without asking only when the driver is *established*, which means prices accepted on at least 3 different days over a week or more. As the pledger chose, either another established driver must also have confirmed the price, or the driver must have 100 points or more. OpenFumes cannot make anyone pay a pledge.
+
+Some people keep a watch list of stations and offer a small reward there after some days without a price (`autoSats` in the station search). A report wins it in the same way, if it has a price for a car or truck fuel. For these, the owner's app pays established drivers without asking, up to the list's monthly limit, and asks about the rest.
+
+[The limits on points](#limits-on-points-and-rewards) are for rewards too. A pledge or a watch list reward that a report cannot win stays open for the next driver.
 
 To be paid, the driver needs a Lightning address that accepts Nostr payments (zaps) in the `lud16` field of their Nostr profile. A profile is replaced as a whole, so an app that adds the address must load the old profile first and keep the rest of it.
 

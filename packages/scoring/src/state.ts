@@ -8,7 +8,8 @@ import { MAX_KEYS_PER_PERSON } from './constants.js';
 import type { FacilityTally } from './facilities.js';
 import { freshness } from './freshness.js';
 import { checkPump, rank, sameMills, withoutWrong, type PumpWarning } from './pump.js';
-import { changed, follow, latestHistory, type KeyHistory, type Track } from './track.js';
+import { changed, follow, latestHistory, newestEarned, type KeyHistory, type Track } from './track.js';
+import { holdBack, isFull, recentStops, type Hold, type Stop } from './trail.js';
 import type { NameVote, Rejection, ScoringContext } from './types.js';
 
 /** Who calls one station what, in the order they first said so. */
@@ -45,6 +46,8 @@ export interface ScoringState {
   readonly chargingHistory: ImmutableMap<string, KeyHistory>;
   /** Keys that have sent their one anonymous report */
   readonly usedPasses: ImmutableSet<string>;
+  /** Each person's reports of the last day that could earn something */
+  readonly trails: ImmutableMap<string, readonly Stop[]>;
 }
 
 export interface ApplyResult {
@@ -54,6 +57,8 @@ export interface ApplyResult {
   awards: PointsAward[];
   /** The station's new state if its published prices changed, else null */
   station: StationState | null;
+  /** Why the report earns nothing though its prices count, or null when it can */
+  held: Hold | null;
 }
 
 const PAYMENTS: readonly Payment[] = ['credit', 'cash'];
@@ -61,7 +66,7 @@ const PAYMENTS: readonly Payment[] = ['credit', 'cash'];
 export function emptyState(): ScoringState {
   return {
     tracks: ImmutableMap(), history: ImmutableMap(), geohashes: ImmutableMap(), countries: ImmutableMap(), totals: ImmutableMap(), movedTo: ImmutableMap(), earlier: ImmutableMap(), names: ImmutableMap(), facilities: ImmutableMap(), pumps: ImmutableMap(),
-    charging: ImmutableMap(), chargingHistory: ImmutableMap(), usedPasses: ImmutableSet(),
+    charging: ImmutableMap(), chargingHistory: ImmutableMap(), usedPasses: ImmutableSet(), trails: ImmutableMap(),
   };
 }
 
@@ -88,9 +93,11 @@ export function applyMove(state: ScoringState, from: string, to: string): Scorin
   const [a, b] = [state.totals.get(from), state.totals.get(to)];
   let totals = state.totals.delete(from);
   if (a) totals = totals.set(to, { points: a.points + (b?.points ?? 0), accepted: a.accepted + (b?.accepted ?? 0) });
+  const trail = [...(state.trails.get(to) ?? []), ...(state.trails.get(from) ?? [])];
   return {
     ...state,
     totals,
+    trails: trail.length > 0 ? state.trails.delete(from).set(to, trail) : state.trails,
     movedTo: state.movedTo.set(from, to),
     earlier: state.earlier.delete(from).set(to, keys),
   };
@@ -106,10 +113,13 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
   // A one-off key is nobody, whatever else it has signed.
   const report = { ...reportAsSigned, pubkey: anonymous ? reportAsSigned.pubkey : person(reportAsSigned.pubkey) };
   if (anonymous && state.usedPasses.has(report.pubkey)) {
-    return { state, accepted: [], rejected: report.prices.map((line) => ({ line, reason: 'pass_used' })), awards: [], station: null };
+    return { state, accepted: [], rejected: report.prices.map((line) => ({ line, reason: 'pass_used' })), awards: [], station: null, held: null };
   }
   const keys = keysOf(state, report.pubkey);
-  let { tracks, history, geohashes, countries, totals, pumps } = state;
+  let { tracks, history, geohashes, countries, totals, pumps, trails } = state;
+  const stop = { stationId: report.stationId, observedAt: report.observedAt, createdAt: report.createdAt };
+  const recent = anonymous ? [] : recentStops(trails.get(report.pubkey) ?? [], report.createdAt);
+  const held = anonymous ? null : holdBack(recent, stop, ctx.stations);
   const accepted: PriceLine[] = [];
   const rejected: ApplyResult['rejected'] = [];
   const awards: PointsAward[] = [];
@@ -131,7 +141,7 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
 
     const before = tracks.get(key);
     const warning = pumps.get(key);
-    const entry = { value: line, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter: report.pubkey, ...(anonymous && { anonymous }) };
+    const entry = { value: line, observedAt: report.observedAt, createdAt: report.createdAt, reportId: report.id, reporter: report.pubkey, ...(anonymous && { anonymous }), ...(held && { held: true }) };
     const result = follow(before, entry, past?.confirmedAt ?? null, { same: (a, b) => sameMills(a.mills, b.mills, country), age: freshness, person, wins: rank(entry, before, warning, country) });
     tracks = tracks.set(key, withoutWrong(result.track, entry, country));
     const [low, high] = priceBand(ctx.reference(ctx.stations.get(report.stationId)!.region, line.fuel, report.createdAt), country);
@@ -152,7 +162,8 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
 
   // A pass is good for one report, whatever came of it.
   const usedPasses = anonymous ? state.usedPasses.add(report.pubkey) : state.usedPasses;
-  if (accepted.length === 0) return { state: anonymous ? { ...state, usedPasses } : state, accepted, rejected, awards, station: null };
+  if (accepted.length === 0) return { state: anonymous ? { ...state, usedPasses } : state, accepted, rejected, awards, station: null, held: null };
+  if (!anonymous && !held) trails = trails.set(report.pubkey, [...recent, stop]);
 
   const station = ctx.stations.get(report.stationId);
   if (station) {
@@ -167,8 +178,8 @@ export function applyReport(state: ScoringState, reportAsSigned: Report, ctx: Sc
   if (!anonymous) add(report.pubkey, 0, 1);
   for (const a of awards) add(a.pubkey, a.points, 0);
 
-  const next = { ...state, tracks, history, geohashes, countries, totals, pumps, usedPasses };
-  return { state: next, accepted, rejected, awards, station: isChanged ? stationState(next, report.stationId) : null };
+  const next = { ...state, tracks, history, geohashes, countries, totals, pumps, usedPasses, trails };
+  return { state: next, accepted, rejected, awards, station: isChanged ? stationState(next, report.stationId) : null, held };
 }
 
 export function stationState(state: ScoringState, id: StationId): StationState | null {
@@ -178,7 +189,7 @@ export function stationState(state: ScoringState, id: StationId): StationState |
     PAYMENTS.flatMap((payment) => {
       const current = state.tracks.get(trackKey(id, fuel, payment))?.current;
       if (!current) return [];
-      const { value, ...rest } = current;
+      const { value, held: _, ...rest } = current;
       return { ...value, ...rest };
     }),
   );
@@ -191,6 +202,27 @@ export function stationState(state: ScoringState, id: StationId): StationState |
     }),
   );
   return { stationId: id, geohash, ...unitsIn(state.countries.get(id) ?? 'US'), prices, pumps };
+}
+
+/**
+ * The newest report at a station that could earn something, going by its current prices, or null when there is none. Rewards
+ * that wait for days without a price count from it.
+ */
+export function lastEarnedAt(state: ScoringState, id: StationId): { at: number; reportId: string } | null {
+  let last: { at: number; reportId: string } | null = null;
+  for (const fuel of FUELS) {
+    for (const payment of PAYMENTS) {
+      const track = state.tracks.get(trackKey(id, fuel, payment));
+      const newest = track ? newestEarned(track) : null;
+      if (newest && (!last || newest.createdAt > last.at)) last = { at: newest.createdAt, reportId: newest.reportId };
+    }
+  }
+  return last;
+}
+
+/** Whether points and rewards are paused for this person at stations they have not lately reported on. */
+export function isAtLimit(state: ScoringState, pubkey: string, now: number): boolean {
+  return isFull(state.trails.get(currentKey(state, pubkey)) ?? [], now);
 }
 
 export function totals(state: ScoringState): Map<string, { points: number; accepted: number }> {

@@ -10,4 +10,5 @@ export * from './pledges.js';
 export { addPricePages, pricedStoreProblem, pricePageOf, type PricedStore } from './pricePages.js';
 export { isWarned, sameMills } from './pump.js';
 export * from './state.js';
+export type { Hold } from './trail.js';
 export * from './types.js';

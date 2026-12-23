@@ -13,6 +13,8 @@ export interface Sighting<T> {
   reporter: string;
   /** Sent with a one-time pass, so nobody knows who it is from. It might be anyone, also someone who reports here by name. */
   anonymous?: boolean;
+  /** The report earns nothing (trail.ts). Its price counts all the same. */
+  held?: boolean;
 }
 
 /** What is known about one price: a fuel at a gas station, or a speed at a charger. */
@@ -23,6 +25,11 @@ export interface Track<T> {
   bonusSettled: boolean;
   /** Accepted sightings observed in the CONFIRM_WINDOW_S before the current price, including it */
   recent: readonly Sighting<T>[];
+  /**
+   * While the current sighting earned nothing: the newest one before it that could, or null when there was none. Rewards
+   * for a station without a price go on from there, since nobody has won them yet.
+   */
+  earned?: Sighting<T> | null;
 }
 
 /** One key's history with one track. */
@@ -73,8 +80,8 @@ export function follow<T>(
 
   const awards: TrackAward[] = [];
   let confirmed = false;
-  if (entry.anonymous) {
-    // Nothing to give, and nobody to give it to.
+  if (entry.anonymous || entry.held) {
+    // Nothing to give, or nobody to give it to.
   } else if (matches) {
     const repeat = lastConfirmedAt !== null && now - lastConfirmedAt < CONFIRM_REPEAT_S;
     if (person(live.current.reporter) !== reporter && !repeat) {
@@ -94,14 +101,26 @@ export function follow<T>(
   // An anonymous sighting never counts, since it could be from one of the others.
   const isConfirmed = new Set(recent.flatMap((s) => (!s.anonymous && same(s.value, current.value) ? [person(s.reporter)] : []))).size >= 2;
   if (isConfirmed && !bonusSettled) {
-    if (!runStart.anonymous) awards.push(award(runStart, POINTS_BONUS, 'confirmed_bonus'));
+    if (!runStart.anonymous && !runStart.held) awards.push(award(runStart, POINTS_BONUS, 'confirmed_bonus'));
     bonusSettled = true;
   }
+  const earned = current.held ? lastEarned(before, entry) : undefined;
   return {
-    track: { current: { ...current, status: isConfirmed ? 'confirmed' : 'reported' }, runStart, bonusSettled, recent },
+    track: { current: { ...current, status: isConfirmed ? 'confirmed' : 'reported' }, runStart, bonusSettled, recent, ...(earned !== undefined && { earned }) },
     awards,
     confirmed,
   };
+}
+
+/** The newest sighting that could earn something, by when it was sent, with one more that may be it. */
+function lastEarned<T>(before: Track<T> | undefined, entry: Sighting<T>): Sighting<T> | null {
+  const known = before ? newestEarned(before) : null;
+  return entry.held || (known && known.createdAt >= entry.createdAt) ? known : entry;
+}
+
+/** The sighting that says since when nobody has earned anything here */
+export function newestEarned<T>(track: Track<T>): Sighting<T> | null {
+  return track.current.held ? (track.earned ?? null) : track.current;
 }
 
 /** Whether a track shows something other than it did before. */

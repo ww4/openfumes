@@ -171,6 +171,11 @@ export interface ReporterView {
   movedTo: string | null;
   points: number;
   accepted: number;
+  /**
+   * Set when they reported as many different stations in the last 24 hours as points and rewards are for, so that the app can
+   * say so. Anyone can work it out from the public reports.
+   */
+  atLimit?: true;
   /** For prices, newest first */
   awards: { reportId: string; stationId: StationId; fuel: Fuel; payment: Payment; points: number; reason: AwardReason }[];
   /** For charging prices, newest first */

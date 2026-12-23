@@ -1,5 +1,5 @@
 import { unitsIn, type Country, type PriceLine, type Report } from '@openfumes/protocol';
-import { ABS_LIMITS_MILLS, applyReport, emptyState, MATCH_TOLERANCE_BY_COUNTRY, priceBand, RULES_VERSION, sameMills, stationState, type ScoringContext, type ScoringState } from './index.js';
+import { ABS_LIMITS_MILLS, applyReport, emptyState, MATCH_TOLERANCE_BY_COUNTRY, priceBand, rulesAt, sameMills, stationState, type ScoringContext, type ScoringState } from './index.js';
 
 // Two made-up stations, one on each side of the border.
 const T = 1796850000;
@@ -30,7 +30,7 @@ function play(...reports: Report[]) {
 }
 
 test('the US numbers, and so the version of the rules, are what they were', () => {
-  expect(RULES_VERSION).toBe('v2');
+  expect(rulesAt(T)).toBe('v2');
   expect(ABS_LIMITS_MILLS.US).toEqual([1000, 9990]);
   expect(MATCH_TOLERANCE_BY_COUNTRY.US).toBe(11);
 });

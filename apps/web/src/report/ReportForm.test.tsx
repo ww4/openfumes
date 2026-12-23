@@ -385,3 +385,30 @@ test('an official price that is still right is filled in with one tap, and says 
   await user.click(screen.getByRole('button', { name: /Still .* \(official, 7:00/ }));
   expect(screen.getByLabelText<HTMLInputElement>('Regular, cents a litre').value).toBe('141.9');
 });
+
+describe('at 100 stations in a day', () => {
+  const NOTE = /You've reported 100 different stations in the last 24 hours\. Thank you! Prices from more stations still show on the map, but points and rewards for them pause until the first of those 100 is a day old\./;
+  async function report(isAtLimit: () => Promise<boolean>, left = 0) {
+    const user = userEvent.setup();
+    render(<ReportForm station={station} selectedFuel="regular" canShare={false} isAtLimit={isAtLimit} onSubmit={async () => ({ sent: 1 - left, left })} onClose={() => {}} now={() => 1796850000} />);
+    await user.type(screen.getByLabelText('Regular'), '289');
+    await user.click(send());
+    await screen.findByText(left === 0 ? 'Sent. Thanks for reporting.' : /^Saved\./);
+  }
+
+  test('says thanks and what pauses, after the report is sent', async () => {
+    await report(async () => true);
+    expect((await screen.findByText(NOTE)).textContent).toMatch(NOTE);
+  });
+
+  test('says nothing below that, when the server does not answer, or before the report is sent', async () => {
+    const isAtLimit = vi.fn(async () => true);
+    for (const [ask, left] of [[async () => false, 0], [async () => { throw new Error('offline'); }, 0], [isAtLimit, 1]] as const) {
+      await report(ask, left);
+      await act(async () => {});
+      expect(screen.queryByText(NOTE)).toBeNull();
+      cleanup();
+    }
+    expect(isAtLimit).not.toHaveBeenCalled();
+  });
+});

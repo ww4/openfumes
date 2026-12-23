@@ -1,5 +1,5 @@
 import { buildClaimTemplate, countryOf, unitsIn, type Claim, type Country, type FacilityReport, isPledgeFacility, parseDeletion, parsePledge, parseReport, type Fuel, type Pledge, type PledgeFacility, type Payment, type PriceLine, type PublishedClaim, type Report, type StationId, type StationState } from '@openfumes/protocol';
-import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, isForEngines, judgePledge, matchPledges, matchSettled, RULES_VERSION, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
+import { CLAIM_PAY_WINDOW_S, CONFIRM_WINDOW_S, ESTABLISHED_MIN_DAYS, ESTABLISHED_MIN_SPAN_S, isForEngines, judgePledge, matchPledges, matchSettled, rulesAt, sameMills, VERIFIED_MIN_PEOPLE, VERIFIED_MIN_SHARE, type ScoringContext } from '@openfumes/scoring';
 import { getEventHash, type Event } from 'nostr-tools/pure';
 import type { BountyOffer } from './bountyLists.js';
 import type { Db } from './db.js';
@@ -126,7 +126,7 @@ export class PledgeBook {
       const claim: Claim = list ? { ...matched, list } : matched;
       // The event is signed later, but its id does not depend on the signature.
       const createdAt = report.createdAt;
-      const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, RULES_VERSION), pubkey: this.#ctx.scorerPubkey });
+      const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, rulesAt(createdAt)), pubkey: this.#ctx.scorerPubkey });
       const wanted = fuelOf.get(claim.pledgeId) ?? null;
       // A pledge or reward for any fuel is for what goes in a car or truck.
       const line = accepted.find((l) => (wanted === null ? isForEngines([l]) : l.fuel === wanted))!; // matchPledges found one
@@ -157,7 +157,7 @@ export class PledgeBook {
     const close = this.#db.prepare("UPDATE pledges SET status = 'claimed' WHERE id = ?");
     return matchSettled(open.map(toPledge), answer, facility, has).map((claim) => {
       const createdAt = answer.createdAt;
-      const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, RULES_VERSION), pubkey: this.#ctx.scorerPubkey });
+      const id = getEventHash({ ...buildClaimTemplate(claim, createdAt, rulesAt(createdAt)), pubkey: this.#ctx.scorerPubkey });
       insert.run(id, claim.pledgeId, claim.reportId, claim.pledger, claim.reporter, claim.stationId, claim.sats, createdAt, facility, has ? 1 : 0);
       close.run(claim.pledgeId);
       return { ...claim, id, createdAt };

@@ -1,10 +1,31 @@
-// Every number in the scoring rules lives here. Changing one means a new RULES_VERSION. Adding a country does not, as long
+// Every number in the scoring rules lives here. Changing one means a new RULES_VERSION, from a moment that is still to come
+// (V3_FROM), so that what was scored before stays the same. Adding a country does not, as long
 // as nothing changes for the stations of the others: every result there stays the same.
 // Times are in seconds and prices in mills (thousandths of a dollar), per gallon in the US and per litre in Canada.
 
 import type { Country } from '@openfumes/protocol';
 
-export const RULES_VERSION = 'v2';
+export const RULES_VERSION = 'v3';
+/**
+ * Reports made from this moment on are scored by v3, and earlier ones by v2, whenever that is done. So points and claims
+ * already given stay as they were, with the same event ids, when a scorer starts again or is rebuilt from the relay.
+ * It must be later than the moment a server first runs this code: a report made in between would be scored by v2 when
+ * it comes and by v3 after a restart.
+ */
+export const V3_FROM = 1_799_366_400; // 2027-01-08 00:00 UTC
+/** The version of the rules for something made at a time, which is in every event the scorer signs */
+export const rulesAt = (createdAt: number): string => (createdAt < V3_FROM ? 'v2' : RULES_VERSION);
+
+/** Points and rewards are for this many different stations per person in any EARNING_WINDOW_S. More prices count, and earn nothing. */
+export const EARNING_STATIONS = 100;
+export const EARNING_WINDOW_S = 86_400;
+/** A report earns nothing when getting there from another one would have taken more than this, in a straight line */
+export const EARNING_SPEED_MPS = 44.704; // 100 miles an hour
+/**
+ * and it is this much further than that. A price that is typed has the time of typing, so someone who enters what they
+ * saw on the way has several stations at one moment. Ten miles is about ten minutes of driving.
+ */
+export const EARNING_SPEED_SLACK_M = 16_093; // 10 miles
 
 export const MAX_FUTURE_SKEW_S = 600;
 export const MAX_OBSERVED_AGE_S = 86_400;

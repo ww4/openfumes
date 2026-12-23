@@ -2,7 +2,7 @@ import { MessageTo, MessageToRefused } from './messageTo.js';
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
 import { convertMills, COUNTRIES, countryOf, countryPricedIn, FACILITIES, FUELS, isCountry, isFacility, unitsIn, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Country, type ExchangeRate, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
-import { chargeFreshness, freshness, isWarned, newerPrices, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
+import { chargeFreshness, freshness, isWarned, newerPrices, PASSES_PER_PERIOD, rulesAt, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { Db } from './db.js';
@@ -200,7 +200,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     });
   });
 
-  api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: RULES_VERSION }));
+  api.get('/v1/scorer', (): ScorerView => ({ pubkey: scorer.pubkey, rules: rulesAt(now()) }));
 
   // The same for everyone who asks for the same countries and slow to change, so it is worked out at most every few minutes.
   const activeIn = new Map<string, { view: ActivityView; at: number }>();
@@ -370,6 +370,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
         movedTo: now === pubkey ? null : now,
         days: scorer.passes.daysReported(scorer.keysOf(pubkey)),
         ...(scorer.totals().get(pubkey) ?? { points: 0, accepted: 0 }),
+        ...(scorer.isAtLimit(pubkey) && { atLimit: true as const }),
         awards: mine(awards) as ReporterView['awards'],
         nameAwards: mine(nameAwards) as ReporterView['nameAwards'],
         chargeAwards: mine(chargeAwards) as ReporterView['chargeAwards'],

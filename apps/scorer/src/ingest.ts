@@ -3,7 +3,7 @@ import {
   type ChargePoints, type Charger, type ChargerId, type Facilities, type Facility, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
-  applyChargeReport, applyFacilities, applyMove, applyName, applyReport, confirmedFacilities, confirmedNames, currentCosts, currentKey, emptyState, keysOf, RULES_VERSION, stationFacilities, stationNaming, stationState, totals,
+  applyChargeReport, applyFacilities, applyMove, applyName, applyReport, confirmedFacilities, confirmedNames, currentCosts, currentKey, emptyState, isAtLimit, keysOf, lastEarnedAt, rulesAt, stationFacilities, stationNaming, stationState, totals,
   type ApplyResult, type CurrentCost, type ScoringContext, type ScoringState, type StationFacilities, type StationNaming,
 } from '@openfumes/scoring';
 import { verifiedSymbol, verifyEvent, type Event, type EventTemplate } from 'nostr-tools/pure';
@@ -103,8 +103,8 @@ export class Scorer {
       for (const l of result.accepted) line.run(r.id, l.fuel, l.payment, 1, null);
       for (const { line: l, reason } of result.rejected) line.run(r.id, l.fuel, l.payment, 0, reason);
       for (const a of result.awards) award.run(a.pubkey, a.reportId, a.stationId, a.fuel, a.payment, a.points, a.reason);
-      // A pledge is paid to someone, and this is from nobody.
-      return r.pass ? [] : this.pledges.claim(r, result.accepted, result.station, offers);
+      // A pledge is paid to someone, and an anonymous report is from nobody.
+      return r.pass || result.held ? [] : this.pledges.claim(r, result.accepted, result.station, offers);
     });
     const exists = db.prepare('SELECT 1 FROM reports WHERE id = ?');
     this.#exists = (id) => exists.get(id) !== undefined;
@@ -201,10 +201,14 @@ export class Scorer {
    */
   async republishBlocked(): Promise<boolean> {
     const { db, ctx } = this.#deps;
-    this.#toRepublish ??= new Set(db
-      .prepare('SELECT DISTINCT a.station_id FROM awards a JOIN reports r ON r.id = a.report_id WHERE r.pubkey IN (SELECT id FROM blocked) OR r.id IN (SELECT id FROM blocked)')
+    // From the reports themselves, since one that earned nothing has no award to say where it was.
+    this.#toRepublish ??= new Set((db
+      .prepare('SELECT json FROM reports WHERE pubkey IN (SELECT id FROM blocked) OR id IN (SELECT id FROM blocked)')
       .pluck()
-      .all() as StationId[]);
+      .all() as string[]).flatMap((json) => {
+        const parsed = parseReport(JSON.parse(json) as Event);
+        return parsed.ok ? [this.#here(parsed.value).stationId] : [];
+      }));
     for (const id of [...this.#toRepublish]) {
       const place = ctx.stations.get(id);
       const station = this.station(id) ?? (place && { stationId: id, geohash: stationGeohash(place.lat, place.lon), ...unitsIn(countryOf(place)), prices: [], pumps: [] });
@@ -258,11 +262,9 @@ export class Scorer {
     return stationState(this.#state, id);
   }
 
-  /** The newest price at a station, of any fuel, or null when it has none */
+  /** The newest price at a station, of any fuel, that could win a reward, or null when it has none */
   lastPrice(id: StationId): LastPrice {
-    let last: LastPrice = null;
-    for (const p of this.station(id)?.prices ?? []) if (!last || p.createdAt > last.at) last = { at: p.createdAt, reportId: p.reportId };
-    return last;
+    return lastEarnedAt(this.#state, id);
   }
 
   /**
@@ -364,6 +366,11 @@ export class Scorer {
 
   totals(): Map<string, { points: number; accepted: number }> {
     return totals(this.#state);
+  }
+
+  /** Whether someone has reported as many stations in the last day as points and rewards are for. */
+  isAtLimit(pubkey: string): boolean {
+    return isAtLimit(this.#state, pubkey, this.#deps.now());
   }
 
   /** The key a person uses now, given any key they have used. */
@@ -508,8 +515,8 @@ export class Scorer {
   }
 
   async #publishResults({ createdAt = 0, awards, claims }: Ingested): Promise<void> {
-    for (const award of awards ?? []) await this.#publish(buildPointsTemplate(award, createdAt, RULES_VERSION));
-    for (const claim of claims ?? []) await this.#publish(buildClaimTemplate(claim, claim.createdAt, RULES_VERSION));
+    for (const award of awards ?? []) await this.#publish(buildPointsTemplate(award, createdAt, rulesAt(createdAt)));
+    for (const claim of claims ?? []) await this.#publish(buildClaimTemplate(claim, claim.createdAt, rulesAt(claim.createdAt)));
   }
 
   /** Whether a relay took it */
@@ -518,7 +525,7 @@ export class Scorer {
     const last = this.#publishedAt.get(station.stationId) ?? 0;
     const createdAt = Math.max(this.#deps.now(), last + 1);
     this.#publishedAt.set(station.stationId, createdAt);
-    return this.#publish(buildStationPriceTemplate(station, createdAt, RULES_VERSION));
+    return this.#publish(buildStationPriceTemplate(station, createdAt, rulesAt(createdAt)));
   }
 
   async #publish(template: EventTemplate): Promise<boolean> {

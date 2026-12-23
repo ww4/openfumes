@@ -92,7 +92,7 @@ The scorer publishes one per station, replacing the previous one whenever the st
     ["price", "diesel", "3.459", "cash", "reported", "1796850000", "<report event id>"],
     ["currency", "USD"],
     ["unit", "gal"],
-    ["rules", "v2"]
+    ["rules", "v3"]
   ]
 }
 ```
@@ -115,20 +115,22 @@ A `["pump", "regular", "3.899", "credit", "3.099", "1796850000", "1"]` tag warns
     ["fuel", "regular"],
     ["points", "20"],
     ["reason", "price_change"],
-    ["rules", "v2"]
+    ["rules", "v3"]
   ]
 }
 ```
 
-`reason` is `price_change`, `confirmation` or `confirmed_bonus`. An award for a cash price also carries `["payment", "cash"]`; without it the award is for the credit price. `created_at` is that of the report that triggered the award, so publishing an award again produces the same event id and never counts twice. A reporter's point total is the sum of awards from the scorer key under a given `rules` version.
+`reason` is `price_change`, `confirmation` or `confirmed_bonus`. An award for a cash price also carries `["payment", "cash"]`; without it the award is for the credit price. `created_at` is that of the report that triggered the award, so publishing an award again produces the same event id and never counts twice. `rules` is the version in force at `created_at`: `v2` before 2027-01-08 00:00 UTC, and `v3` from then on. A reporter's point total is the sum of all awards from the scorer key.
 
-## Scoring rules v2
+## Scoring rules v3
 
-Since v1, a report has to be sent, and not only observed, before a pledge expires to win it. Everything else is the same.
+Since v2, there are [limits on what one person earns](#limits-on-what-one-person-earns). Since v1, a report has to be sent, and not only observed, before a pledge expires to win it. Everything else is the same.
+
+v3 is for reports with a `created_at` of 2027-01-08 00:00 UTC (1799366400) or later. Earlier ones are scored by v2 whenever that is done, so points and claims already given stay the same, with the same event ids, after a restart or a rebuild. A server has to run the new version before that moment.
 
 Scoring is a pure function of three inputs: the reports in order, the station list, and a dated table of reference prices. The scorer processes reports in order of `created_at`, then event id. "Now" for any rule is the `created_at` of the report being processed, so a replay gives identical results.
 
-The numbers below are starting values. They live in one constants file and changing any of them means a new `rules` version. Adding a country's own numbers does not, as long as every result for the stations of the others stays the same. Amounts are for the US. [Countries](#countries) has those that differ in Canada.
+The numbers below are starting values. They live in one constants file and changing any of them means a new `rules` version, from a moment still to come. Adding a country's own numbers does not, as long as every result for the stations of the others stays the same. Amounts are for the US. [Countries](#countries) has those that differ in Canada.
 
 ### Ingest guard
 
@@ -180,6 +182,25 @@ Points are awarded per accepted line. Reports signed by the scorer key earn noth
 | `confirmed_bonus` | Paid to the original reporter the first time their price becomes `confirmed` | 5 |
 
 The staleness multiplier is the demand signal that later becomes bounties: 1 when the previous price was under 24 hours old, 2 for 24 to 72 hours, 3 for over 72 hours or no previous price. A line from the same key that matches that key's own current price earns nothing.
+
+### Limits on what one person earns
+
+Points and rewards are for prices that someone could have driven past. A report is *held back* when either of these is true. It then earns no points, for itself or later as a `confirmed_bonus`, and wins no pledge and no watch list reward.
+
+| Reason | Rule |
+| --- | --- |
+| Too many stations | The person's earning reports from the last 24 hours are already at 100 different stations, and this station is not one of them |
+| Too far away | The station is more than 10 miles (16,093 m) plus 100 miles an hour (44.704 m/s) times the difference in `observed_at` from the station of any of the person's earning reports from the last 24 hours, in a straight line |
+
+- An *earning report* has at least one accepted line, is not anonymous and was not held back itself. Those held back do not count towards the 100, and do not become a place to measure from. Otherwise one report from a far city would clear the way for all the next ones there.
+- The 24 hours go by `created_at`, which the relay checks. Nothing checks `observed_at`, so going by it would let someone spread one batch of reports over a day that is past. A report counts while its `created_at` is later than that of the new one minus 24 hours.
+- The distance is measured to every earning report of those 24 hours, before or after in `observed_at`, not only the last to arrive. So the order in which reports come in makes no difference to it, and many small steps at one moment do not add up to a long way. Someone who sets false times can at most describe a drive that is possible.
+- The 10 miles are for stations close together, for signs seen from one spot, and for people who type the prices from their drive when they stop: a typed price has the time of typing.
+- The person is all keys that have [moved](#moving-to-another-key) to one.
+- Nothing else changes. The price is accepted, can become the current one, and confirms others. Someone else whose price it confirms gets their `confirmed_bonus`. A pledge stays open, and a [watch list](#kind-33669-watch-list-with-a-reward) reward goes on as if the report had not come.
+- This is for fuel prices only, not for charging prices, names or what a station has.
+
+`GET /v1/reporters/<public key>` has `atLimit: true` while someone is at 100 stations, so that an app can tell them.
 
 ### Edge cases
 
@@ -249,7 +270,7 @@ A pledge is a signed promise to pay sats to whoever first reports a price at a s
 ### How a pledge is paid
 
 1. A user picks a station, an amount and an expiry, and publishes a pledge. Open pledges on one station add up to its pot, which the map shows.
-2. The scorer watches accepted reports. A pledge is won by the first accepted price line at that station, observed after the pledge was created, and both observed and sent before it expires, from a key other than the pledger's. If the pledge names a fuel, the line must be for that fuel. The scorer publishes a claim.
+2. The scorer watches accepted reports. A pledge is won by the first accepted price line at that station from a report that was not [held back](#limits-on-what-one-person-earns), observed after the pledge was created, and both observed and sent before it expires, from a key other than the pledger's. If the pledge names a fuel, the line must be for that fuel. The scorer publishes a claim.
 3. The next time the pledger's app is open, it sees the claim. It pays through the pledger's connected wallet (Nostr Wallet Connect, NIP-47) without asking when the auto-pay rule is met; otherwise it asks the pledger to approve.
 4. The app shows its payment request to the pledger's other devices and looks for theirs, as [Paying once](#paying-once) describes. The payment is a standard zap (NIP-57) to the reporter's Lightning address, tagged with the claim. The zap receipt marks the claim paid.
 
@@ -314,7 +335,7 @@ Signed by the scorer, one per pledge won.
     ["i", "osm:node:123456789"],
     ["k", "osm"],
     ["amount", "500"],
-    ["rules", "v2"]
+    ["rules", "v3"]
   ]
 }
 ```
@@ -358,7 +379,7 @@ A watch list is a set of stations someone keeps an eye on. The app keeps lists o
 }
 ```
 
-At time `t`, a station on the list offers `min(max, amount + daily × whole days since start)`, where start is the later of `since` and the station's newest price plus `after` seconds. A station that never had a price starts at `since`. An [official price](#official-prices-in-quebec) counts as a price here: the station's newest is the later of the last report's and that of the last day on which it had an official one, which counts from 9:00 AM in Quebec, or from when the scorer got it if that was later. So no reward is offered where there is an official price of the day. The scorer keeps those days, so the same report at the same time always finds the same reward, and a claim never changes. The first accepted report of a fuel for cars or trucks (not DEF, kerosene or propane) that is not the owner's wins what is offered at the report's `created_at`, and the scorer issues a claim for it (kind 3663) with `["a", "33669:<owner pubkey>:<d>", "", "list"]` beside the `pledge` tag. The `pledge` tag then holds the SHA-256 of `<list address>|<station id>|<id of the report with the station's newest price, or "none">`, which stays the same for as long as the station goes without a price, so a list pays once for each such time. The app pays and remembers it the same way as a pledge.
+At time `t`, a station on the list offers `min(max, amount + daily × whole days since start)`, where start is the later of `since` and the station's newest price plus `after` seconds. A report that was [held back](#limits-on-what-one-person-earns) does not count as the newest price here, nor in the `pledge` tag below: for each fuel and payment type whose current price came from one, the newest report before it that was not held back counts. A station that never had a price starts at `since`. An [official price](#official-prices-in-quebec) counts as a price here: the station's newest is the later of the last report's and that of the last day on which it had an official one, which counts from 9:00 AM in Quebec, or from when the scorer got it if that was later. So no reward is offered where there is an official price of the day. The scorer keeps those days, so the same report at the same time always finds the same reward, and a claim never changes. The first accepted report of a fuel for cars or trucks (not DEF, kerosene or propane) that is not the owner's wins what is offered at the report's `created_at`, and the scorer issues a claim for it (kind 3663) with `["a", "33669:<owner pubkey>:<d>", "", "list"]` beside the `pledge` tag. The `pledge` tag then holds the SHA-256 of `<list address>|<station id>|<id of the report with the station's newest price, or "none">`, which stays the same for as long as the station goes without a price, so a list pays once for each such time. The app pays and remembers it the same way as a pledge.
 
 All of a list's claims in one calendar month (UTC), paid or not, add up to no more than `cap`; the last may be cut short to fit. Once the cap is reached, the list's stations show no reward until the month ends.
 
