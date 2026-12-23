@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ChainStop, PricedStore } from '@openfumes/scoring';
+import { pricedStoreProblem, type ChainStop, type PricedStore } from '@openfumes/scoring';
 import { MAVERIK_SITEMAP, PRICED_LISTS, pricedStores } from './pricedStores.js';
 import { chainStops, LISTS, type AtpFeature } from './chainStops.js';
 
@@ -40,6 +40,10 @@ if (stops.length < MIN_STOPS) throw new Error(`Only ${stops.length} truck stops 
 
 // Stores looked up by hand come first, because their addresses go straight to the prices.
 const byHand = JSON.parse(await readFile(new URL('../../../data/price-pages.seed.json', import.meta.url), 'utf8')) as PricedStore[];
+for (const store of byHand) {
+  const problem = pricedStoreProblem(store);
+  if (problem) throw new Error(`price-pages.seed.json: ${problem}, in ${JSON.stringify(store)}`);
+}
 // Maverik publishes the addresses of its store pages for search engines. The store list has only the street addresses.
 const answer = await fetch(MAVERIK_SITEMAP, { headers: agent, signal: AbortSignal.timeout(60_000) });
 if (!answer.ok) throw new Error(`${MAVERIK_SITEMAP} answered ${answer.status}`);

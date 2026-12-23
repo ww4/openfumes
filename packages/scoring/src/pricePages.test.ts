@@ -1,5 +1,5 @@
 import { addChainStops, type ChainStop } from './chain.js';
-import { addPricePages, isSameStore, pricePageOf } from './pricePages.js';
+import { addPricePages, isSameStore, pricedStoreProblem, pricePageOf, type PricedStore } from './pricePages.js';
 import type { Station } from './types.js';
 
 const at = (metresNorth: number) => 38.5 + metresNorth / 110_540;
@@ -60,7 +60,8 @@ test('a page looked up by hand goes to its station, also after a mapper redrew i
 });
 
 test('a chain with one page for all its stations gives it to each of them, by brand', () => {
-  const { stations } = addPricePages(byId(station('osm:node/1', 0, { brand: 'Road Ranger' }), station('osm:node/2', 500, { name: 'Fast Stop' })), []);
+  const { stations } = addPricePages(byId(station('osm:node/1', 0, { brand: 'Road Ranger' }), station('osm:node/2', 500, { name: 'Fast Stop' }), station('osm:node/3', 900, { brand: "BJ's Wholesale Club" })), []);
+  expect(stations.get('osm:node/3')?.pricePage).toEqual({ chain: "BJ's", site: 'bjs.com', url: 'https://www.bjs.com/gas', kind: 'pick' });
   expect(stations.get('osm:node/1')?.pricePage).toMatchObject({ site: 'roadrangerusa.com', kind: 'all' });
   expect(stations.get('osm:node/2')?.pricePage).toBeUndefined();
 });
@@ -73,4 +74,19 @@ test('an address of EG America without the number at its end is one tap short of
 
 test('the website is named the way people know it', () => {
   expect(pricePageOf({ list: 'maverik', url: 'https://locations.maverik.com/ut/town/1-main-st' })?.site).toBe('maverik.com');
+});
+
+test('an entry that names no station and no known chain is skipped, and the import can say what is wrong with it', () => {
+  const place = { lat: at(0), lon: -89.8 };
+  const own = { list: 'own', chain: 'Corner Fuel', url: 'https://fuel.example/prices' };
+  const unknown = { list: 'nobody', url: 'https://fuel.example/prices' };
+  const here = byId(station('osm:node/1', 0, { name: 'Corner Fuel' }));
+  expect(addPricePages(here, [{ ...own, ...place }, { ...unknown, ...place }, { ...unknown, station: 'osm:node/1' }]).linked).toBe(0);
+  expect(pricedStoreProblem({ ...own, ...place })).toMatch(/needs a station/);
+  expect(pricedStoreProblem({ ...unknown, ...place })).toMatch(/not a known list/);
+  expect(pricedStoreProblem({ list: 'kwik_trip', url: 'https://www.kwiktrip.com/', ...place })).toMatch(/not the address of one store/);
+  expect(pricedStoreProblem({ list: 'own', url: own.url, station: 'osm:node/1' })).toMatch(/needs a chain/);
+  expect(pricedStoreProblem({ ...own } as PricedStore)).toMatch(/needs a station/);
+  expect(pricedStoreProblem({ list: 'kwik_trip', url: 'https://www.kwiktrip.com/locator/store?id=1' } as PricedStore)).toMatch(/lat and lon/);
+  expect(pricedStoreProblem({ ...own, station: 'osm:node/1' })).toBeNull();
 });

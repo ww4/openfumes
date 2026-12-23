@@ -16,7 +16,9 @@ export function PricePageLink({ page: { chain, site, url, kind }, onLeave }: { p
     <a className="price-page" href={url} target="_blank" rel="noopener noreferrer" onClick={onLeave}>
       <strong>See prices on {site}{'\u00a0'}<span aria-hidden="true">↗</span></strong>{' '}
       <span>
-        {kind === 'all' ? `${chain} posts the prices of all its stations on one page. Look for this one there.` : `${chain} posts this station's prices on its own website.`}
+        {kind === 'all' ? `${chain} posts the prices of all its stations on one page. Look for this one there.`
+          : kind === 'pick' ? `${chain} posts prices for one station at a time. Pick this one there.`
+          : `${chain} posts this station's prices on its own website.`}
         {kind === 'details' && ' Tap “View Details” there.'}
       </span>{' '}
       <span className="visually-hidden">Opens in a new tab</span>

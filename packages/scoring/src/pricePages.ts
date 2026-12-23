@@ -48,6 +48,7 @@ const PRICE_SITES: Record<string, PriceSite> = {
 const ONE_PAGE: { brand: string; page: PricePage }[] = [
   { brand: 'road ranger', page: { chain: 'Road Ranger', site: 'roadrangerusa.com', url: 'https://roadrangerusa.com/fuel-prices', kind: 'all' } },
   { brand: 'fast stop', page: { chain: 'FAST STOP', site: 'efaststop.com', url: 'https://www.efaststop.com/fuel-finder', kind: 'all' } },
+  { brand: "bj's wholesale club", page: { chain: "BJ's", site: 'bjs.com', url: 'https://www.bjs.com/gas', kind: 'pick' } },
 ];
 
 /** The website's name, without what only computers need */
@@ -103,6 +104,17 @@ function pageFor(store: PricedStore): PricePage | null {
   return { chain: store.chain, site: siteOf(new URL(store.url)), url: store.url, ...(store.kind && { kind: store.kind }) };
 }
 
+/** What is wrong with an entry, for whoever wrote it by hand, or null. `addPricePages` leaves such an entry out. */
+export function pricedStoreProblem(store: PricedStore): string | null {
+  const own = store.list === 'own';
+  if (!own && !Object.hasOwn(PRICE_SITES, store.list)) return `"${store.list}" is not a known list`;
+  if (own && !store.chain) return 'an "own" page needs a chain, the name of its owner';
+  if (!pageFor(store)) return own ? `${store.url} is not an https address` : `${store.url} is not the address of one store of ${store.list}`;
+  if ('station' in store) return store.station ? null : 'the station is empty';
+  if (own) return 'an "own" page needs a station';
+  return Number.isFinite(store.lat) && Number.isFinite(store.lon) ? null : 'it needs a station, or lat and lon';
+}
+
 /**
  * Give stations the page where their own prices are posted. A store that a list has by its place goes to the nearest
  * station with the chain's name, and each station and each page is used once.
@@ -134,7 +146,10 @@ export function addPricePages(stations: ReadonlyMap<StationId, Station>, stores:
       if (here(station)) link(station, page);
       continue;
     }
-    const { named } = PRICE_SITES[store.list]!;
+    // An `own` page has no chain name to look for around a place, so without a station it goes nowhere.
+    const known = PRICE_SITES[store.list];
+    if (!known) continue;
+    const { named } = known;
     const words = nameWords(page.chain);
     for (const { site, metres } of grid.near(store, STORE_TO_PUMPS_M)) {
       const theirs = wordsOf(site);

@@ -10,7 +10,7 @@ and not in it.
 
 ## Which stations have one
 
-7,135 stations, December 2026:
+7,282 stations, December 2026:
 
 | Owner | Page | Where the address is from | Stations |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@ and not in it.
 | EG America: Cumberland Farms, Turkey Hill, Kwik Shop, Loaf 'N Jug, Quik Stop, Fastrac, Certified, Sprint | the store, for most with the prices one tap further, under "View Details" | store list, or the station's website in OpenStreetMap | 861 |
 | Parker's Kitchen, Sapp Bros., 24/7 Travel Stores, GetGo, Enmarket | the store | by hand | 84 |
 | Road Ranger, FAST STOP | one page for all stations | the brand in OpenStreetMap | 86 |
+| BJ's Wholesale Club | one page, which shows one club at a time | the brand in OpenStreetMap | 147 |
 | Stations with a website of their own | theirs | by hand | 16 |
 
 The store lists are from [All The Places](https://www.alltheplaces.xyz) (CC0). Three files hold the addresses:

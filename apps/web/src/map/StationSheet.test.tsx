@@ -217,4 +217,7 @@ test('says when the prices are one tap further, or on a page with all stations',
   cleanup();
   show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'all' } });
   expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain("Love's posts the prices of all its stations on one page. Look for this one there.");
+  cleanup();
+  show({ ...loves, pricePage: { ...loves.pricePage!, kind: 'pick' } });
+  expect(screen.getByRole('link', { name: /See prices on/ }).textContent).toContain("Love's posts prices for one station at a time. Pick this one there.");
 });

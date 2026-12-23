@@ -1,4 +1,5 @@
-import { pricePageOf } from '@openfumes/scoring';
+import { readFileSync } from 'node:fs';
+import { pricedStoreProblem, pricePageOf, type PricedStore } from '@openfumes/scoring';
 import type { AtpFeature } from './chainStops.js';
 import { pricedStores } from './pricedStores.js';
 
@@ -32,4 +33,9 @@ test("the pages of EG America's stores are made from their addresses", () => {
   const found = pricedStores('eg_america_us', [eg('Turkey Hill', '320 N. Furnace St.'), eg('Turkey Hill', "1 O'Neil Rd"), eg('Somebody Else', '1 Main St')]);
   expect(found.map((s) => s.url)).toEqual(['https://www.turkeyhillcstores.com/stores-directory/pa/example-town/320-n-furnace-st-/']);
   expect(pricePageOf(found[0]!)).toMatchObject({ chain: 'Turkey Hill', kind: 'details' });
+});
+
+test('every entry written by hand can be used', () => {
+  const byHand = JSON.parse(readFileSync(new URL('../../../data/price-pages.seed.json', import.meta.url), 'utf8')) as PricedStore[];
+  expect(byHand.flatMap((store) => pricedStoreProblem(store) ?? [])).toEqual([]);
 });
