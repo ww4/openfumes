@@ -175,3 +175,12 @@ test('with one, a route across the border has one cheapest, and prices there are
   expect(await screen.findByText('about US $2.70 a gallon')).toBeTruthy();
   expect(screen.getByText(/Bank of Canada/)).toBeTruthy();
 });
+
+test('stations with an official price count as having one', async () => {
+  const official = { source: "Régie de l'énergie", date: '2020-01-01', observedAt: NOW - 7200, freshness: 'fresh' as const, prices: [{ fuel: 'regular' as const, mills: 1419 }] };
+  server(() => Response.json(result([stop(1, { country: 'CA', official }), stop(2, { country: 'CA' })])));
+  const user = await search();
+  await user.click(await screen.findByRole('checkbox', { name: 'Only stations with prices' }));
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.getByText('Official, 7:00 AM on January 1')).toBeTruthy();
+});

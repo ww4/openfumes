@@ -20,6 +20,7 @@ test('reads required values and fills in defaults', () => {
     eiaApiKey: null,
     eiaUrl: 'https://api.eia.gov/v2',
     ontarioPricesUrl: 'https://www.ontario.ca/v1/files/fuel-prices/fueltypesall.csv',
+    quebecPricesUrl: 'https://www.donneesquebec.ca/recherche/api/3/action/datastore_search?resource_id=58f9e2ee-9873-483e-9341-63c4e42fb520',
     exchangeUrl: 'https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1',
     dbPath: '../../data/scorer.sqlite',
     stationsPath: '../../data/stations.ndjson',

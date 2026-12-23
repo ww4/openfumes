@@ -51,7 +51,7 @@ export function renamesOf(stations: ReadonlyMap<StationId, Station>): Map<Statio
 /** Rows filed under a station's old id move to its new one, so that pledges and claims follow the station. */
 export function moveStations(db: Db, renamed: ReadonlyMap<StationId, StationId>): void {
   if (renamed.size === 0) return;
-  const tables = ['awards', 'names', 'name_awards', 'facility_reports', 'pledges', 'claims'];
+  const tables = ['awards', 'names', 'name_awards', 'facility_reports', 'pledges', 'claims', 'official_runs'];
   db.transaction(() => {
     for (const table of tables) {
       const move = db.prepare(`UPDATE ${table} SET station_id = ? WHERE station_id = ?`);

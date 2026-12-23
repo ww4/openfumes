@@ -2,7 +2,7 @@ import { countryOf, type Country, type ExchangeRate, type Fuel } from '@openfume
 import type { StationView } from '@openfumes/scorer/views';
 import { convertedPrice } from '../exchange.js';
 import { formatAge, unixNow } from '../format.js';
-import { bestPrice } from '../prices.js';
+import { bestPrice, officialTime } from '../prices.js';
 import { Price } from './Price.js';
 import { Reward } from './Reward.js';
 
@@ -39,7 +39,7 @@ export function StationRow({ station, fuel, place, badge, home, rate, onSelect, 
         <button type="button" className="row-price" onClick={() => onSelect(station)}>
           <Price mills={price.mills} country={country} />
           {rate && home && home !== country && <span className="row-detail">{convertedPrice(price.mills, country, home, rate)}</span>}
-          <span className="row-detail">{formatAge(price.observedAt, unixNow())}{price.payment === 'cash' && ', cash'}</span>
+          <span className="row-detail">{price.official ? `Official, ${officialTime(price.official.date, unixNow())}` : formatAge(price.observedAt, unixNow())}{price.payment === 'cash' && ', cash'}</span>
         </button>
       ) : (
         <button type="button" className="link row-price" onClick={() => onReport(station)}>Report price</button>

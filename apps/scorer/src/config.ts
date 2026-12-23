@@ -16,6 +16,8 @@ export interface Config {
   eiaUrl: string;
   /** Ontario's weekly price survey, or null to go without */
   ontarioPricesUrl: string | null;
+  /** Quebec's official prices at each station, or null to go without and forget the stored ones */
+  quebecPricesUrl: string | null;
   /** Where the exchange rate comes from, or null to go without */
   exchangeUrl: string | null;
   dbPath: string;
@@ -65,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     eiaApiKey: env.EIA_API_KEY || null,
     eiaUrl: (env.EIA_URL || 'https://api.eia.gov/v2').replace(/\/+$/, ''),
     ontarioPricesUrl: optional(env.ONTARIO_PRICES_URL, 'https://www.ontario.ca/v1/files/fuel-prices/fueltypesall.csv'),
+    quebecPricesUrl: optional(env.QUEBEC_PRICES_URL, 'https://www.donneesquebec.ca/recherche/api/3/action/datastore_search?resource_id=58f9e2ee-9873-483e-9341-63c4e42fb520'),
     exchangeUrl: optional(env.EXCHANGE_RATE_URL, 'https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1'),
     dbPath: env.DB_PATH || '../../data/scorer.sqlite',
     stationsPath,

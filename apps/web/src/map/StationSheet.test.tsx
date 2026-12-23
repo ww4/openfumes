@@ -238,3 +238,32 @@ test('near the border a price is also said in the units of the other side, and w
   expect(screen.getByText('about US $9.50 a gallon')).toBeTruthy();
   expect(screen.getByText(/Bank of Canada's exchange rate of December 22/)).toBeTruthy();
 });
+
+describe('official prices', () => {
+  const seven = Date.parse('2026-12-23T12:00:00Z') / 1000;
+  const quebec: StationView = {
+    ...base, country: 'CA', estimate: {}, official: { source: "Régie de l'énergie", date: '2026-12-23', observedAt: seven, freshness: 'fresh', prices: [{ fuel: 'regular', mills: 1419 }, { fuel: 'premium', mills: 1689 }] },
+  };
+  const at = (station: StationView) => render(<StationSheet station={station} onReport={() => {}} onPledge={() => {}} onClose={() => {}} now={() => seven + 5 * 3600} />);
+
+  test('say whose they are and of when, with a link to the source and its licence', () => {
+    at(quebec);
+    expect(screen.getByText('141.9 cents a litre')).toBeTruthy();
+    expect(screen.getAllByText("Régie de l'énergie, 7:00 this morning")).toHaveLength(2);
+    expect(screen.getByRole('link', { name: "Régie de l'énergie du Québec" }).getAttribute('href')).toContain('donneesquebec.ca');
+    expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toBeTruthy();
+    expect(screen.queryByText('No reports yet')).toBeNull();
+  });
+
+  test('give way to what a driver saw later, and the rest stay', () => {
+    at({ ...quebec, prices: [{ fuel: 'regular', payment: 'credit', mills: 1479, observedAt: seven + 4 * 3600, status: 'reported', freshness: 'fresh', evidence: null }] });
+    expect(screen.getByText('147.9 cents a litre')).toBeTruthy();
+    expect(screen.queryByText('141.9 cents a litre')).toBeNull();
+    expect(screen.getAllByText("Régie de l'énergie, 7:00 this morning")).toHaveLength(1);
+  });
+
+  test('are not credited where none is shown', () => {
+    at({ ...quebec, official: undefined as never });
+    expect(screen.queryByText(/Régie/)).toBeNull();
+  });
+});

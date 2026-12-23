@@ -28,6 +28,17 @@ export interface PriceView {
   anonymous?: true;
 }
 
+/** A government's prices at a station, all of one moment */
+export interface OfficialView {
+  /** Who publishes them, to be named wherever they are shown */
+  source: string;
+  /** The day in Quebec, `2026-12-23` */
+  date: string;
+  observedAt: number;
+  freshness: Freshness;
+  prices: { fuel: Fuel; mills: number }[];
+}
+
 /** A key that signs passes for anonymous reports */
 export interface PassKeyView {
   id: string;
@@ -90,6 +101,12 @@ export interface StationView extends SaysUnits {
   prices: PriceView[];
   /** Pumps that lately showed one price and charged another */
   pumps: PumpMismatch[];
+  /**
+   * Prices that a government publishes for this station: in Quebec those of the Régie de l'énergie, at 7 in the morning. They
+   * are not reports and not under the licence of `prices`, and say who must be named. Left out when there are none under 14
+   * days old. An app shows the newer of these and `prices`, as `newerPrices` in packages/scoring does.
+   */
+  official?: OfficialView;
   /** Regional average in mills, for each fuel without a price under 14 days old */
   estimate: Partial<Record<Fuel, number>>;
   /** Sats promised by open pledges to whoever reports a price */

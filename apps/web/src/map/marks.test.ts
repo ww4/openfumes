@@ -43,3 +43,10 @@ test('with an exchange rate, labels on both sides go by what a price is worth', 
   expect([...marks].sort((a, b) => a.order - b.order).map((m) => m.id)).toEqual(['osm:node/4', 'osm:node/1', 'osm:node/3', 'osm:node/2']);
   expect(stationMark(priced(5, 4999, 'CA'), 'regular').price).toBe('499.9¢');
 });
+
+test('an official price is on the map like any other', () => {
+  const { prices: _, ...rest } = priced(1, null, 'CA');
+  const official = { source: "Régie de l'énergie", date: '2026-12-23', observedAt: 1796850000, freshness: 'aging' as const, prices: [{ fuel: 'regular' as const, mills: 1419 }] };
+  expect(stationMark({ ...rest, prices: [], official }, 'regular')).toMatchObject({ price: '141.9¢', state: 'aging', order: 1419 });
+  expect(stationMark({ ...rest, prices: [], official }, 'diesel')).toMatchObject({ price: '- - -', state: 'none' });
+});

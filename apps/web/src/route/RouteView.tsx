@@ -165,7 +165,7 @@ export function RouteView({ fuel, trucks, charging, onFilter, onSelect, onSelect
             <>
               <label className="check">
                 <input type="checkbox" checked={reportedOnly} onChange={(e) => setReportedOnly(e.target.checked)} />
-                Only stations with reports
+                Only stations with {stations.some((s) => s.official) ? 'prices' : 'reports'}
               </label>
               {rate && <p className="muted">{rateNote(rate)}</p>}
               {shown.length === 0 && <p>No one has reported a price on this route yet.</p>}

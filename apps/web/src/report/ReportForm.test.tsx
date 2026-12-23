@@ -379,3 +379,9 @@ test('what is said about a fuel fits the country', () => {
   expect(screen.getByText(/price per litre when they fill your tank/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'The IRS rules' })).toBeNull();
 });
+
+test('an official price that is still right is filled in with one tap, and says that it is official', async () => {
+  const { user } = setup(false, { ...canadian, official: { source: "Régie de l'énergie", date: '2026-12-09', observedAt: 1796850000 - 7200, freshness: 'fresh', prices: [{ fuel: 'regular', mills: 1419 }] } });
+  await user.click(screen.getByRole('button', { name: /Still .* \(official, 7:00/ }));
+  expect(screen.getByLabelText<HTMLInputElement>('Regular, cents a litre').value).toBe('141.9');
+});

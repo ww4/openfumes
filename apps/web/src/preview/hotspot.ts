@@ -1,6 +1,7 @@
 // Where the preview starts: a place with plenty of recent prices, a different one each time it is opened.
 import type { ActivityCell, LonLat, StationView } from '@openfumes/scorer/views';
 import { getActivity, getStations } from '../api/client.js';
+import { shownPrices } from '../prices.js';
 import { distanceM } from '../position.js';
 
 /** A place with fewer stations with a price than this is not worth opening the preview on */
@@ -10,7 +11,7 @@ const AROUND_M = 15_000;
 /** Areas looked at before giving up, each one more request */
 const TRIES = 6;
 
-const priced = (s: StationView) => s.prices.some((p) => p.freshness !== 'expired');
+const priced = (s: StationView) => shownPrices(s).some((p) => p.freshness !== 'expired');
 
 /** The busiest areas first, in a random order among those that are as busy. */
 export function order(cells: ActivityCell[], random: () => number): ActivityCell[] {

@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { OfficialCredit } from '../ui/OfficialCredit.js';
 
 export function About() {
   return (
@@ -12,6 +13,7 @@ export function About() {
         )}
         <li>Stations © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></li>
         <li>Truck stops from the chains' own store lists, collected by <a href="https://www.alltheplaces.xyz">All The Places</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)</li>
+        <li><OfficialCredit /></li>
         <li>In Ontario, prices are checked against the province's <a href="https://data.ontario.ca/dataset/fuels-price-survey-information">Fuels Price Survey</a>. Contains information licensed under the <a href="https://www.ontario.ca/page/open-government-licence-ontario">Open Government Licence – Ontario</a></li>
         <li>Exchange rate from the <a href="https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/">Bank of Canada</a></li>
         <li>Chargers from the US Department of Energy's <a href="https://afdc.energy.gov/stations">Alternative Fuels Data Center</a></li>

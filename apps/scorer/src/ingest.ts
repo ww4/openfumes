@@ -39,6 +39,8 @@ export interface ScorerDeps {
   now: () => number;
   /** The id each redrawn station had before, to the one it has now. What was said about the old one counts for the new. */
   renamed?: ReadonlyMap<StationId, StationId>;
+  /** When a station last had an official price, as far as rewards at time `at` go (official.ts). Nothing else here knows of them. */
+  officialSince?: (id: StationId, at: number) => number | null;
 }
 
 /** What handling one event led to, with what there is to publish. */
@@ -263,11 +265,21 @@ export class Scorer {
     return last;
   }
 
+  /**
+   * What watch lists take for the newest price at a station at time `at`. An official price is one too: a reward is for a
+   * price that nobody has. It keeps the id of the last report, which says what time without a price a reward is for.
+   */
+  #knownPrice(id: StationId, at: number): LastPrice {
+    const last = this.lastPrice(id);
+    const official = this.#deps.officialSince?.(id, at) ?? null;
+    return official === null || (last && last.at >= official) ? last : { at: official, reportId: last?.reportId ?? 'none' };
+  }
+
   /** Sats waiting at each station: open pledges, and what lists with automatic rewards offer now */
   pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number; autoSats: number; truckSats: number }> {
     const pots = new Map([...this.pledges.pots(now)].map(([id, pot]) => [id, { ...pot, autoSats: 0, truckSats: 0 }]));
     const empty = { sats: 0, verifiedSats: 0, count: 0, autoSats: 0, truckSats: 0 };
-    for (const [id, autoSats] of this.bounties.offeredEverywhere(now, (station) => this.lastPrice(station)?.at ?? null)) {
+    for (const [id, autoSats] of this.bounties.offeredEverywhere(now, (station) => this.#knownPrice(station, now)?.at ?? null)) {
       if (this.#isGone(id)) continue;
       pots.set(id, { ...(pots.get(id) ?? empty), autoSats });
     }
@@ -416,7 +428,7 @@ export class Scorer {
     if (pass && !this.passes.isGenuine(pass, pubkey, createdAt)) return { outcome: 'invalid' };
 
     // What lists offered just before this report, going by the price it may replace
-    const offers = pass ? [] : this.bounties.offers(report.stationId, this.lastPrice(report.stationId), report.createdAt, (key) => this.currentKey(key));
+    const offers = pass ? [] : this.bounties.offers(report.stationId, this.#knownPrice(report.stationId, report.createdAt), report.createdAt, (key) => this.currentKey(key));
     const result = applyReport(this.#state, report, this.#deps.ctx);
     const claims = this.#store(event, { ...report, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result, offers);
     this.#state = result.state;

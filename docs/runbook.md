@@ -96,6 +96,14 @@ A new list does not simply replace the old one:
 
 Chargers come from another list: `pnpm --filter @openfumes/import-stations chargers`, then `infra/release.sh`. It is updated daily at the source, so refresh it more often than the stations.
 
+## Official prices in Quebec
+
+The scorer looks for the new day of the [Régie de l'énergie's prices](https://www.donneesquebec.ca/recherche/dataset/reqc-prix) at about 8:10 in the morning, Eastern time. If it is not there, it looks again after half an hour, then less often, up to every four hours. `/v1/health` says which day it has, as `officialPrices`, and the log says how many stations were matched.
+
+A day that looks wrong is refused, and the log says why: too few stations, prices that cannot be right, or a usual price that moved by more than 30%. The last good day stays and ages like any price. After a week without a good one, a new day is no longer compared with the last. Nothing here touches what drivers report.
+
+**To turn them off,** set `QUEBEC_PRICES_URL=no` for the scorer (on NixOS in `/var/lib/openfumes-secrets/scorer.env`) and restart it. That also deletes the stored prices. Which stations had one on which days is kept, without the prices, because rewards from watch lists went by it. Take the line out and restart to turn them on again.
+
 ## Blocking someone
 
 On the NixOS server, as root:

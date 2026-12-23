@@ -6,7 +6,9 @@ import { EXTRA_FUELS, formatAge, FUEL_NAMES } from '../format.js';
 import { PotDetails } from '../pledge/PotDetails.js';
 import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
 import { directionsUrl } from '../position.js';
+import { officialTime, shownPrices } from '../prices.js';
 import { Address } from '../ui/Address.js';
+import { OfficialCredit } from '../ui/OfficialCredit.js';
 import { PricePageLink, pricePageFor } from './PricePageLink.js';
 import { StationFacts } from './StationFacts.js';
 import { NoPrice, Price } from '../ui/Price.js';
@@ -35,7 +37,7 @@ interface Props {
 }
 
 export function StationSheet({ station, trucks = false, rate = null, onReport, onPledge, onWatch, watched = false, onLeave, onClose, now, children, question, facts }: Props) {
-  const prices = station.prices.filter((p) => p.freshness !== 'expired');
+  const prices = shownPrices(station).filter((p) => p.freshness !== 'expired');
   const pricePage = pricePageFor(station);
   const country = countryOf(station);
   return (
@@ -80,13 +82,14 @@ export function StationSheet({ station, trucks = false, rate = null, onReport, o
                 <Price mills={p.mills} country={country} />
                 {rate && <span className="age converted">{convertedPrice(p.mills, country, country === 'CA' ? 'US' : 'CA', rate)}</span>}
                 <span className="age">
-                  {p.status === 'confirmed' ? 'Confirmed, ' : p.evidence === 'receipt' ? 'From a receipt, ' : p.evidence === 'sign' ? 'From the sign, ' : ''}{p.anonymous && p.status !== 'confirmed' && (p.evidence === 'receipt' || p.evidence === 'sign' ? 'anonymous driver, ' : 'Anonymous driver, ')}{formatAge(p.observedAt, now())}
+                  {p.official ? `${p.official.source}, ${officialTime(p.official.date, now())}` : <>{p.status === 'confirmed' ? 'Confirmed, ' : p.evidence === 'receipt' ? 'From a receipt, ' : p.evidence === 'sign' ? 'From the sign, ' : ''}{p.anonymous && p.status !== 'confirmed' && (p.evidence === 'receipt' || p.evidence === 'sign' ? 'anonymous driver, ' : 'Anonymous driver, ')}{formatAge(p.observedAt, now())}</>}
                 </span>
               </dd>
             </div>
           ));
         })}
       </dl>
+      {prices.some((p) => p.official) && <p className="muted"><OfficialCredit /></p>}
       {rate && prices.length > 0 && <p className="muted">{rateNote(rate)}</p>}
 
       <button type="button" className="button" onClick={onReport}>Report prices</button>

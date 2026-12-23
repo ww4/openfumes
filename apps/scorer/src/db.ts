@@ -167,6 +167,15 @@ export function openDb(path: string): Db {
     );
     CREATE INDEX IF NOT EXISTS bounty_list_stations_by_station ON bounty_list_stations (station_id);
   `);
+  db.exec(`
+    -- The last good day of a government's prices, as it gave them. Not reports, and in no export. See official.ts
+    CREATE TABLE IF NOT EXISTS official_prices (id INTEGER PRIMARY KEY CHECK (id = 1), date TEXT NOT NULL, json TEXT NOT NULL);
+    -- Every day there was one, and from when it counted for rewards from watch lists
+    CREATE TABLE IF NOT EXISTS official_days (date TEXT PRIMARY KEY, counts_from INTEGER NOT NULL) WITHOUT ROWID;
+    -- Which stations had an official price, from one of those days to another without a gap
+    CREATE TABLE IF NOT EXISTS official_runs (station_id TEXT NOT NULL, first_date TEXT NOT NULL, last_date TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS official_runs_by_station ON official_runs (station_id, last_date);
+  `);
   // Filled at every start from the operator's list. See blocked.ts
   db.exec('CREATE TEMP TABLE IF NOT EXISTS blocked (id TEXT PRIMARY KEY) WITHOUT ROWID');
   const columns = db.pragma('table_info(reports)') as { name: string }[];

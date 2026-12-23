@@ -2,7 +2,7 @@ import { MessageTo, MessageToRefused } from './messageTo.js';
 import { Readable } from 'node:stream';
 import cors from '@fastify/cors';
 import { convertMills, COUNTRIES, countryOf, countryPricedIn, FACILITIES, FUELS, isCountry, isFacility, unitsIn, isPlug, isStationId, PLUGS, UNNAMED, type Charger, type ChargerId, type Country, type ExchangeRate, type Plug, type Facilities, type Facility, type Fuel, type StationId } from '@openfumes/protocol';
-import { chargeFreshness, freshness, isWarned, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
+import { chargeFreshness, freshness, isWarned, newerPrices, PASSES_PER_PERIOD, RULES_VERSION, type ReferenceLookup, type Station } from '@openfumes/scoring';
 import type { Event } from 'nostr-tools/pure';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { Db } from './db.js';
@@ -17,9 +17,10 @@ import { corridorBox, stationsAlongRoute } from './route.js';
 import { RouteNotFound, RouterBusy, type Route, type Router } from './router.js';
 import { StationIndex, type Bbox } from './stationIndex.js';
 import { StationSearch } from './search.js';
+import { OFFICIAL_SOURCE, type OfficialBook } from './official.js';
 import { Access, AccessRefused, type AccessAsk } from './access.js';
 import type { TruckQuestion } from './truckQuestions.js';
-import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, ExchangeRateView, LeaderView, LonLat, PaidRewardsView, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
+import type { AccessView, ActivityView, ChargerRouteView, ChargerView, ClaimView, ExchangeRateView, LeaderView, LonLat, OfficialView, PaidRewardsView, PassesView, PastReport, PersonView, PledgerRecord, PledgeView, ReporterView, RouteStation, RouteView, ScorerView, StationView } from './views.js';
 
 const MAX_BBOX_DEGREES = 3;
 const MAX_STATIONS = 500;
@@ -39,6 +40,8 @@ export interface ApiDeps {
   router: Router;
   /** For comparing prices across the border. Without it, each country has its own cheapest. */
   rates?: RateBook;
+  /** Prices that a government publishes for each station */
+  official?: OfficialBook;
   /** Copies what people sent to public relays */
   mirror?: Mirror;
   /** The share of the disk that is free, from 0 to 1 */
@@ -111,6 +114,12 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     }
   }
 
+  function officialAt(id: StationId, time: number): OfficialView | null {
+    const found = deps.official?.at(id);
+    const age = found && freshness(found.observedAt, time);
+    return found && age && age !== 'expired' ? { source: OFFICIAL_SOURCE, date: found.date, observedAt: found.observedAt, freshness: age, prices: found.prices } : null;
+  }
+
   type Pots = ReturnType<typeof scorer.pots>;
   function view(station: Station, pots: Pots): StationView {
     const country = countryOf(station);
@@ -130,6 +139,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       if (mills !== null) estimate[fuel] = mills;
     }
     const pot = pots.get(id);
+    const official = officialAt(id, time);
     const optional = {
       ...(Object.keys(facilities).length > 0 && { facilities }), ...(facilitySuggestions.length > 0 && { facilitySuggestions }),
       ...(phone && { phone }), ...(hours && { hours }), ...(address && { address }), ...(truckPumps && { truckPumps }), ...(clearanceIn && { clearanceIn }),
@@ -138,7 +148,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
     };
     const question = truckQuestionAt(station, facilities);
     return {
-      id, name: name ?? station.name, nameSource: source, ...(source === 'list' && station.listedAs && { nameFrom: station.listedAs.from }), nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, country, ...unitsIn(country), ...optional, prices, pumps, estimate,
+      id, name: name ?? station.name, nameSource: source, ...(source === 'list' && station.listedAs && { nameFrom: station.listedAs.from }), nameSuggestions: suggestions, nameLinks: links, brand, lat, lon, country, ...unitsIn(country), ...optional, prices, ...(official && { official }), pumps, estimate,
       potSats: pot?.sats ?? 0, verifiedSats: pot?.verifiedSats ?? 0, pledgeCount: pot?.count ?? 0, ...(pot?.autoSats ? { autoSats: pot.autoSats } : {}),
       ...(question && { truckQuestion: { sources: question.sources } }), ...(pot?.truckSats ? { truckSats: pot.truckSats } : {}),
     };
@@ -186,6 +196,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
       // Only when there are any: stored events that were left out, and new ones that could not be stored. The log says why.
       ...(skipped > 0 && { skipped }), ...(failed > 0 && { failed }),
       ...(mirrors.length > 0 && { mirrors }),
+      ...(deps.official?.date && { officialPrices: deps.official.date }),
     });
   });
 
@@ -671,7 +682,9 @@ function findCheapest(stations: RouteStation[], fuel: Fuel, rate: ExchangeRate |
   const cheapest = new Map<Country, { station: RouteStation; mills: number }>();
   for (const station of stations) {
     const country = countryOf(station);
-    for (const p of station.prices) {
+    const { official } = station;
+    const posted = (official?.prices ?? []).map((p) => ({ ...p, payment: 'credit' as const, observedAt: official!.observedAt, freshness: official!.freshness }));
+    for (const p of newerPrices(station.prices, posted)) {
       const recent = p.freshness === 'fresh' || p.freshness === 'aging';
       if (p.fuel !== fuel || p.payment !== 'credit' || !recent) continue;
       if (p.mills < (cheapest.get(country)?.mills ?? Infinity)) cheapest.set(country, { station, mills: p.mills });

@@ -9,6 +9,7 @@ import { EXTRA_FUELS, formatAge, formatDistance, FUEL_NAMES, fuelWord } from '..
 import type { ReportDraft } from '../outbox/outbox.js';
 import { currentPosition, distanceM } from '../position.js';
 import { facilityOf, fuelOrder, isSold } from '../truckMode.js';
+import { officialTime, shownPrices } from '../prices.js';
 import { likelyInstead } from '../scan/lookalike.js';
 import { sameStreet } from '../scan/receipt.js';
 import type { Scanned } from '../scan/understand.js';
@@ -98,7 +99,8 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
   const [errors, setErrors] = useState<Partial<Record<Fuel | 'form', string>>>({});
   /** Fuels such as DEF that this person just said the station sells */
   const [sold, setSold] = useState<readonly Fuel[]>([]);
-  const priced = (fuel: Fuel) => station.prices.some((p) => p.fuel === fuel && p.freshness !== 'expired');
+  const known = shownPrices(station);
+  const priced = (fuel: Fuel) => known.some((p) => p.fuel === fuel && p.freshness !== 'expired');
   /** Whether a price for this fuel may be asked for. DEF and off-road diesel only where the station sells them. */
   const sells = (fuel: Fuel) => isSold(station, fuel) || priced(fuel) || sold.includes(fuel);
   // Shown from the start when the station is known to sell them.
@@ -330,7 +332,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
       {fuelOrder(trucks).filter((fuel) => (EXTRA_FUELS.includes(fuel) ? extras.includes(fuel) : sells(fuel))).map((fuel) => {
         const field = fields[fuel] ?? { text: '', cash: false };
         const error = errors[fuel];
-        const current = station.prices.find((p) => p.fuel === fuel && p.payment === (field.cash ? 'cash' : 'credit'));
+        const current = known.find((p) => p.fuel === fuel && p.payment === (field.cash ? 'cash' : 'credit'));
         const typed = readPriceInput(field.text, country);
         const wrongPump = station.pumps.find((p) => p.fuel === fuel && typed !== null && field.from?.evidence !== 'receipt' && sameMills(typed, p.pumpMills, country));
         return (
@@ -361,7 +363,7 @@ export function ReportForm({ station, selectedFuel, trucks = false, onSells = as
             </label>
             {current && current.freshness !== 'expired' && !field.text && (
               <button type="button" className="link hint" onClick={() => change(fuel, { text: formatPriceInput(formatMills(current.mills), country) })}>
-                Still <Price mills={current.mills} country={country} /> (seen {formatAge(current.observedAt, now())})
+                Still <Price mills={current.mills} country={country} /> ({current.official ? `official, ${officialTime(current.official.date, now())}` : `seen ${formatAge(current.observedAt, now())}`})
               </button>
             )}
             {field.from && !field.from.sure && <p className="hint">This was hard to read. Check it.</p>}

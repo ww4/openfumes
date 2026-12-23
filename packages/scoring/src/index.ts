@@ -5,6 +5,7 @@ export * from './constants.js';
 export * from './facilities.js';
 export * from './freshness.js';
 export * from './names.js';
+export { matchOfficial, newerPrices, type Matches, type NoMatch, type OfficialStation } from './official.js';
 export * from './pledges.js';
 export { addPricePages, pricedStoreProblem, pricePageOf, type PricedStore } from './pricePages.js';
 export { isWarned, sameMills } from './pump.js';

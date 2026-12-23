@@ -108,7 +108,7 @@ pnpm --filter @openfumes/scorer start
 | --- | --- |
 | `GET /v1/health` | Number of stored reports and the time of the last one |
 | `GET /v1/activity` | Areas about 45 miles across where stations have a price from the last 7 days, or 30 or 90 while few do, shaded 1 to 3 |
-| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. `has=trucks,def` keeps those known to have each [facility](docs/spec/openfumes-v1.md#what-a-station-has) |
+| `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. In Quebec with the [official prices](docs/spec/openfumes-v1.md#official-prices-in-quebec) as `official`. `has=trucks,def` keeps those known to have each [facility](docs/spec/openfumes-v1.md#what-a-station-has) |
 | `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it. `has`, a list, narrows it the same way |
 | `GET /v1/exchange-rate` | The Bank of Canada's rate for comparing prices across the border, or null without a recent one |
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
@@ -169,6 +169,8 @@ The script writes to `/var/lib/openfumes`, or to `RELEASE_ROOT`. Its header list
 - Event specification and `examples/`: CC0 1.0
 
 Charger data is from the US Department of Energy's [Alternative Fuels Data Center](https://afdc.energy.gov/stations), which does not endorse this project.
+
+Official prices in Quebec are from the [Régie de l'énergie](https://www.donneesquebec.ca/recherche/dataset/reqc-prix), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). OpenFumes matches them to its stations. They are shown beside drivers' prices and are not part of the price data above.
 
 Reference prices in Ontario contain information licensed under the [Open Government Licence – Ontario](https://www.ontario.ca/page/open-government-licence-ontario). The exchange rate is from the [Bank of Canada](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/). Neither endorses this project.
 

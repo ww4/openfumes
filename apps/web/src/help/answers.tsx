@@ -1,5 +1,6 @@
 import { CLAIM_PAY_WINDOW_S, PASSES_PER_PERIOD, PASS_MIN_DAYS, POINTS_BONUS, POINTS_CHANGE, POINTS_CONFIRM, STALE_S, STALENESS_MULTIPLIER, THROTTLE_S } from '@openfumes/scoring';
 import type { ReactNode } from 'react';
+import { OfficialCredit } from '../ui/OfficialCredit.js';
 import { Out } from '../ui/Out.js';
 import { LINKS } from './links.js';
 
@@ -166,9 +167,20 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         ),
       },
       {
+        id: 'official',
+        question: 'What are the official prices in Quebec?',
+        answer: (
+          <>
+            <p>Every station in Quebec tells its prices to the Régie de l'énergie, the province's energy regulator, which publishes what each one charged at 7:00 in the morning. OpenFumes shows those prices for regular, premium and diesel, and says that they are official.</p>
+            <p>Prices change during the day, so a driver's newer price takes the place of the official one. Reporting there earns points as anywhere else.</p>
+            <p><OfficialCredit /> Where it isn't clear which station a price belongs to, we leave it out.</p>
+          </>
+        ),
+      },
+      {
         id: 'dashes',
         question: 'Why does a station show dashes?',
-        answer: <p>Nobody has reported a price there in the last {STALE_S / DAY_S} days. We show dashes and not an estimate, so every price you see is one that somebody reported.</p>,
+        answer: <p>Nobody has reported a price there in the last {STALE_S / DAY_S} days. We show dashes and not an estimate, so every price you see is one that somebody reported, or in Quebec one that the station gave the <a href="#faq/official">province</a>.</p>,
       },
       {
         id: 'station',
@@ -202,7 +214,7 @@ export const ANSWERS: { topic: string; answers: Answer[] }[] = [
         question: 'What are the bronze coins?',
         answer: (
           <>
-            <p>They are small rewards from someone's watch list. A watch list is a set of stations a person keeps an eye on, such as the ones on their commute. They can turn on a reward for it. Then a station on the list that goes a few days without a price gets a small reward, which rises a little each day until someone reports one.</p>
+            <p>They are small rewards from someone's watch list. A watch list is a set of stations a person keeps an eye on, such as the ones on their commute. They can turn on a reward for it. Then a station on the list that goes a few days without a price gets a small reward, which rises a little each day until someone reports one. In Quebec, an <a href="#faq/official">official price</a> counts too, so these rewards show up only at stations without one.</p>
             <p>These rewards are thank-yous, usually worth a few cents. Pledges are shown with a full gold or grey coin and watch-list rewards with a bronze outline, so you can tell them apart.</p>
             <p>They are paid the same way as pledges, by the person whose list it is, and only for a price of a fuel that goes in a car or truck. Each list has a monthly limit. Once it is reached, that list's rewards leave the map until the next month.</p>
             <p>Make your own lists under <a href="#you/watch">Watch lists</a> in the You tab, or with Watch on any station. Lists stay on your device. If you turn on a reward, the stations on that list become public so that drivers can see them. The list's name stays on your device.</p>

@@ -31,6 +31,8 @@ Each result has `id`, `name`, `lat`, `lon`, and the `currency` and `unit` of its
 
 Prices are in US dollars per gallon in the United States and in Canadian dollars per litre in Canada. The API gives Canadian stations only to apps that ask with `&countries=US,CA`, so an app that knows nothing of litres keeps working. Ask for Canada only if your app shows and sends prices in the `currency` and `unit` that each station has.
 
+Stations in Quebec also have `official`: the prices that the Régie de l'énergie publishes each morning. They are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), not under the licence of `prices`, so name the Régie and link the licence where you show them. Never send one as a report: a report is what a driver saw.
+
 Let the driver check the station when there are several nearby. A price at the wrong station misleads people, and nobody can take it back.
 
 ## Build the report
