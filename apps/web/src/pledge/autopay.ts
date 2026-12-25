@@ -55,7 +55,10 @@ export interface AutoPayDeps {
   findList: (address: string) => Promise<Event | null>;
   /** Every key of this person */
   ownKeys: () => Promise<ReadonlySet<string>>;
-  pay: () => Promise<SettleOutcome>;
+  /** `mostSats`: the most a reward may be rounded up to, for a wallet that takes nothing smaller */
+  pay: (mostSats?: number) => Promise<SettleOutcome>;
+  /** What the invoice made for this claim is for, or null when none was made */
+  invoicedSats: () => Promise<number | null>;
   now: () => number;
 }
 
@@ -139,27 +142,37 @@ interface RewardSpent { pledgeId: string; list: string; sats: number; at: number
  * Pay a reward from a watch list without asking, as turning the reward on agreed to, when the reporter is established
  * and the list as its owner signed it covers it. This browser also keeps to the list's monthly cap by its own count, so
  * that a server that got it wrong cannot spend more.
+ *
+ * The reporter's wallet service says what it takes at least, and a reward is rounded up to that. Anyone can run such a
+ * service, so the rounding stops at the most the signed list pays at one station and at what is left of the monthly cap,
+ * and what counts against the cap is what the invoice was for.
  */
 async function autoPayReward(claim: ClaimView, deps: AutoPayDeps): Promise<SettleOutcome | null> {
   if (!claim.reporterEstablished) return null;
-  const cap = await rewardCap(claim, deps);
-  if (cap === null) return null;
+  const terms = await rewardTerms(claim, deps);
+  if (terms === null) return null;
   const now = deps.now();
-  let fits = false;
+  let most = 0;
   await changeRewards((spent) => {
     const others = spent.filter((r) => r.at >= monthStart(now) - DAY_S * 31 && r.pledgeId !== claim.pledgeId);
     const thisMonth = others.filter((r) => r.list === claim.list && r.at >= monthStart(now)).reduce((sum, r) => sum + r.sats, 0);
-    fits = thisMonth + claim.sats <= cap;
-    return fits ? [...others, { pledgeId: claim.pledgeId, list: claim.list!, sats: claim.sats, at: now }] : spent;
+    most = Math.min(terms.maxSats, terms.capSats - thisMonth);
+    // Set aside the most it can come to, until the invoice says what it is.
+    return most >= claim.sats ? [...others, { pledgeId: claim.pledgeId, list: claim.list!, sats: most, at: now }] : spent;
   });
-  if (!fits) return null;
-  const outcome = await deps.pay();
-  if (NOT_PAID.has(outcome)) await changeRewards((spent) => spent.filter((r) => r.pledgeId !== claim.pledgeId));
+  if (most < claim.sats) return null;
+  const outcome = await deps.pay(most);
+  if (NOT_PAID.has(outcome)) {
+    await changeRewards((spent) => spent.filter((r) => r.pledgeId !== claim.pledgeId));
+    return outcome;
+  }
+  const sats = await deps.invoicedSats().catch(() => null);
+  if (sats !== null) await changeRewards((spent) => spent.map((r) => (r.pledgeId === claim.pledgeId ? { ...r, sats: Math.min(most, Math.max(claim.sats, sats)) } : r)));
   return outcome;
 }
 
-/** The list's monthly cap, if the list as signed by this person pays this reward to someone who reported that price. */
-async function rewardCap(claim: ClaimView, deps: AutoPayDeps): Promise<number | null> {
+/** The list's monthly cap and the most it pays at one station, if the list as signed by this person pays this reward to someone who reported that price. */
+async function rewardTerms(claim: ClaimView, deps: AutoPayDeps): Promise<{ capSats: number; maxSats: number } | null> {
   try {
     const [listEvent, events] = await Promise.all([deps.findList(claim.list!), deps.findEvents([claim.reportId])]);
     const reportEvent = events.find((e) => e.id === claim.reportId);
@@ -172,7 +185,7 @@ async function rewardCap(claim: ClaimView, deps: AutoPayDeps): Promise<number | 
     const owed = keys.has(list.value.pubkey) && !keys.has(claim.reporter) && list.value.stations.includes(claim.stationId) &&
       claim.sats <= list.value.maxSats && report.value.pubkey === claim.reporter && report.value.stationId === claim.stationId &&
       report.value.prices.some((p) => p.fuel === price.fuel && p.payment === price.payment && p.mills === price.mills);
-    return owed ? list.value.capSats : null;
+    return owed ? { capSats: list.value.capSats, maxSats: list.value.maxSats } : null;
   } catch (error) {
     console.warn('Could not look up what a reward is for:', error);
     return null;

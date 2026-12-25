@@ -77,8 +77,9 @@ const reference = makeReferenceLookup(db);
 const profiles = new SimplePool();
 const profileRelays = [...new Set([...config.relayUrls, ...config.profileRelayUrls])];
 const findProfile = (pubkey: string) => profiles.get(profileRelays, { kinds: [0], authors: [pubkey] }, { maxWait: 5000 });
+const access = new Access({ approvedPath: config.approvedPath, requestsPath: config.accessRequestsPath, now });
 const scorer = new Scorer({
-  db, now, renamed, officialSince: (id, at) => official.countsFrom(id, at),
+  db, now, renamed, isApproved: (pubkey) => access.isApproved(pubkey), officialSince: (id, at) => official.countsFrom(id, at),
   providerOf: makeProviderLookup({
     findProfile,
     fetchJson: fetchPublicJson,
@@ -130,7 +131,6 @@ const diskFree = () => {
   const { bavail, blocks } = statfsSync(dirname(config.dbPath));
   return bavail / blocks;
 };
-const access = new Access({ approvedPath: config.approvedPath, requestsPath: config.accessRequestsPath, now });
 const api = buildApi({ scorer, db, mirror, stations, chargers, truckQuestions, reference, router, rates, official, diskFree, now, nameOf: makeNameLookup({ findProfile, now }), access, messageTo: new MessageTo({ path: config.messageToPath, now }) });
 const address = await api.listen({ host: config.host, port: config.port });
 console.log(`Scorer ${scorerPubkey} with ${stations.size} stations, ${chargers.size} chargers and ${truckQuestions.size} possible truck stops on ${address}`);

@@ -138,6 +138,10 @@ test('with a list of approved keys, only they may send what drivers send', () =>
   }
   // An anonymous report, from a key used once, with a pass for the scorer to check
   assert.equal(by(3660, 'a'.repeat(64), [['pass', 'k', 'salt', 'sig']]).action, 'accept');
+  // A pass is for price reports. On anything else it lets nobody in.
+  for (const kind of [3662, 3664, 3665, 3666, 3667, 33669]) {
+    assert.equal(by(kind, 'a'.repeat(64), [['pass', 'k', 'salt', 'sig'], ['p', SCORER]]).action, 'reject', String(kind));
+  }
   // Profiles, deletions and zap receipts stay open, and so does whatever a backup brings in
   for (const kind of [0, 5, 9735]) assert.equal(by(kind, 'a'.repeat(64)).action, 'accept', String(kind));
   assert.equal(decide(request(3660, { request: { sourceType: 'Import' } }), SCORER, new Set(), approved).action, 'accept');

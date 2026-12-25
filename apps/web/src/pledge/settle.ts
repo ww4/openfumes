@@ -58,6 +58,8 @@ interface Payment {
   unanswered?: boolean;
   /** Payment requests that are no reason to stop: this browser's own, and those the person has looked into */
   known: string[];
+  /** What the invoice is for, which can be more than the claim when a reward was rounded up. Missing in older records */
+  sats?: number;
 }
 
 const RETRY_AFTER_S = 600;
@@ -113,6 +115,15 @@ export async function markPaid(claim: Claimed, now: number): Promise<void> {
   await set(key(claim.pledgeId), { bolt11: '', expiresAt: 0, at: now, known: [], ...before, state: 'paid' } satisfies Payment);
 }
 
+/**
+ * What the invoice that this browser made for a claim is for, or null when it made none. A reward from a watch list can
+ * be rounded up, so this is what counts against the list's limits, not the claim's own amount.
+ */
+export async function invoicedSats(claim: Claimed): Promise<number | null> {
+  const payment = await load(claim);
+  return payment?.bolt11 ? (payment.sats ?? null) : null;
+}
+
 let last: Promise<unknown> = Promise.resolve();
 
 /**
@@ -125,15 +136,19 @@ let last: Promise<unknown> = Promise.resolve();
  * payment request on the relay and then looks for theirs, before it asks the wallet. When two do so at once, at least
  * one of them sees the other and leaves it to the person. The server's word that a claim is unpaid is not enough, since
  * it learns of a payment only from a receipt that may come late or never.
+ *
+ * `mostSats` is the most a reward from a watch list may be rounded up to. Paying without asking gives what the list
+ * as its owner signed it allows and its monthly limit has room for. Left out, it is what the server says the list pays
+ * at most, for a payment that the person looks at and starts themselves.
  */
-export function settleClaim(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome> {
-  const work = () => settle(claim, deps);
+export function settleClaim(claim: ClaimView, deps: SettleDeps, mostSats?: number): Promise<SettleOutcome> {
+  const work = () => settle(claim, deps, mostSats);
   const run = last.then(async () => (navigator.locks ? await navigator.locks.request('openfumes-pay', work) : await work()));
   last = run.catch(() => {});
   return run;
 }
 
-async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome> {
+async function settle(claim: ClaimView, deps: SettleDeps, mostSats: number | undefined): Promise<SettleOutcome> {
   const before = await load(claim);
   const now = deps.now();
   if (before?.state === 'paid') return 'paid';
@@ -168,9 +183,9 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
     const known = before?.known ?? [];
     const stop = await others(known, before);
     if (stop) return stop;
-    const invoice = await requestInvoice(claim, deps);
+    const invoice = await requestInvoice(claim, deps, mostSats);
     if (typeof invoice === 'string') return invoice;
-    payment = { state: 'ready', bolt11: invoice.bolt11, expiresAt: invoice.expiresAt, at: now, unanswered: false, known: [...known, invoice.request.id] };
+    payment = { state: 'ready', bolt11: invoice.bolt11, expiresAt: invoice.expiresAt, at: now, unanswered: false, known: [...known, invoice.request.id], sats: invoice.sats };
     await set(key(claim.pledgeId), payment);
     try {
       await deps.announce(invoice.request);
@@ -203,7 +218,8 @@ async function settle(claim: ClaimView, deps: SettleDeps): Promise<SettleOutcome
 async function requestInvoice(
   claim: ClaimView,
   deps: SettleDeps,
-): Promise<{ bolt11: string; expiresAt: number; request: Event } | 'no_address' | 'address_unreachable' | 'invoice_mismatch' | 'below_minimum'> {
+  mostSats: number | undefined,
+): Promise<{ bolt11: string; expiresAt: number; request: Event; sats: number } | 'no_address' | 'address_unreachable' | 'invoice_mismatch' | 'below_minimum'> {
   let sats = claim.sats;
   let bolt11: unknown;
   let request: Event;
@@ -218,7 +234,7 @@ async function requestInvoice(
     // Some wallets take nothing below a minimum. A reward from a watch list is rounded up to it, within the list's most.
     const least = Math.ceil((typeof service.minSendable === 'number' ? service.minSendable : 0) / 1000);
     if (least > sats) {
-      if (!claim.list || least > (claim.listMaxSats ?? sats)) return 'below_minimum';
+      if (!claim.list || least > (mostSats ?? claim.listMaxSats ?? sats)) return 'below_minimum';
       sats = least;
     }
     const msats = sats * 1000;
@@ -239,5 +255,5 @@ async function requestInvoice(
   }
   const invoice = typeof bolt11 === 'string' ? deps.decodeInvoice(bolt11) : null;
   if (!invoice || invoice.satoshi !== sats) return 'invoice_mismatch';
-  return { bolt11: bolt11 as string, expiresAt: invoice.expiresAt, request };
+  return { bolt11: bolt11 as string, expiresAt: invoice.expiresAt, request, sats };
 }

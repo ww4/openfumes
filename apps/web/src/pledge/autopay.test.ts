@@ -25,7 +25,7 @@ function owed(sats = 500, key = me) {
 }
 
 function deps({ pledge, report }: ReturnType<typeof owed>, over: Partial<AutoPayDeps> = {}) {
-  return { findEvents: async () => [report, pledge], findList: async () => null, ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async () => 'paid' as const), now: () => NOW, ...over };
+  return { findEvents: async () => [report, pledge], findList: async () => null, ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async () => 'paid' as const), invoicedSats: async () => null, now: () => NOW, ...over };
 }
 
 beforeEach(async () => {
@@ -105,7 +105,7 @@ function reward(opts: { sats?: number; capSats?: number; stations?: string[]; es
   const pledgeId = Math.random().toString(16).slice(2).padEnd(64, '0');
   return {
     claim: { ...claim, pledgeId, list: bountyListAddress({ pubkey: getPublicKey(me), d: 'commute' }), listMaxSats: 210, reporterEstablished: established },
-    deps: { findEvents: async () => [report], findList: async () => list, ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async () => 'paid' as const), now: () => NOW },
+    deps: { findEvents: async () => [report], findList: async () => list, ownKeys: async () => new Set([getPublicKey(me)]), pay: vi.fn(async (_most?: number) => 'paid' as const), invoicedSats: async (): Promise<number | null> => sats, now: () => NOW },
   };
 }
 
@@ -131,6 +131,22 @@ test("this browser keeps to the list's monthly cap by its own count", async () =
   expect(await autoPay(b.claim, DEFAULT_RULE, b.deps)).toBe('paid');
   expect(await autoPay(c.claim, DEFAULT_RULE, c.deps)).toBeNull();
   expect(c.deps.pay).not.toHaveBeenCalled();
+});
+
+test('a reward that a wallet service had rounded up counts as what was paid, and never goes past the cap', async () => {
+  // The reporter's wallet service says it takes nothing under 90 sats. Anyone can run one that says so.
+  const [a, b] = [reward({ sats: 21 }), reward({ sats: 21 })];
+  expect(await autoPay(a.claim, DEFAULT_RULE, { ...a.deps, invoicedSats: async () => 90 })).toBe('paid');
+  expect(a.deps.pay).toHaveBeenCalledExactlyOnceWith(100); // the cap, which is less than the 210 the list pays at most
+  // 90 of the 100 are gone, so the next reward of 21 does not fit.
+  expect(await autoPay(b.claim, DEFAULT_RULE, b.deps)).toBeNull();
+  expect(b.deps.pay).not.toHaveBeenCalled();
+});
+
+test('while nothing says what the invoice was for, the most it could be is set aside', async () => {
+  const [a, b] = [reward({ sats: 21 }), reward({ sats: 21 })];
+  expect(await autoPay(a.claim, DEFAULT_RULE, { ...a.deps, pay: async () => 'already_in_progress', invoicedSats: async () => null })).toBe('already_in_progress');
+  expect(await autoPay(b.claim, DEFAULT_RULE, b.deps)).toBeNull();
 });
 
 function owedAnswer(has = true, answerHas = has) {

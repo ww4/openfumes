@@ -187,6 +187,8 @@ export function openDb(path: string): Db {
   if (!pledgeColumnsNow.some((c) => c.name === 'facility')) db.exec('ALTER TABLE pledges ADD COLUMN facility TEXT');
   chargesInOrder(db);
   claimsWithoutPriceOnly(db);
+  const claimColumns = db.pragma('table_info(claims)') as { name: string }[];
+  if (!claimColumns.some((c) => c.name === 'paid_sats')) db.exec('ALTER TABLE claims ADD COLUMN paid_sats INTEGER');
   return db;
 }
 
@@ -232,6 +234,8 @@ const CLAIMS_COLUMNS = `
       confirmed INTEGER NOT NULL,
       paid_at INTEGER,
       receipt_id TEXT,
+      -- What the receipt's invoice was for, which is more than sats when a reward was rounded up. Empty until paid
+      paid_sats INTEGER,
       -- For a pledge with a facility: which one was settled, and whether the station has it (1) or not (0)
       settled TEXT,
       settled_has INTEGER

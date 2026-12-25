@@ -81,10 +81,10 @@ export class BountyBook {
       .all(stationId) as { address: string; owner: string; json: string }[];
   }
 
-  /** What a list has spent this calendar month: the claims on it, paid or not */
+  /** What a list has spent this calendar month: the claims on it, paid or not. A reward that was rounded up counts as what was paid. */
   spent(address: string, at: number): number {
     return this.#db
-      .prepare('SELECT coalesce(sum(c.sats), 0) FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE p.list = ? AND c.created_at >= ?')
+      .prepare('SELECT coalesce(sum(max(c.sats, coalesce(c.paid_sats, 0))), 0) FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE p.list = ? AND c.created_at >= ?')
       .pluck()
       .get(address, monthStart(at)) as number;
   }

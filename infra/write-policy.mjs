@@ -21,6 +21,8 @@ const OLD_KINDS = new Set([1573, 1574, 1575, 1576, 1577, 1578, 1579, 31573]);
 const OUT_OF_DATE = 'invalid: this app is out of date. Close it, open it again and retry';
 /** How far a report's date may be from when it arrives. The scorer trusts the relay to have checked this. */
 const MAX_CLOCK_DIFFERENCE_S = 600;
+/** A price report, the only kind that a one-time pass lets in from a key that is not approved */
+const REPORT = 3660;
 /** Events arriving over the network. The others, such as Import, are started by whoever runs the relay. */
 const LIVE_SOURCES = new Set(['IP4', 'IP6']);
 
@@ -52,12 +54,13 @@ const NOT_APPROVED = 'restricted: OpenFumes is in beta. Ask for access in the ap
 
 /**
  * `approved` is the set of keys that may send what drivers send, or null for anyone. An anonymous report comes from a
- * key used once, with a pass that only someone approved could get; the scorer checks the pass.
+ * key used once, with a pass that only someone approved could get; the scorer checks the pass. Only a price report can
+ * be anonymous, so a pass tag on anything else lets nobody in.
  */
 export function decide({ event, receivedAt, sourceType }, scorerPubkey, blocked = new Set(), approved = null) {
   const reject = (msg) => ({ id: event.id, action: 'reject', msg });
   if (blocked.has(event.pubkey) || blocked.has(event.id)) return reject('blocked: this server does not take events from this account');
-  if (approved && DATED_KINDS.has(event.kind) && LIVE_SOURCES.has(sourceType) && !approved.has(event.pubkey) && !event.tags.some((t) => t[0] === 'pass')) {
+  if (approved && DATED_KINDS.has(event.kind) && LIVE_SOURCES.has(sourceType) && !approved.has(event.pubkey) && !(event.kind === REPORT && event.tags.some((t) => t[0] === 'pass'))) {
     return reject(NOT_APPROVED);
   }
   if (OLD_KINDS.has(event.kind)) {

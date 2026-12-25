@@ -32,6 +32,16 @@ export function validateZapReceipt(receipt: Event, claim: PublishedClaim, provid
   );
 }
 
+/** What a receipt's invoice was for, or null when it does not say. */
+export function paidSats(receipt: Event): number | null {
+  try {
+    const sats = getSatoshisAmountFromBolt11(value(receipt, 'bolt11') ?? '');
+    return Number.isSafeInteger(sats) && sats > 0 ? sats : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The value of a tag that appears exactly once. */
 function value(event: Event, name: string): string | undefined {
   const found = event.tags.filter((t) => t[0] === name);

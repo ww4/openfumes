@@ -9,10 +9,10 @@ import { allRelays, ask } from '../relay/profile.js';
 import { payInvoice, walletAnswers } from '../wallet/nwc.js';
 import { forwardReceipt } from './receipt.js';
 import { autoPay, type AutoPayRule } from './autopay.js';
-import { settleClaim, type SettleOutcome } from './settle.js';
+import { invoicedSats, settleClaim, type SettleOutcome } from './settle.js';
 
-/** Pay a claim from the connected wallet, and see that the payment is recognised. */
-export async function payClaim(identity: Identity, claim: ClaimView): Promise<SettleOutcome> {
+/** Pay a claim from the connected wallet, and see that the payment is recognised. `mostSats` is as for `settleClaim`. */
+export async function payClaim(identity: Identity, claim: ClaimView, mostSats?: number): Promise<SettleOutcome> {
   const { decodeInvoice } = await import('@getalby/lightning-tools/bolt11');
   const outcome = await settleClaim(claim, {
     lightningAddress: getLightningAddress,
@@ -41,7 +41,7 @@ export async function payClaim(identity: Identity, claim: ClaimView): Promise<Se
     payInvoice,
     relays: allRelays(),
     now: unixNow,
-  });
+  }, mostSats);
   if (outcome === 'paid') forwardReceipt(claim.id);
   return outcome;
 }
@@ -63,7 +63,8 @@ export function payIfAllowed(identity: Identity, claim: ClaimView, rule: AutoPay
       return found.sort((a, b) => b.created_at - a.created_at)[0] ?? null;
     },
     ownKeys: async () => new Set([identity.pubkey, ...(await ownKeys())]),
-    pay: () => payClaim(identity, claim),
+    pay: (mostSats) => payClaim(identity, claim, mostSats),
+    invoicedSats: () => invoicedSats(claim),
     now: unixNow,
   });
 }

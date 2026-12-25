@@ -131,3 +131,19 @@ test("a reward from a list may be paid with more than it says, up to the reporte
 
 /** An invoice for 100 sats, from the BOLT 11 examples (lnbc1u = 100 sats) */
 const BOLT11_100 = 'lnbc1u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0lp53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh';
+
+test("a reward that was paid rounded up counts against the list's month as what was paid", async () => {
+  const s = setup();
+  await s.scorer.handleEvent(listEvent(keys.a, { capSats: 250 }));
+  s.setTime(NOW + DAY);
+  await s.scorer.handleEvent(reportEvent(keys.c, { at: NOW + DAY, stationId: 'osm:node/2' }));
+  const [claim] = s.claims();
+  const address = `33669:${A}:commute`;
+  expect(s.scorer.bounties.spent(address, NOW + DAY)).toBe(claim!.sats);
+  // The reporter's wallet service took nothing under 210 sats, and the receipt says so.
+  s.scorer.pledges.settleReceipt({ id: 'e'.repeat(64), created_at: NOW + DAY + 60 } as Event, claim!.id, true, 210);
+  expect(s.scorer.bounties.spent(address, NOW + DAY)).toBe(210);
+  // 40 are left of the 250, so that is all the other station can still get.
+  s.setTime(NOW + 20 * DAY);
+  expect((await s.offered())['osm:node/1']).toBe(40);
+});

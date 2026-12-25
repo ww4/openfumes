@@ -1,5 +1,5 @@
 import {
-  buildClaimTemplate, buildPointsTemplate, countryOf, unitsIn, FACILITIES, PLEDGE_FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
+  buildClaimTemplate, buildPointsTemplate, countryOf, unitsIn, FACILITIES, PLEDGE_FACILITIES, buildStationPriceTemplate, KIND_BOUNTY_LIST, KIND_CHARGE_REPORT, KIND_DELETION, KIND_FACILITIES, KIND_MOVE, KIND_PLEDGE, KIND_REPORT, KIND_STATION_NAME, KIND_ZAP_RECEIPT, parseChargeReport, parseFacilities, parseMove, parseReport, parseStationName, stationGeohash,
   type ChargePoints, type Charger, type ChargerId, type Facilities, type Facility, type NameAward, type PointsAward, type PublishedClaim, type Report, type Result, type StationId, type StationState,
 } from '@openfumes/protocol';
 import {
@@ -17,7 +17,7 @@ import { isUnnamed, NameBook } from './names.js';
 import { PassBook } from './passes.js';
 import { PledgeBook } from './pledges.js';
 import type { StationView, TrucksFrom } from './views.js';
-import { validateZapReceipt } from './zapReceipt.js';
+import { paidSats, validateZapReceipt } from './zapReceipt.js';
 
 /** How far a live event's `created_at` may be from server time. The only rule that uses the server's clock. */
 const MAX_CLOCK_DIFFERENCE_S = 600;
@@ -25,7 +25,10 @@ const MAX_CLOCK_DIFFERENCE_S = 600;
 /** How many events that could not be stored are kept to try again. A full disk is the likely reason, and a restart reads them from the relay anyway. */
 const MAX_FAILED = 1000;
 
-export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock' | 'failed' | 'blocked';
+export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock' | 'failed' | 'blocked' | 'restricted';
+
+/** What drivers send. While only approved keys may send, these need one, or for a price report a pass. */
+const FROM_DRIVERS: ReadonlySet<number> = new Set([KIND_REPORT, KIND_PLEDGE, KIND_BOUNTY_LIST, KIND_MOVE, KIND_STATION_NAME, KIND_CHARGE_REPORT, KIND_FACILITIES]);
 
 export interface ScorerDeps {
   db: Db;
@@ -41,6 +44,12 @@ export interface ScorerDeps {
   renamed?: ReadonlyMap<StationId, StationId>;
   /** When a station last had an official price, as far as rewards at time `at` go (official.ts). Nothing else here knows of them. */
   officialSince?: (id: StationId, at: number) => number | null;
+  /**
+   * Whether a key may send, while the server is in beta. Left out, anyone may. The relay checks the same list first; this
+   * is so that a mistake there does not let events count. Only asked about events as they arrive: what the relay held
+   * while the scorer was away was let in by the relay, and may be from someone removed since.
+   */
+  isApproved?: (pubkey: string) => boolean;
 }
 
 /** What handling one event led to, with what there is to publish. */
@@ -250,7 +259,7 @@ export class Scorer {
         const paidKey = event.tags.find((t) => t[0] === 'p')?.[1] ?? '';
         const reporter = this.currentKey(paidKey) === claim.reporter ? paidKey : claim.reporter;
         const provider = await this.#deps.providerOf(reporter);
-        this.pledges.settleReceipt(event, claimId, provider !== null && validateZapReceipt(event, { ...claim, reporter }, provider));
+        this.pledges.settleReceipt(event, claimId, provider !== null && validateZapReceipt(event, { ...claim, reporter }, provider), paidSats(event));
       } catch (error) {
         console.error(`Could not check the receipt for claim ${claimId} yet:`, error);
       }
@@ -414,6 +423,7 @@ export class Scorer {
     if (event.kind === KIND_ZAP_RECEIPT) return { outcome: this.#keepReceipt(event) ? 'processed' : 'invalid' };
     if (this.#exists(event.id) || this.pledges.has(event.id) || this.bounties.has(event.id) || this.names.has(event.id) || this.charges.has(event.id) || this.facilityReports.has(event.id)) return { outcome: 'duplicate' };
 
+    if (live && !this.#maySend(event)) return { outcome: 'restricted' };
     const ahead = event.created_at - this.#deps.now();
     const badClock = ahead > MAX_CLOCK_DIFFERENCE_S || (live && ahead < -MAX_CLOCK_DIFFERENCE_S);
     if (event.kind === KIND_PLEDGE) {
@@ -444,6 +454,14 @@ export class Scorer {
     const claims = this.#store(event, { ...report, pubkey: pass ? pubkey : this.currentKey(pubkey) }, result, offers);
     this.#state = result.state;
     return { outcome: 'processed', createdAt: report.createdAt, result, awards: result.awards, claims };
+  }
+
+  /** Whether an event is from someone approved under any of their keys, or is a price report that claims a pass, which is checked later. */
+  #maySend(event: Event): boolean {
+    const { isApproved } = this.#deps;
+    if (!isApproved || !FROM_DRIVERS.has(event.kind)) return true;
+    if (event.kind === KIND_REPORT && event.tags.some((t) => t[0] === 'pass')) return true;
+    return this.keysOf(event.pubkey).some(isApproved);
   }
 
   /** Take in a station's name. Only stations that OpenStreetMap has no name for can be given one. */

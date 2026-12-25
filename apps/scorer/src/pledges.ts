@@ -190,11 +190,12 @@ export class PledgeBook {
     return rows.map((r) => ({ event: JSON.parse(r.json) as Event, claimId: r.claim_id }));
   }
 
-  settleReceipt(receipt: Event, claimId: string, valid: boolean): void {
+  /** `paidSats` is what the receipt's invoice was for, when that is known. */
+  settleReceipt(receipt: Event, claimId: string, valid: boolean, paidSats: number | null = null): void {
     this.#db.transaction(() => {
       this.#db.prepare('UPDATE receipts SET checked = 1 WHERE id = ?').run(receipt.id);
       if (!valid) return;
-      this.#db.prepare('UPDATE claims SET paid_at = ?, receipt_id = ? WHERE id = ? AND paid_at IS NULL').run(receipt.created_at, receipt.id, claimId);
+      this.#db.prepare('UPDATE claims SET paid_at = ?, receipt_id = ?, paid_sats = ? WHERE id = ? AND paid_at IS NULL').run(receipt.created_at, receipt.id, paidSats, claimId);
     })();
   }
 

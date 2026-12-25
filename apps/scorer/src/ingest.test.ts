@@ -1,8 +1,8 @@
-import { KIND_POINTS, KIND_STATION_PRICE } from '@openfumes/protocol';
+import { buildFacilitiesTemplate, buildStationNameTemplate, KIND_POINTS, KIND_STATION_PRICE } from '@openfumes/protocol';
 import { finalizeEvent, getPublicKey, type EventTemplate } from 'nostr-tools/pure';
 import { openDb, type Db } from './db.js';
 import { Scorer } from './ingest.js';
-import { context, keys, NOW, recorder, reportEvent, station } from './testing.js';
+import { context, keys, NOW, pledgeEvent, recorder, reportEvent, station } from './testing.js';
 
 function setup(db: Db = openDb(':memory:')) {
   const out = recorder();
@@ -164,5 +164,46 @@ describe('backlog', () => {
     const { db, scorer } = setup();
     await scorer.handleBacklog([reportEvent(keys.a, { at: NOW + 601 })]);
     expect(count(db, 'reports')).toBe(0);
+  });
+});
+
+describe('while only approved keys may send', () => {
+  const tagged = (template: EventTemplate, key: Uint8Array) => JSON.parse(JSON.stringify(finalizeEvent({ ...template, tags: [...template.tags, ['pass', 'x']] }, key)));
+  function gated() {
+    const out = recorder();
+    const db = openDb(':memory:');
+    const approved = new Set([getPublicKey(keys.a)]);
+    const scorer = new Scorer({
+      db, ctx: context([station('osm:node/1'), station('osm:node/7', 38.5, -89.8, { name: 'Gas station' })]), publish: out.publish, now: () => NOW,
+      isApproved: (pubkey) => approved.has(pubkey),
+    });
+    return { db, scorer, approved };
+  }
+  const name = (key: Uint8Array) => buildStationNameTemplate({ stationId: 'osm:node/7', lat: 38.5, lon: -89.8, name: 'Corner Fuel', evidence: { from: 'sign' }, createdAt: NOW });
+
+  test('what a key that is not approved sends does not count, with a pass tag or without', async () => {
+    const { db, scorer } = gated();
+    expect(await scorer.handleEvent(reportEvent(keys.b))).toBe('restricted');
+    expect(await scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(name(keys.b), keys.b))))).toBe('restricted');
+    expect(await scorer.handleEvent(tagged(name(keys.b), keys.b))).toBe('restricted');
+    const pledge = pledgeEvent(keys.b);
+    expect(await scorer.handleEvent(tagged(pledge, keys.b))).toBe('restricted');
+    expect(await scorer.handleEvent(tagged(buildFacilitiesTemplate({ stationId: 'osm:node/1', lat: 38.5267, lon: -89.8419, facilities: { trucks: true }, forOsm: false, createdAt: NOW }), keys.b))).toBe('restricted');
+    for (const table of ['reports', 'names', 'pledges', 'facility_reports']) expect(count(db, table)).toBe(0);
+    expect(scorer.naming('osm:node/7').name).toBeNull();
+  });
+
+  test('an approved key sends as before, and a price report that claims a pass is left to the check of the pass', async () => {
+    const { scorer } = gated();
+    expect(await scorer.handleEvent(reportEvent(keys.a))).toBe('processed');
+    expect(await scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(name(keys.a), keys.a))))).toBe('processed');
+    const signed = reportEvent(keys.c);
+    expect(await scorer.handleEvent(tagged(signed, keys.c))).toBe('invalid'); // not a pass
+  });
+
+  test('what the relay held while the scorer was away still counts, since the relay let it in', async () => {
+    const { db, scorer } = gated();
+    await scorer.handleBacklog([reportEvent(keys.b)]);
+    expect(count(db, 'reports')).toBe(1);
   });
 });

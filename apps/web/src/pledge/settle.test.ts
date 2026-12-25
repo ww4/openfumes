@@ -2,7 +2,7 @@ import { set } from 'idb-keyval';
 import type { ClaimView } from '@openfumes/scorer/views';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type EventTemplate } from 'nostr-tools/pure';
 import { PaymentRefused } from '../wallet/nwc.js';
-import { forgetPayment, openPayment, paymentState, settleClaim, type SettleDeps } from './settle.js';
+import { forgetPayment, invoicedSats, openPayment, paymentState, settleClaim, type SettleDeps } from './settle.js';
 
 const NOW = 1796850000;
 const pledger = generateSecretKey();
@@ -252,6 +252,15 @@ describe('a wallet that takes no small payments', () => {
     const s = strict(100);
     expect(await settleClaim({ ...claim, pledgeId: '1'.repeat(64), sats: 21, list: `33669:${'f'.repeat(64)}:x`, listMaxSats: 210 }, s.deps)).toBe('paid');
     expect(s.pay).toHaveBeenCalledExactlyOnceWith('invoice-1-100000');
+  });
+
+  test('is rounded up no further than the caller allows, whatever the server says the list pays', async () => {
+    const s = strict(100);
+    const reward = { ...claim, sats: 21, list: `33669:${'f'.repeat(64)}:x`, listMaxSats: 5000 };
+    expect(await settleClaim({ ...reward, pledgeId: '4'.repeat(64) }, s.deps, 60)).toBe('below_minimum');
+    expect(s.pay).not.toHaveBeenCalled();
+    expect(await settleClaim({ ...reward, pledgeId: '5'.repeat(64) }, s.deps, 100)).toBe('paid');
+    expect(await invoicedSats({ ...reward, pledgeId: '5'.repeat(64) })).toBe(100);
   });
 
   test('is not paid a pledge, or a reward it would take past the most', async () => {
