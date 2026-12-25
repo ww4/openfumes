@@ -5,7 +5,7 @@
 // approved.txt has one key on each line, for the relay and the scorer, and nothing else, so it may be read by both.
 // What is known about each key (its email or contact) stays in the admin's own files.
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 
 const KEY = /^[0-9a-f]{64}$/;
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -45,7 +45,23 @@ const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '').spli
 });
 const lower = (email) => email.toLowerCase();
 
+/** The lines of a file that only grows, read again only when it has changed. It is looked at every few seconds. */
+function growing(file) {
+  let seen = '';
+  let lines = [];
+  return () => {
+    const stat = existsSync(file) ? statSync(file) : null;
+    const now = stat ? `${stat.size} ${stat.mtimeMs}` : '';
+    if (now !== seen) {
+      seen = now;
+      lines = read(file);
+    }
+    return lines;
+  };
+}
+
 export function makeKeys({ approvedFile, logFile, requestsFile, invitesFile, appUrl, scorerUrl, fetch = globalThis.fetch, now = () => new Date() }) {
+  const asked = growing(requestsFile);
   const note = (entry) => appendFileSync(logFile, `${JSON.stringify({ at: now().toISOString(), ...entry })}\n`, { mode: 0o600, flush: true });
 
   /** The newest word about each key */
@@ -78,7 +94,7 @@ export function makeKeys({ approvedFile, logFile, requestsFile, invitesFile, app
   }
 
   /** Requests from the app, newest last, one for each key */
-  const requests = () => [...new Map(read(requestsFile).filter((r) => KEY.test(r.pubkey)).map((r) => [r.pubkey, r])).values()];
+  const requests = () => [...new Map(asked().filter((r) => KEY.test(r.pubkey)).map((r) => [r.pubkey, r])).values()];
 
   /**
    * Lets in the keys that came with the invitation of someone approved by email. `emails` are those who are approved now,
@@ -89,7 +105,7 @@ export function makeKeys({ approvedFile, logFile, requestsFile, invitesFile, app
     const byCode = new Map(Object.entries(invites()).filter(([email]) => approvedEmails.has(email)).map(([email, code]) => [code, email]));
     const state = states();
     let changed = false;
-    for (const request of read(requestsFile)) {
+    for (const request of asked()) {
       const email = request.invite && byCode.get(request.invite);
       if (!email || !KEY.test(request.pubkey) || state.get(request.pubkey)?.state === 'approved') continue;
       // Removed or turned down here, a key does not get back in with an old invitation.

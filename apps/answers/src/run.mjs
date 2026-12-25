@@ -12,6 +12,9 @@ const TRIES = 3;
 const FIRST_LOOK_S = 3 * 86_400;
 /** Relays can take a while to get a post, so each run looks back over the last runs too */
 const OVERLAP_S = 3_600;
+/** Anyone can tag the account, and each draft costs money. Past these, a question waits for the person without a draft. */
+export const MAX_DRAFTS_A_DAY = 150;
+export const MAX_DRAFTS_PER_AUTHOR_A_DAY = 5;
 
 export async function round({ queue, settings, query, draft, lastRun, now = Math.floor(Date.now() / 1000), log = console.log }) {
   const since = Math.max(now - FIRST_LOOK_S, (lastRun ?? 0) - OVERLAP_S);
@@ -20,8 +23,21 @@ export async function round({ queue, settings, query, draft, lastRun, now = Math
   for (const { event, context, names } of found) queue.found(event, context, names);
 
   let drafted = 0;
-  for (const item of queue.items().values()) {
+  const all = [...queue.items().values()];
+  const dayAgo = new Date((now - 86_400) * 1000).toISOString();
+  const lately = all.filter((i) => i.drafted && i.drafted >= dayAgo && !String(i.reason ?? '').startsWith('No draft'));
+  let today = lately.length;
+  const byAuthor = new Map();
+  for (const i of lately) byAuthor.set(i.event.pubkey, (byAuthor.get(i.event.pubkey) ?? 0) + 1);
+  for (const item of all) {
     if (item.status !== 'new' || item.failures >= TRIES) continue;
+    const author = item.event.pubkey;
+    if (today >= MAX_DRAFTS_A_DAY || (byAuthor.get(author) ?? 0) >= MAX_DRAFTS_PER_AUTHOR_A_DAY) {
+      queue.drafted(item.id, { route: 'mine', reason: today >= MAX_DRAFTS_A_DAY ? 'No draft: the limit of drafts for a day was reached' : 'No draft: this account has asked a lot today', reply: '' });
+      continue;
+    }
+    today += 1;
+    byAuthor.set(author, (byAuthor.get(author) ?? 0) + 1);
     if (settings.toMe.includes(item.event.pubkey)) {
       // Still drafted, so there is something to start from, but never as one for the project account.
       try {

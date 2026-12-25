@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import * as nip17 from 'nostr-tools/nip17';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { expect, test } from 'vitest';
-import { FORWARD_DELAY_S, forwardDelay, makeClaimNotices, noticeText, REMIND_AFTER_S } from './notices.mjs';
+import { FORWARD_DELAY_S, forwardDelay, makeClaimNotices, MAX_A_DAY, MAX_PER_KEY_A_DAY, noticeText, REMIND_AFTER_S } from './notices.mjs';
 
 const keys = () => { const secret = generateSecretKey(); return { secret, pubkey: getPublicKey(secret) }; };
 const project = keys();
@@ -106,4 +106,25 @@ test('clearing the other key sends messages to the key that pledged again, at on
 test('a Canadian price is told in cents a litre', () => {
   const claim = { sats: 21, stationName: 'Example Gas', price: { fuel: 'regular', mills: 1599, currency: 'CAD', unit: 'l' } };
   expect(noticeText(claim, 'https://app.example')).toMatch(/^Someone reported regular at 159\.9¢\/L at Example Gas/);
+});
+
+test('nobody gets more than a few messages a day, however many pledgers name their key', async () => {
+  const pledgers = Array.from({ length: MAX_PER_KEY_A_DAY + 3 }, keys);
+  const target = keys();
+  const s = setup(pledgers.map((p) => claimEvent(p)), undefined, null, pledgers.map((p) => ({ pubkey: p.pubkey, to: target.pubkey })));
+  s.later(FORWARD_DELAY_S[1]);
+  expect(await s.notices.run()).toBe(MAX_PER_KEY_A_DAY);
+  expect(await s.notices.run()).toBe(0);
+  s.later(24 * 3600 + 1);
+  expect(await s.notices.run()).toBe(3);
+});
+
+test('the account sends no more than so many messages in a day in all', async () => {
+  const pledgers = Array.from({ length: 3 }, keys);
+  const s = setup(pledgers.map((p) => claimEvent(p)));
+  writeFileSync(s.file, Array.from({ length: MAX_A_DAY - 2 }, (_, i) => `${JSON.stringify({ at: NOW - 60, claim: String(i), stage: 'first', relays: 1 })}\n`).join(''));
+  expect(await s.notices.run()).toBe(2);
+  expect(await s.notices.run()).toBe(0);
+  s.later(24 * 3600);
+  expect(await s.notices.run()).toBe(1);
 });

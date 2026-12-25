@@ -89,6 +89,20 @@ describe('finding questions', () => {
 });
 
 describe('a round', () => {
+  test('drafts no more than a few a day for one account, and leaves the rest for the person', async () => {
+    const queue = makeQueue(join(dir(), 'answers.jsonl'));
+    const asked = Array.from({ length: 8 }, (_, i) => note(asker, `Question ${i}?`, [['p', project.pubkey]]));
+    const other = note(fan, 'And mine?', [['p', project.pubkey]]);
+    let calls = 0;
+    const draft = async () => { calls += 1; return { route: 'waiting', reason: 'ok', reply: 'Yes.' }; };
+    const settings = { project: project.pubkey, people: [], posts: [], toMe: [] };
+    for (let i = 0; i < 2; i++) await round({ queue, settings, query: relays([...asked, other]), draft, lastRun: null, log: () => {} });
+    expect(calls).toBe(5 + 1);
+    const left = [...queue.items().values()].filter((i) => i.status === 'mine');
+    expect(left).toHaveLength(3);
+    expect(left[0].reason).toMatch(/^No draft/);
+  });
+
   test('drafts each new question once, sends people on the list to the person, and gives up on one that keeps failing', async () => {
     const queue = makeQueue(join(dir(), 'answers.jsonl'));
     const q1 = note(asker, 'Is it on iOS?', [['p', project.pubkey]]);

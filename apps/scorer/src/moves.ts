@@ -34,7 +34,7 @@ export class MoveBook {
         .run(from, to);
       for (const [table, column] of [
         ['reports', 'pubkey'], ['awards', 'pubkey'], ['pledges', 'pubkey'], ['claims', 'pledger'], ['claims', 'reporter'], ['names', 'pubkey'],
-        ['name_awards', 'pubkey'], ['charge_reports', 'pubkey'], ['charge_awards', 'pubkey'],
+        ['name_awards', 'pubkey'], ['charge_reports', 'pubkey'], ['charge_awards', 'pubkey'], ['facility_reports', 'pubkey'], ['bounty_lists', 'owner'],
       ]) this.#db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(to, from);
     })();
   }

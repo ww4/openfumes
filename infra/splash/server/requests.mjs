@@ -15,6 +15,8 @@ const PHOTOS = process.env.PHOTOS_DIR;
 const PORT = Number(process.env.PORT || 4190);
 const MAX_PHOTO = 8 * 1024 * 1024;
 const MAX_PHOTOS = 2 * 1024 * 1024 * 1024; // in all
+/** Far more than testers send. Anyone can reach this, so it keeps one day's uploads from filling the space for the rest. */
+const MAX_PHOTOS_A_DAY = 300;
 const KEEP_PHOTOS_MS = 90 * 24 * 3600 * 1000;
 const MAX_ABOUT = 4096;
 const MAX_BODY = 16384;
@@ -73,12 +75,26 @@ function photosSize() {
   return readdirSync(PHOTOS).reduce((sum, name) => sum + statSync(join(PHOTOS, name)).size, 0);
 }
 
+/** How many photos came in the last 24 hours */
+function photosToday() {
+  const list = join(PHOTOS, 'photos.jsonl');
+  if (!existsSync(list)) return 0;
+  const since = Date.now() - 24 * 3600 * 1000;
+  return readFileSync(list, 'utf8').split('\n').filter((line) => {
+    try { return Date.parse(JSON.parse(line).at) >= since; } catch { return false; }
+  }).length;
+}
+
 /** Returns the answer's status. Only a JPEG is kept; the app has already drawn it again, which leaves out where it was taken. */
 function keepPhoto(body, header) {
   if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return 400;
   try {
     if (photosSize() + body.length > MAX_PHOTOS) {
       console.error('The photos are full');
+      return 503;
+    }
+    if (photosToday() >= MAX_PHOTOS_A_DAY) {
+      console.error('Too many photos today');
       return 503;
     }
     const id = randomUUID();

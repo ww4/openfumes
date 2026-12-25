@@ -19,6 +19,13 @@ const MAX_DM_RELAYS = 5;
  * sees the public claim and a message arrive for that key soon after can tell that the two keys belong together.
  */
 export const FORWARD_DELAY_S = [3600, 6 * 3600];
+/**
+ * A pledger can name any key to get these messages, and that key is not asked. So nobody gets more than a few a day,
+ * whoever names them, and the account sends no more than this in a day in all. What does not fit waits for a later run.
+ */
+export const MAX_PER_KEY_A_DAY = 4;
+export const MAX_A_DAY = 200;
+const DAY_S = 24 * 3600;
 
 export function forwardDelay(claimId) {
   const [least, most] = FORWARD_DELAY_S;
@@ -74,9 +81,15 @@ export function makeClaimNotices({
     return to;
   }
 
+  /** When each key was last sent messages. Kept in memory only, so that no file links a key to its messages. */
+  const sentTo = new Map();
+  const recently = (times) => times.filter((at) => at > now() - DAY_S);
+  const sentToday = () => read(file).filter((s) => s.at > now() - DAY_S).length;
+
   async function send(claim, recipient, reminder) {
     const wrap = nip17.wrapEvent(secret, { publicKey: recipient }, noticeText(claim, appUrl, reminder));
     const took = await publishTo(await inboxOf(recipient), wrap);
+    sentTo.set(recipient, [...recently(sentTo.get(recipient) ?? []), now()]);
     // Which key got it is not kept, so this file does not link the two keys too.
     appendFileSync(file, `${JSON.stringify({ at: now(), claim: claim.id, stage: reminder ? 'reminder' : 'first', relays: took.length })}\n`, { mode: 0o600, flush: true });
   }
@@ -93,7 +106,12 @@ export function makeClaimNotices({
     const views = new Map();
     const to = forwards();
     let count = 0;
+    let today = sentToday();
     for (const { id, pledger, createdAt } of claims) {
+      if (today >= MAX_A_DAY) {
+        console.error(`Sent ${today} messages in a day, so the rest wait`);
+        break;
+      }
       const first = sent.get(`${id} first`);
       if (first !== undefined && (sent.has(`${id} reminder`) || now() - first < REMIND_AFTER_S)) continue;
       const recipient = to.get(pledger) ?? pledger;
@@ -101,9 +119,11 @@ export function makeClaimNotices({
       if (!views.has(pledger)) views.set(pledger, await getJson(`/v1/claims?pledger=${pledger}&countries=${COUNTRIES}`).catch(() => []));
       const claim = views.get(pledger).find((c) => c.id === id);
       if (!claim || claim.status !== 'unpaid') continue;
+      if (recently(sentTo.get(recipient) ?? []).length >= MAX_PER_KEY_A_DAY) continue;
       try {
         await send(claim, recipient, first !== undefined);
         count += 1;
+        today += 1;
       } catch (error) {
         console.error(`Could not tell ${pledger.slice(0, 8)} about claim ${id.slice(0, 8)}: ${error.message}`);
       }

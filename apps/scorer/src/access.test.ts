@@ -88,3 +88,37 @@ test('where messages about pledges go is set with a signature, kept, and never t
   expect(readFileSync(path, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ at: NOW, pubkey: A, to: B }, { at: NOW, pubkey: A, to: null }]);
   for (const url of [`/v1/message-to`, `/v1/message-to/${A}`, `/v1/message-to?pubkey=${A}`]) expect((await api.inject(url)).statusCode).toBe(404);
 });
+
+test('one key asking over and over is kept a few times, and then changes nothing', async () => {
+  const { api, requestsPath } = start([]);
+  for (let i = 0; i < 12; i++) {
+    const res = await api.inject({ method: 'POST', url: '/v1/access', payload: ask(keys.a, { contact: `try ${i}`, area: '', invite: null }) });
+    expect(res.json()).toEqual({ open: false, approved: false, asked: true });
+  }
+  expect(readFileSync(requestsPath, 'utf8').trim().split('\n')).toHaveLength(5);
+  // Another key is still heard, and so is this one when it brings the invitation it then got.
+  await api.inject({ method: 'POST', url: '/v1/access', payload: ask(keys.b) });
+  await api.inject({ method: 'POST', url: '/v1/access', payload: ask(keys.a, { contact: '', area: '', invite: 'abcdefghijklmnop' }) });
+  const kept = readFileSync(requestsPath, 'utf8').trim().split('\n');
+  expect(kept).toHaveLength(7);
+  expect(JSON.parse(kept[6]!)).toMatchObject({ pubkey: A, invite: 'abcdefghijklmnop' });
+});
+
+test('saying again where messages go is not kept, and neither is changing it without end', async () => {
+  const { MessageTo, MessageToRefused, messageToHash } = await import('./messageTo.js');
+  const path = join(mkdtempSync(join(tmpdir(), 'message-to-')), 'message-to.jsonl');
+  const signed = (to: string | null) => finalizeEvent({ kind: 27235, created_at: NOW, content: '', tags: [['u', 'https://app.example/v1/message-to'], ['method', 'POST'], ['payload', messageToHash(to)]] }, keys.a);
+  const lines = () => readFileSync(path, 'utf8').trim().split('\n').length;
+  const first = new MessageTo({ path, now: () => NOW });
+  first.set(signed(B), B);
+  for (let i = 0; i < 5; i++) first.set(signed(B), B);
+  expect(lines()).toBe(1);
+  // What is in the file counts after a restart too.
+  const second = new MessageTo({ path, now: () => NOW });
+  second.set(signed(B), B);
+  expect(lines()).toBe(1);
+  for (let i = 0; i < 19; i++) second.set(signed(i % 2 ? B : null), i % 2 ? B : null);
+  expect(lines()).toBe(20);
+  expect(() => second.set(signed(A), A)).toThrow(MessageToRefused);
+  expect(lines()).toBe(20);
+});
