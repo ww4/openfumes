@@ -139,11 +139,22 @@ test("a reward that was paid rounded up counts against the list's month as what 
   await s.scorer.handleEvent(reportEvent(keys.c, { at: NOW + DAY, stationId: 'osm:node/2' }));
   const [claim] = s.claims();
   const address = `33669:${A}:commute`;
-  expect(s.scorer.bounties.spent(address, NOW + DAY)).toBe(claim!.sats);
+  expect(s.scorer.bounties.spent(address, NOW + DAY, 210)).toBe(claim!.sats);
   // The reporter's wallet service took nothing under 210 sats, and the receipt says so.
   s.scorer.pledges.settleReceipt({ id: 'e'.repeat(64), created_at: NOW + DAY + 60 } as Event, claim!.id, true, 210);
-  expect(s.scorer.bounties.spent(address, NOW + DAY)).toBe(210);
+  expect(s.scorer.bounties.spent(address, NOW + DAY, 210)).toBe(210);
   // 40 are left of the 250, so that is all the other station can still get.
   s.setTime(NOW + 20 * DAY);
   expect((await s.offered())['osm:node/1']).toBe(40);
+});
+
+test("a receipt cannot use up a list's month with more than the list pays at a station", async () => {
+  const s = setup();
+  await s.scorer.handleEvent(listEvent(keys.a, { capSats: 500 }));
+  s.setTime(NOW + DAY);
+  await s.scorer.handleEvent(reportEvent(keys.c, { at: NOW + DAY, stationId: 'osm:node/2' }));
+  s.scorer.pledges.settleReceipt({ id: 'e'.repeat(64), created_at: NOW + DAY + 60 } as Event, s.claims()[0]!.id, true, 1_000_000);
+  expect(s.scorer.bounties.spent(`33669:${A}:commute`, NOW + DAY, 210)).toBe(210);
+  s.setTime(NOW + 20 * DAY);
+  expect((await s.offered())['osm:node/1']).toBeGreaterThan(0);
 });

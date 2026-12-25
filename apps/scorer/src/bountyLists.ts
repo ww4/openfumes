@@ -98,12 +98,16 @@ export class BountyBook {
       .all(stationId) as { address: string; id: string; owner: string; json: string }[];
   }
 
-  /** What a list has spent this calendar month: the claims on it, paid or not. A reward that was rounded up counts as what was paid. */
-  spent(address: string, at: number): number {
+  /**
+   * What a list has spent this calendar month: the claims on it, paid or not. A reward that was rounded up counts as what
+   * was paid, up to the most the list pays at a station: the app pays no more, and the amount is the word of the reporter's
+   * wallet service.
+   */
+  spent(address: string, at: number, maxSats: number): number {
     return this.#db
-      .prepare('SELECT coalesce(sum(max(c.sats, coalesce(c.paid_sats, 0))), 0) FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE p.list = ? AND c.created_at >= ?')
+      .prepare('SELECT coalesce(sum(max(c.sats, min(coalesce(c.paid_sats, 0), ?))), 0) FROM claims c JOIN pledges p ON p.id = c.pledge_id WHERE p.list = ? AND c.created_at >= ?')
       .pluck()
-      .get(address, monthStart(at)) as number;
+      .get(maxSats, address, monthStart(at)) as number;
   }
 
   /** What each list offers at a station at time `at`, leaving out lists that offer nothing. `currentKey` gives an owner's key now. */
@@ -111,7 +115,7 @@ export class BountyBook {
     return this.#listsAt(stationId).flatMap(({ address, id, owner, json }) => {
       const list = this.#list(id, json);
       if (!list) return [];
-      const sats = Math.min(bountyAt(list, last?.at ?? null, at), list.capSats - this.spent(address, at));
+      const sats = Math.min(bountyAt(list, last?.at ?? null, at), list.capSats - this.spent(address, at, list.maxSats));
       if (sats < 1) return [];
       const bountyId = createHash('sha256').update(`${address}|${stationId}|${last?.reportId ?? 'none'}`).digest('hex');
       if (this.#db.prepare('SELECT 1 FROM pledges WHERE id = ?').get(bountyId) !== undefined) return []; // already won
@@ -131,7 +135,7 @@ export class BountyBook {
     for (const { address, id, json } of rows) {
       const list = this.#list(id, json);
       if (!list) continue;
-      const left = list.capSats - this.spent(address, at);
+      const left = list.capSats - this.spent(address, at, list.maxSats);
       if (left < 1) continue;
       for (const station of list.stations) {
         const sats = Math.min(bountyAt(list, lastPriceAt(station), at), left);
