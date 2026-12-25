@@ -109,6 +109,31 @@ export function limiter(maxEvents = MAX_EVENTS, perS = PER_S) {
   };
 }
 
+/**
+ * What a key that is not approved may still send while others need approval: a profile, a deletion, a zap receipt or
+ * request, and a price report with a pass. Anyone can make keys, and the relay's database has a fixed size, so these are
+ * kept small and few for each address. A receipt with its invoice and request is under 2 kB, and so is a report with a pass.
+ */
+export const OTHERS_MAX_BYTES = 4096;
+export const OTHERS_MAX_EVENTS = 60;
+
+/** Whether an event arriving over the network is from a key that is not approved, while there is a list of those that are */
+export function isFromOthers({ event, sourceType }, scorerPubkey, approved) {
+  return approved !== null && LIVE_SOURCES.has(sourceType) && event.pubkey !== scorerPubkey && !approved.has(event.pubkey);
+}
+
+/** The decision for one request, with the limits on how much may come. `isAllowed` and `othersAllowed` are from `limiter`. */
+export function decideWithLimits(request, scorerPubkey, blocked, approved, isAllowed, othersAllowed) {
+  const decision = decide(request, scorerPubkey, blocked, approved);
+  if (decision.action !== 'accept') return decision;
+  const reject = (msg) => ({ id: request.event.id, action: 'reject', msg });
+  if (isFromOthers(request, scorerPubkey, approved)) {
+    if (JSON.stringify(request.event).length > OTHERS_MAX_BYTES) return reject('invalid: too large for an account that is not approved');
+    if (!othersAllowed(request)) return reject('rate-limited: too many events. Try again in 10 minutes');
+  }
+  return isAllowed(request) ? decision : reject('rate-limited: too many events. Try again in 10 minutes');
+}
+
 // Compared as real paths, because a deployment runs this through a link to the current release.
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   const scorerPubkey = process.env.SCORER_PUBKEY ?? '';
@@ -117,15 +142,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
     process.exit(1);
   }
   const isAllowed = limiter();
+  const othersAllowed = limiter(OTHERS_MAX_EVENTS);
   const blocked = readBlocked(process.env.BLOCKED_PATH);
   const approved = approvedKeys(process.env.APPROVED_PATH);
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
-    const decision = decide(request, scorerPubkey, blocked, approved());
-    if (decision.action === 'accept' && !isAllowed(request)) {
-      console.log(JSON.stringify({ id: request.event.id, action: 'reject', msg: 'rate-limited: too many events. Try again in 10 minutes' }));
-    } else {
-      console.log(JSON.stringify(decision));
-    }
+    console.log(JSON.stringify(decideWithLimits(request, scorerPubkey, blocked, approved(), isAllowed, othersAllowed)));
   }
 }

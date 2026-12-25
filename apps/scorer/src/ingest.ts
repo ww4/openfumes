@@ -25,6 +25,9 @@ const MAX_CLOCK_DIFFERENCE_S = 600;
 /** How many events that could not be stored are kept to try again. A full disk is the likely reason, and a restart reads them from the relay anyway. */
 const MAX_FAILED = 1000;
 
+/** How long the sats waiting at each station are kept before they are worked out again, while nothing comes in */
+const POTS_KEPT_S = 5;
+
 export type IngestOutcome = 'processed' | 'duplicate' | 'invalid' | 'dropped_clock' | 'failed' | 'blocked' | 'restricted';
 
 /** What drivers send. While only approved keys may send, these need one, or for a price report a pass. */
@@ -82,6 +85,8 @@ export class Scorer {
   readonly #failed = new Map<string, Event>();
   /** Stations with something blocked whose prices no relay has taken yet, or null before the first try */
   #toRepublish: Set<StationId> | null = null;
+  /** What `pots` last worked out, kept for a few seconds or until something comes in. Every look at the map asks for it. */
+  #pots: { at: number; pots: ReturnType<Scorer['pots']> } | null = null;
   /** Stored events the last replay could not use */
   #skipped = 0;
   /** The same thing said about the station under the id it has now */
@@ -260,6 +265,7 @@ export class Scorer {
         const reporter = this.currentKey(paidKey) === claim.reporter ? paidKey : claim.reporter;
         const provider = await this.#deps.providerOf(reporter);
         this.pledges.settleReceipt(event, claimId, provider !== null && validateZapReceipt(event, { ...claim, reporter }, provider), paidSats(event));
+        this.#pots = null;
       } catch (error) {
         console.error(`Could not check the receipt for claim ${claimId} yet:`, error);
       }
@@ -292,6 +298,7 @@ export class Scorer {
 
   /** Sats waiting at each station: open pledges, and what lists with automatic rewards offer now */
   pots(now: number): Map<StationId, { sats: number; verifiedSats: number; count: number; autoSats: number; truckSats: number }> {
+    if (this.#pots && now >= this.#pots.at && now - this.#pots.at < POTS_KEPT_S) return this.#pots.pots;
     const pots = new Map([...this.pledges.pots(now)].map(([id, pot]) => [id, { ...pot, autoSats: 0, truckSats: 0 }]));
     const empty = { sats: 0, verifiedSats: 0, count: 0, autoSats: 0, truckSats: 0 };
     for (const [id, autoSats] of this.bounties.offeredEverywhere(now, (station) => this.#knownPrice(station, now)?.at ?? null)) {
@@ -303,6 +310,7 @@ export class Scorer {
       if (this.#isGone(id)) continue;
       pots.set(id, { ...(pots.get(id) ?? empty), truckSats: sats });
     }
+    this.#pots = { at: now, pots };
     return pots;
   }
 
@@ -405,6 +413,7 @@ export class Scorer {
   #tryIngest(event: Event, live: boolean): Ingested {
     try {
       const ingested = this.#ingest(event, live);
+      if (ingested.outcome === 'processed') this.#pots = null;
       this.#failed.delete(event.id);
       return ingested;
     } catch (error) {

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { approvedKeys, decide, limiter, readBlocked } from './write-policy.mjs';
+import { approvedKeys, decide, decideWithLimits, limiter, OTHERS_MAX_BYTES, OTHERS_MAX_EVENTS, readBlocked } from './write-policy.mjs';
 
 const SCORER = 'f'.repeat(64);
 const NOW = 1796850000;
@@ -157,4 +157,26 @@ test('the list of approved keys is read again when it changes, and none set mean
   await new Promise((done) => setTimeout(done, 20));
   writeFileSync(path, `${'b'.repeat(64)}\n${'c'.repeat(64)}\n`);
   assert.equal(approved().size, 2);
+});
+
+test('a key that is not approved sends only small events, and few of them from one address', () => {
+  const approved = new Set(['b'.repeat(64)]);
+  const limits = () => [limiter(), limiter(OTHERS_MAX_EVENTS)];
+  const by = (pubkey, kind, more = {}, [all, others] = limits()) => decideWithLimits(request(kind, { event: { pubkey, ...more } }), SCORER, new Set(), approved, all, others);
+  // A profile, a zap receipt and a price report with a pass still get in.
+  for (const kind of [0, 9735]) assert.equal(by('a'.repeat(64), kind).action, 'accept', String(kind));
+  assert.equal(by('a'.repeat(64), 3660, { tags: [['pass', 'k', 'salt', 'sig']] }).action, 'accept');
+  // Not one that is large
+  const large = { content: 'x'.repeat(OTHERS_MAX_BYTES) };
+  assert.match(by('a'.repeat(64), 0, large).msg, /^invalid: too large/);
+  assert.equal(by('b'.repeat(64), 0, large).action, 'accept');
+  assert.equal(by(SCORER, 33660, large).action, 'accept');
+  // and not many
+  const shared = limits();
+  for (let i = 0; i < OTHERS_MAX_EVENTS; i++) assert.equal(by('a'.repeat(64), 9735, {}, shared).action, 'accept');
+  assert.match(by('c'.repeat(64), 9735, {}, shared).msg, /^rate-limited: /);
+  // Someone approved at the same address is not held up by them.
+  assert.equal(by('b'.repeat(64), 3660, {}, shared).action, 'accept');
+  // Without a list of approved keys, everyone sends as before.
+  assert.equal(decideWithLimits(request(0, { event: large }), SCORER, new Set(), null, ...limits()).action, 'accept');
 });
