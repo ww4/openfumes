@@ -13,7 +13,7 @@ const station: StationView = {
 
 function setup(canShare = false, at: StationView = station) {
   const onSubmit = vi.fn(async (_draft: ReportDraft): Promise<{ sent: number; left: number; shared?: boolean | null }> => ({ sent: 1, left: 0 }));
-  render(<ReportForm station={at} selectedFuel="regular" canShare={canShare} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={at} canShare={canShare} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
   return { onSubmit, user: userEvent.setup() };
 }
 const send = () => screen.getByRole('button', { name: 'Report prices' });
@@ -53,7 +53,7 @@ test('a fuel that the station is not known to sell can be added, and says so', a
   const onSells = vi.fn(async () => {});
   const onSubmit = vi.fn(async (_draft: ReportDraft) => ({ sent: 1, left: 0 }));
   const user = userEvent.setup();
-  render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSells={onSells} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={station} canShare={false} onSells={onSells} onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
   expect(screen.queryByLabelText('E85')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'It sells E85' }));
   expect(onSells).toHaveBeenCalledWith('e85');
@@ -168,7 +168,7 @@ describe('photos', () => {
     const onSubmit = vi.fn(async (_draft: ReportDraft) => ({ sent: 1, left: 0 }));
     const scan = vi.fn(async () => answers.shift()!);
     render(
-      <ReportForm station={{ ...station, pumps: [{ fuel: 'regular', payment: 'credit', pumpMills: 3899, paidMills: 3099, observedAt: NOW, people: 1 }] }} selectedFuel="regular" canShare={false}
+      <ReportForm station={{ ...station, pumps: [{ fuel: 'regular', payment: 'credit', pumpMills: 3899, paidMills: 3099, observedAt: NOW, people: 1 }] }} canShare={false}
         onSubmit={onSubmit} onClose={() => {}} now={() => NOW} scan={scan} after={(name) => <p>Name: {name}</p>} />,
     );
     const user = userEvent.setup();
@@ -282,7 +282,7 @@ describe('photos', () => {
   });
 
   test('a photo read before the station was known fills in the form at once', () => {
-    render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => NOW} scanned={sign(3099)} found="photo" />);
+    render(<ReportForm station={station} canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => NOW} scanned={sign(3099)} found="photo" />);
     expect(value('Regular')).toBe('3.09');
     expect(screen.getByText(/Read 1 price from the sign/)).toBeTruthy();
     expect(screen.getByText(/The app chose this station/)).toBeTruthy();
@@ -298,7 +298,7 @@ test('DEF has a field from the start where the station is known to sell it', () 
 test('a station chosen because the person is there can be swapped for another', async () => {
   const other = vi.fn();
   const user = userEvent.setup();
-  render(<ReportForm station={station} selectedFuel="regular" canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => 1796850000} found="here" onOtherStation={other} />);
+  render(<ReportForm station={station} canShare={false} onSubmit={vi.fn()} onClose={() => {}} now={() => 1796850000} found="here" onOtherStation={other} />);
   expect(screen.getByText(/You are at this station/)).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Choose another station' }));
   expect(other).toHaveBeenCalled();
@@ -308,7 +308,7 @@ test('a price from a photo for a fuel that is not known to be sold here is asked
   const onSells = vi.fn(async () => {});
   const user = userEvent.setup();
   const scanned: Scanned = { kind: 'pump', takenAt: null, prices: [{ fuel: 'taxfree_diesel', mills: 3299, sure: true }, { fuel: 'regular', mills: 2899, sure: true }] };
-  render(<ReportForm station={station} selectedFuel="regular" canShare={false} scanned={scanned} onSells={onSells} onSubmit={async () => ({ sent: 1, left: 0 })} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={station} canShare={false} scanned={scanned} onSells={onSells} onSubmit={async () => ({ sent: 1, left: 0 })} onClose={() => {}} now={() => 1796850000} />);
   expect(await screen.findByText('This photo shows off-road diesel. Does this station sell it?')).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>('Regular').value).toBe('2.89');
   expect(screen.queryByLabelText('Off-road diesel')).toBeNull();
@@ -320,7 +320,7 @@ test('a price from a photo for a fuel that is not known to be sold here is asked
 test('a price far from what fuel costs here takes the likeliest digit read differently that is near it', async () => {
   // A dim 4 on an LED sign reads as a 9. Diesel costs about 4.00 here, so 4.799 is far likelier than 9.799.
   const scanned: Scanned = { kind: 'sign', takenAt: null, at: null, words: [], prices: [{ fuel: 'diesel', mills: 9799, payment: 'credit', sure: true }, { fuel: 'regular', mills: 3099, payment: 'credit', sure: true }] };
-  render(<ReportForm station={station} selectedFuel="regular" canShare={false} scanned={scanned} onSubmit={async () => ({ sent: 1, left: 0 })} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={station} canShare={false} scanned={scanned} onSubmit={async () => ({ sent: 1, left: 0 })} onClose={() => {}} now={() => 1796850000} />);
   expect((await screen.findByLabelText<HTMLInputElement>('Diesel')).value).toBe('4.79');
   expect(screen.getByLabelText<HTMLInputElement>('Regular').value).toBe('3.09');
 });
@@ -328,7 +328,7 @@ test('a price far from what fuel costs here takes the likeliest digit read diffe
 test('when the login has ended it says so before anything is typed, and the report waits for it', async () => {
   const onSubmit = vi.fn(async (_draft: ReportDraft) => ({ sent: 0, left: 1 }));
   const user = userEvent.setup();
-  render(<ReportForm station={station} selectedFuel="regular" canShare={false} loginEnded onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={station} canShare={false} loginEnded onSubmit={onSubmit} onClose={() => {}} now={() => 1796850000} />);
   expect(screen.getByRole('alert').textContent).toContain('Your login has ended');
   await user.type(screen.getByLabelText('Regular'), '2.899');
   await user.click(send());
@@ -368,7 +368,7 @@ test('photos are not offered at a Canadian station, and one read before the stat
   expect(document.querySelector('input[type=file]')).toBeTruthy();
   cleanup();
   const scanned: Scanned = { kind: 'sign', prices: [{ fuel: 'regular', mills: 2899, payment: 'credit', sure: true }], at: null, words: [], takenAt: null };
-  render(<ReportForm station={canadian} selectedFuel="regular" canShare={false} scanned={scanned} onSubmit={vi.fn()} onClose={() => {}} now={() => 1796850000} />);
+  render(<ReportForm station={canadian} canShare={false} scanned={scanned} onSubmit={vi.fn()} onClose={() => {}} now={() => 1796850000} />);
   expect(document.querySelector('input[type=file]')).toBeNull();
   expect(screen.getByLabelText<HTMLInputElement>('Regular, cents a litre').value).toBe('');
   expect(screen.getByText(/reads photos only for stations in the United States/)).toBeTruthy();
@@ -390,7 +390,7 @@ describe('at 100 places in a day', () => {
   const NOTE = /You've reported prices at 100 different places in the last 24 hours\. Thank you! Prices from more places still show on the map, but points and rewards for them pause until the first of those 100 is a day old\./;
   async function report(isAtLimit: () => Promise<boolean>, left = 0) {
     const user = userEvent.setup();
-    render(<ReportForm station={station} selectedFuel="regular" canShare={false} isAtLimit={isAtLimit} onSubmit={async () => ({ sent: 1 - left, left })} onClose={() => {}} now={() => 1796850000} />);
+    render(<ReportForm station={station} canShare={false} isAtLimit={isAtLimit} onSubmit={async () => ({ sent: 1 - left, left })} onClose={() => {}} now={() => 1796850000} />);
     await user.type(screen.getByLabelText('Regular'), '289');
     await user.click(send());
     await screen.findByText(left === 0 ? 'Sent. Thanks for reporting.' : /^Saved\./);

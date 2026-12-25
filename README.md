@@ -56,8 +56,13 @@ pnpm e2e         # a report, a pledge and a restart against a real relay, on thi
 | `packages/scoring` | Scoring rules: a pure function of reports, stations and reference prices |
 | `apps/scorer` | Service that reads reports from a relay, applies the rules, publishes the results and serves the HTTP API |
 | `apps/web` | The app: map, route search, reporting and key backup. Installable, and reports wait offline |
+| `apps/android` | The Android app, which opens the web app full screen. [Its README](apps/android/README.md) says how to build it |
+| `apps/answers` | Finds questions about OpenFumes on Nostr and drafts answers for a person to approve: [docs/answers.md](docs/answers.md) |
 | `tools/import-stations` | Builds the station list of the US and Canada from OpenStreetMap |
 | `examples/fuel-log` | How another app publishes a price, and a local server to try it on |
+| `infra` | What runs it on a server: the relay's write policy, the NixOS module, the package for Ubuntu, the splash page, and the admin page in `infra/beta` |
+| `data` | The lists of stations, chargers and truck stops that come with the code, compressed |
+| `docs` | The specification, the deploy guides and the runbook |
 
 ### Station list
 
@@ -108,7 +113,12 @@ pnpm --filter @openfumes/scorer start
 | --- | --- |
 | `GET /v1/health` | Number of stored reports and the time of the last one |
 | `GET /v1/activity` | Areas about 45 miles across where stations have a price from the last 7 days, or 30 or 90 while few do, shaded 1 to 3 |
+| `GET /v1/search?q=words&near=lon,lat` | Up to 8 stations by name, brand, address or chain, nearest first. A station at exactly the address typed comes first |
 | `GET /v1/stations?bbox=west,south,east,north` | Up to 500 stations with prices and estimates. In Quebec with the [official prices](docs/spec/openfumes-v1.md#official-prices-in-quebec) as `official`. `has=trucks,def` keeps those known to have each [facility](docs/spec/openfumes-v1.md#what-a-station-has) |
+| `POST /v1/stations/by-id` with `ids` | The stations with these ids, wherever they are, for watch lists |
+| `GET /v1/truck-questions?bbox=west,south,east,north` | Up to 20 stations that may be truck stops and still need a driver's answer, most likely first |
+| `GET /v1/bounties` | Every station with sats waiting, wherever it is |
+| `GET /v1/rewards-paid` | How many rewards were paid, with how many sats, and the last five |
 | `POST /v1/route` with `from`, `to` and `fuel` | A driving route and the stations within 2 km of it. `has`, a list, narrows it the same way |
 | `GET /v1/exchange-rate` | The Bank of Canada's rate for comparing prices across the border, or null without a recent one |
 | `GET /v1/chargers?bbox=west,south,east,north` | Up to 500 EV chargers. `plug=ccs` and `fast=1` narrow it |
@@ -120,9 +130,12 @@ pnpm --filter @openfumes/scorer start
 | `GET /v1/claims?pledger=pubkey` or `?reporter=pubkey` | Claims, and whether each is `unpaid`, `paid` or `lapsed` |
 | `GET /v1/pledgers/:pubkey` | How many pledges a person has open, has paid and has let lapse |
 | `GET /v1/people/:pubkey` | The name a participant uses on Nostr |
+| `GET /v1/station-overruled` | Where a mapper changed in OpenStreetMap what drivers had agreed on |
 | `GET /v1/station-names` | Names that two or more drivers agree on, for stations without one in OpenStreetMap |
 | `GET /v1/station-facilities` | What two or more drivers agree that stations have, where OpenStreetMap does not say so |
 | `GET /v1/passes` | The keys that sign passes for anonymous reports. `POST` gets passes |
+| `GET /v1/access/:pubkey` | Whether a key may send while only approved keys can. `POST /v1/access` asks for that, signed with the key |
+| `POST /v1/message-to` | Sets the key that gets private messages about a person's pledges, signed with the key that pledges |
 | `GET /v1/leaderboard` | Top 50 reporters |
 | `GET /v1/export/reports.ndjson` | Every stored report from the US, in the order it was scored. `countries=all` for every country |
 | `GET /v1/export/names.ndjson` | Every name report, with the number of account moves before it |
@@ -161,6 +174,10 @@ infra/release.sh 1a2b3c4    # go back to an earlier commit
 The script writes to `/var/lib/openfumes`, or to `RELEASE_ROOT`. Its header lists what goes where.
 
 `infra/write-policy.mjs` is the relay's write policy. Set it as strfry's `relay.writePolicy.plugin`, with the scorer's public key in `SCORER_PUBKEY`. The scorer relies on it to refuse backdated reports. `pnpm --filter @openfumes/scorer exec tsx src/keygen.ts` prints a new scorer key.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change, and what a change to the scoring rules needs. A security problem goes to [SECURITY.md](SECURITY.md).
 
 ## Licences
 

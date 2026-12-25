@@ -29,8 +29,6 @@ const UNUSUAL = 0.25;
 
 interface Props {
   station: StationView;
-  /** The fuel chosen in the app */
-  selectedFuel: Fuel;
   /** Whether diesel and DEF come first */
   trucks?: boolean;
   /** Records that the station sells a fuel that only some stations have, such as DEF */
@@ -92,7 +90,7 @@ interface Paid extends Seen {
   explained: boolean | null;
 }
 
-export function ReportForm({ station, selectedFuel, trucks = false, onSells = async () => {}, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation, loginEnded = false, isAtLimit = async () => false }: Props) {
+export function ReportForm({ station, trucks = false, onSells = async () => {}, canShare, identity = null, onSubmit, onClose, now, after, scan, scanned: early = null, found = null, onOtherStation, loginEnded = false, isAtLimit = async () => false }: Props) {
   const country = countryOf(station);
   const { finalNine } = COUNTRIES[country];
   /** Photos are read as US signs, pumps and receipts show prices, so elsewhere prices are typed. */

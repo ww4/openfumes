@@ -1,0 +1,31 @@
+# Runs the tests, the type checks and the build of the app on every push and pull request.
+#
+# This belongs at .github/workflows/checks.yml. It waits here because the repository reaches GitHub through a push
+# mirror, and GitHub refuses a whole push that adds a workflow file unless the mirror's token may write workflows.
+# With a token that may, move this file there; nothing else needs to change.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # The same tools as `nix develop` gives a person, so what passes here passes there.
+      - uses: cachix/install-nix-action@v32
+      - run: nix develop -c pnpm install --frozen-lockfile
+      - run: nix develop -c pnpm typecheck
+      - run: nix develop -c pnpm test
+      - run: nix develop -c pnpm --filter @openfumes/web build

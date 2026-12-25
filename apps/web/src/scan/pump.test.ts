@@ -1,6 +1,5 @@
 import type { TextPiece } from './ocr.js';
 import { boxesIn, decode, turnedLikeTheRest } from './ocr.js';
-import { photoNote } from './photoNote.js';
 import { readPump } from './pump.js';
 
 const piece = (text: string, x: number, y: number, score = 1): TextPiece => ({ text, x, y, width: text.length * 12, height: 24, angle: 0, score, along: [] });

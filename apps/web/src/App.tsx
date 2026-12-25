@@ -616,7 +616,7 @@ export function App({ preview = false }: { preview?: boolean } = {}) {
               </div>
               <button type="button" className="link" onClick={() => showStation(open.station)}>Cancel</button>
             </header>
-            <ReportForm key={open.station.id} station={open.station} selectedFuel={fuel} trucks={trucks} onSells={(facility) => reportFacilities(open.station, { [facility]: true }, false)} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} loginEnded={loginEnded} isAtLimit={isAtLimit} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
+            <ReportForm key={open.station.id} station={open.station} trucks={trucks} onSells={(facility) => reportFacilities(open.station, { [facility]: true }, false)} now={unixNow} scanned={open.scanned ?? null} found={open.found ?? null} onOtherStation={() => setOpen({ kind: 'pick', manual: true })} canShare={identity !== null && !identity.fresh} identity={identity} loginEnded={loginEnded} isAtLimit={isAtLimit} onSubmit={(draft) => submit(draft, open.station)} onClose={() => showStation(open.station)} after={(receiptName) => askName(open.station, receiptName)} />
           </section>
         )}
         {open?.kind === 'pledge' && (

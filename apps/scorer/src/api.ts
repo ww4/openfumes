@@ -65,12 +65,15 @@ const lonLat = {
   maxItems: 2,
 };
 
-/** The HTTP API. Apart from handing out passes, it only reads. */
 /** Enough to fill the list under the truck mode banner */
 const MAX_TRUCK_QUESTIONS = 20;
 /** Enough to pick from in a list under the search box */
 const MAX_SEARCH = 8;
 
+/**
+ * The HTTP API. It reads, apart from three things that people ask for with a signed request: passes for anonymous
+ * reports, access while the server is in beta, and where messages about their pledges go.
+ */
 export function buildApi(deps: ApiDeps): FastifyInstance {
   const { scorer, db, reference, now } = deps;
   // A station that is gone stays in the list, for what was said about it, but is not shown.

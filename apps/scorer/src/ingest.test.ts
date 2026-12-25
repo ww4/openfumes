@@ -179,13 +179,13 @@ describe('while only approved keys may send', () => {
     });
     return { db, scorer, approved };
   }
-  const name = (key: Uint8Array) => buildStationNameTemplate({ stationId: 'osm:node/7', lat: 38.5, lon: -89.8, name: 'Corner Fuel', evidence: { from: 'sign' }, createdAt: NOW });
+  const name = () => buildStationNameTemplate({ stationId: 'osm:node/7', lat: 38.5, lon: -89.8, name: 'Corner Fuel', evidence: { from: 'sign' }, createdAt: NOW });
 
   test('what a key that is not approved sends does not count, with a pass tag or without', async () => {
     const { db, scorer } = gated();
     expect(await scorer.handleEvent(reportEvent(keys.b))).toBe('restricted');
-    expect(await scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(name(keys.b), keys.b))))).toBe('restricted');
-    expect(await scorer.handleEvent(tagged(name(keys.b), keys.b))).toBe('restricted');
+    expect(await scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(name(), keys.b))))).toBe('restricted');
+    expect(await scorer.handleEvent(tagged(name(), keys.b))).toBe('restricted');
     const pledge = pledgeEvent(keys.b);
     expect(await scorer.handleEvent(tagged(pledge, keys.b))).toBe('restricted');
     expect(await scorer.handleEvent(tagged(buildFacilitiesTemplate({ stationId: 'osm:node/1', lat: 38.5267, lon: -89.8419, facilities: { trucks: true }, forOsm: false, createdAt: NOW }), keys.b))).toBe('restricted');
@@ -196,7 +196,7 @@ describe('while only approved keys may send', () => {
   test('an approved key sends as before, and a price report that claims a pass is left to the check of the pass', async () => {
     const { scorer } = gated();
     expect(await scorer.handleEvent(reportEvent(keys.a))).toBe('processed');
-    expect(await scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(name(keys.a), keys.a))))).toBe('processed');
+    expect(await scorer.handleEvent(JSON.parse(JSON.stringify(finalizeEvent(name(), keys.a))))).toBe('processed');
     const signed = reportEvent(keys.c);
     expect(await scorer.handleEvent(tagged(signed, keys.c))).toBe('invalid'); // not a pass
   });
